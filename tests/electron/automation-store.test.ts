@@ -303,6 +303,60 @@ test('getLatestFinishedEvaluation returns the newest finished row without hydrat
   }
 });
 
+test('origin fan-out stays correct across many automations with interleaved evaluations', () => {
+  const context = fixture();
+  try {
+    const monitors = ['2026-07-05T01:30:00.000Z', '2026-07-05T01:40:00.000Z', '2026-07-05T01:50:00.000Z'].map(
+      (startedAt, index) => ({
+        automation: context.store.createTrusted({
+          ...createInput({ workspaceId: `workspace-${index + 1}`, title: `Monitor ${index + 1}` }),
+          originKind: 'automation-monitor' as const,
+        }),
+        startedAt,
+      }),
+    );
+
+    const expected = new Map<string, string>();
+    for (const { automation, startedAt } of monitors) {
+      // Interleave three finished evaluations plus a trailing running row per
+      // automation so the winner is never the row with the greatest id.
+      for (let round = 0; round < 3; round += 1) {
+        const started = new Date(Date.parse(startedAt) + round * 60_000).toISOString();
+        const evaluation = context.store.createEvaluation(automation.id, {
+          activationKind: 'provider-event',
+          startedAt: started,
+        });
+        context.store.finishEvaluation(evaluation.id, {
+          conditionOutcome: 'matched',
+          triggerDecision: 'triggered',
+          finishedAt: new Date(Date.parse(started) + 5_000).toISOString(),
+        });
+        expected.set(automation.id, evaluation.id);
+      }
+      const running = context.store.createEvaluation(automation.id, {
+        activationKind: 'provider-event',
+        startedAt: new Date(Date.parse(startedAt) + 10 * 60_000).toISOString(),
+      });
+      void running;
+    }
+
+    const all = context.store.listLatestFinishedEvaluationByOrigin('automation-monitor');
+    assert.equal(all.size, 3);
+    for (const [automationId, evaluationId] of expected) {
+      assert.equal(all.get(automationId)?.id, evaluationId);
+    }
+
+    const withState = context.store.listLatestEvaluationWithStateByOrigin('automation-monitor');
+    assert.equal(withState.size, 0, 'none of the finished rows carry nextState');
+
+    const scoped = context.store.listLatestFinishedEvaluationByOrigin('automation-monitor', 'workspace-2');
+    assert.equal(scoped.size, 1);
+    assert.equal(scoped.get(monitors[1]!.automation.id)?.id, expected.get(monitors[1]!.automation.id));
+  } finally {
+    context.close();
+  }
+});
+
 test('listLatestRunByOrigin returns the most recent run per automation', () => {
   const context = fixture();
   try {
