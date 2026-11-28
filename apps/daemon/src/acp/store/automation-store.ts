@@ -423,7 +423,9 @@ export class LocalAutomationStore {
    * over every finished row of the origin (~14k rows / 84MB evaluation_json in
    * prod), and carrying the blob through the window pipeline materialized the
    * whole table per dashboard refresh — the deaths #13/#15 allocation family.
-   * Winners join back by primary key so only ~1 blob per automation hydrates. */
+   * Winners join back by primary key so only ~1 blob per automation hydrates.
+   * extraPredicate must stay inside the CTE WHERE: it constrains the ranking
+   * pool itself, so moving it to the outer query silently changes results. */
   private listLatestEvaluationByOrigin(
     originKind: Exclude<NonNullable<AutomationDefinition['originKind']>, 'native'>,
     workspaceId: string | undefined,
@@ -453,6 +455,10 @@ export class LocalAutomationStore {
     return result;
   }
 
+  /** Deliberately NOT the narrowed join-back shape of
+   * listLatestEvaluationByOrigin: automation_runs is bounded (~550KB total in
+   * prod), so carrying run_json through the pipeline costs far less than the
+   * extra join. Reserve the join-back for tables whose blobs dominate. */
   listLatestRunByOrigin(
     originKind: Exclude<NonNullable<AutomationDefinition['originKind']>, 'native'>,
     workspaceId?: string,

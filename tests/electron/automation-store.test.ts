@@ -346,8 +346,40 @@ test('origin fan-out stays correct across many automations with interleaved eval
       assert.equal(all.get(automationId)?.id, evaluationId);
     }
 
+    // A monitor whose newest finished row lacks nextState but whose older
+    // finished row carries it: the with-state fan-out must rank only rows
+    // inside its predicate pool, so the older row wins.
+    const fallback = {
+      automation: context.store.createTrusted({
+        ...createInput({ workspaceId: 'workspace-4', title: 'Monitor 4' }),
+        originKind: 'automation-monitor' as const,
+      }),
+    };
+    const fallbackWinner = context.store.createEvaluation(fallback.automation.id, {
+      activationKind: 'provider-event',
+      startedAt: '2026-07-05T01:00:00.000Z',
+    });
+    context.store.finishEvaluation(fallbackWinner.id, {
+      conditionOutcome: 'matched',
+      triggerDecision: 'triggered',
+      finishedAt: '2026-07-05T01:00:05.000Z',
+      nextState: { counter: 1 },
+    });
+    const fallbackNewerWithoutState = context.store.createEvaluation(fallback.automation.id, {
+      activationKind: 'provider-event',
+      startedAt: '2026-07-05T02:00:00.000Z',
+    });
+    context.store.finishEvaluation(fallbackNewerWithoutState.id, {
+      conditionOutcome: 'matched',
+      triggerDecision: 'triggered',
+      finishedAt: '2026-07-05T02:00:05.000Z',
+    });
+    void fallbackNewerWithoutState;
+
     const withState = context.store.listLatestEvaluationWithStateByOrigin('automation-monitor');
-    assert.equal(withState.size, 0, 'none of the finished rows carry nextState');
+    assert.equal(withState.size, 1, 'only the fallback monitor has a finished-with-nextState row');
+    assert.equal(withState.get(fallback.automation.id)?.id, fallbackWinner!.id,
+      'the with-state ranking must fall back past a newer finished row that lacks nextState');
 
     const scoped = context.store.listLatestFinishedEvaluationByOrigin('automation-monitor', 'workspace-2');
     assert.equal(scoped.size, 1);
