@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +7,62 @@ import test from 'node:test';
 import { LocalCoreAcpStore } from '../../apps/daemon/src/acp/store/local-core-acp-store.js';
 import { LocalCoreAcpSessionCoordinator } from '../../apps/daemon/src/acp/local-core-acp-session-coordinator.js';
 import { bootstrapLocalCoreRuntime } from '../../apps/daemon/src/kernel/bootstrap.js';
+
+test('WorkspaceRouter selects the agent for thread messages', async (t) => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'agentdock-channel-agent-'));
+  const runtime = bootstrapLocalCoreRuntime({ userDataPath });
+  try {
+    await runtime.store.saveRuntimeConfig({
+      projects: [{
+        name: 'agent-workspace',
+        platforms: [],
+        agent: { type: 'hermes', options: { command: 'custom-hermes', args: ['--custom'], work_dir: userDataPath } },
+      }],
+    });
+
+    const cases = [
+      { name: 'matching channel preference and thread agent', thread: 'claudecode', binding: 'claudecode', expected: 'claudecode' },
+      { name: 'request override wins', thread: 'hermes', binding: 'claudecode', override: 'codex', expected: 'codex' },
+      { name: 'channel preference wins over thread agent', thread: 'hermes', binding: 'claudecode', expected: 'claudecode' },
+      { name: 'stored thread agent without a binding', thread: 'claudecode', expected: 'claudecode' },
+      { name: 'workspace default when the thread has no agent', thread: '', expected: 'hermes' },
+      { name: 'configured launch command when returning to the workspace default', thread: 'hermes', expected: 'hermes' },
+    ];
+    for (const entry of cases) {
+      await t.test(entry.name, async (subtest) => {
+        const thread = await runtime.workspaceRouter.createThread('agent-workspace', entry.name, entry.thread);
+        if (!entry.thread) runtime.store.updateThreadAgentType(thread.id, '');
+        if (entry.binding) {
+          const now = new Date().toISOString();
+          runtime.store.upsertPlatformThreadBinding({
+            workspace_id: 'agent-workspace', platform: 'lark', chat_id: randomUUID(), platform_user_id: 'user-888',
+            thread_id: thread.id, last_platform_message_id: null, preferred_agent_type: entry.binding,
+            created_at: now, updated_at: now,
+          });
+        }
+
+        const send = subtest.mock.method(runtime.workspaceRouter['localCoreAcp'], 'sendThreadMessage', async () => ({
+          runId: `run:agentdock::${randomUUID()}:${Date.now()}`,
+          submissionId: randomUUID(), status: 'pending' as const, deduplicated: false,
+        }));
+        await runtime.workspaceRouter.sendThreadMessage(thread.id, 'Hello', { agentTypeOverride: entry.override });
+        assert.equal(send.mock.callCount(), 1);
+        const config = send.mock.calls[0].arguments[2];
+        assert.equal(config?.agentType, entry.expected);
+        if (entry.expected === 'hermes') {
+          assert.equal(config.command, 'custom-hermes');
+          assert.deepEqual(config.args, ['--custom']);
+        } else {
+          assert.notEqual(config.command, 'custom-hermes');
+          assert.ok(!config.args?.includes('--custom'));
+        }
+      });
+    }
+  } finally {
+    await runtime.stop();
+    rmSync(userDataPath, { recursive: true, force: true });
+  }
+});
 
 test('SessionCoordinator skips stale acp_session_id when launch config key changes', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'acp-config-mismatch-'));
