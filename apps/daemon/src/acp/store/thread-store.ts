@@ -20,10 +20,51 @@ import { ACTIVE_RUN_STATUSES_SQL, normalizeBridgeKind, normalizeBridgeStatus, pa
 
 // Order matters: also reused by INSERT INTO messages below — keep its VALUES placeholder count in sync.
 const MESSAGE_COLUMNS = 'id, thread_id, role, content, tool_call_json, bridge_kind, bridge_status, timestamp, kind, seq';
+/** Default message window for get() when a caller omits limit. Unbounded
+ *  hydration of a whale thread (16k messages / ~30MB of content plus fat
+ *  tool_call_json) inside one StatementSync::All aborted the prod daemon at
+ *  90% heap (2026-11-19 10:48 death #8). Callers needing deeper history page
+ *  via beforeSeq or pass an explicit limit. */
+export const THREAD_GET_DEFAULT_LIMIT = 200;
 // Shared by listSummaries and getRow; getRow alone appends acp_launch_config_key.
 const THREAD_COLUMNS = 'id, workspace_id, session_id, bridge_session_key, title, agent_type, created_at, updated_at, history_count, excerpt, acp_session_id, acp_supports_load, agent_mode';
 // Also reused by the INSERT INTO runs in updateRun — keep its VALUES placeholder count in sync.
 const RUN_COLUMNS = 'id, thread_id, status, started_at, updated_at';
+/** Read-side cap for toolCall.output restored from tool_call_json, matching the
+ *  cap get() has always applied; full outputs stay available via run-message REST. */
+const THREAD_TOOL_OUTPUT_MAX_CHARS = 65536;
+
+const TRUNCATION_MARKER = '\n... [output truncated for performance]';
+
+/** Write-side cap for kind='progress' rows: whale threads accumulated single
+ *  progress rows of ~124KB (webReader/curl tool outputs; one prod thread holds
+ *  30MB of them) and the 2026-11-25 OOM death crashed materializing such TEXT
+ *  into JS via StatementSync::All. Finals are never capped. */
+const PROGRESS_CONTENT_MAX_CHARS = 65536;
+
+function capToolCallOutput(toolCall: DesktopBridgeToolCall, maxChars: number): DesktopBridgeToolCall {
+  if (toolCall.output === undefined || toolCall.output.length <= maxChars) return toolCall;
+  return {
+    ...toolCall,
+    output: `${toolCall.output.slice(0, maxChars)}${TRUNCATION_MARKER}`,
+  };
+}
+
+function parseToolCallColumn(toolCallJson: string | null | undefined): DesktopBridgeToolCall | undefined {
+  const toolCall = parseJson<DesktopBridgeToolCall | null>(toolCallJson || 'null', null) || undefined;
+  if (!toolCall) return undefined;
+  return capToolCallOutput(toolCall, THREAD_TOOL_OUTPUT_MAX_CHARS);
+}
+
+function capProgressContent(content: string, kind: string | undefined): string {
+  if (kind !== 'progress' || content.length <= PROGRESS_CONTENT_MAX_CHARS) return content;
+  return `${content.slice(0, PROGRESS_CONTENT_MAX_CHARS)}${TRUNCATION_MARKER}`;
+}
+
+function capProgressToolCall(toolCall: DesktopBridgeToolCall | undefined, kind: string | undefined): DesktopBridgeToolCall | undefined {
+  if (kind !== 'progress') return toolCall;
+  return toolCall ? capToolCallOutput(toolCall, PROGRESS_CONTENT_MAX_CHARS) : undefined;
+}
 
 export class LocalThreadStore {
   constructor(private readonly db: DatabaseSync) {}
@@ -103,23 +144,16 @@ export class LocalThreadStore {
       throw new Error(`Thread not found: ${threadId}`);
     }
 
-    let messages: LocalMessageRow[];
-    let hasMore = false;
-
-    const limit = options?.limit;
-    if (limit !== undefined && limit > 0) {
-      const rows = this.selectMessageWindow(threadId, limit, options?.beforeSeq);
-      hasMore = rows.length > limit;
-      if (hasMore) rows.pop();
-      messages = rows.reverse();
-    } else {
-      messages = this.db.prepare(`
-        SELECT ${MESSAGE_COLUMNS}
-        FROM messages
-        WHERE thread_id = ?
-        ORDER BY seq ASC
-      `).all(threadId) as LocalMessageRow[];
-    }
+    // An omitted (or non-positive) limit reads the newest window instead of
+    // the whole history; see THREAD_GET_DEFAULT_LIMIT for why the unbounded
+    // path had to go entirely.
+    const limit = options?.limit !== undefined && options.limit > 0
+      ? options.limit
+      : THREAD_GET_DEFAULT_LIMIT;
+    const rows = this.selectMessageWindow(threadId, limit, options?.beforeSeq);
+    const hasMore = rows.length > limit;
+    if (hasMore) rows.pop();
+    const messages = rows.reverse();
 
     const firstSeq = messages.length > 0 ? messages[0].seq : undefined;
     const lastSeq = messages.length > 0 ? messages[messages.length - 1].seq : undefined;
@@ -137,10 +171,7 @@ export class LocalThreadStore {
       agentType: row.agent_type,
       agentMode: row.agent_mode,
       messages: messages.map((message) => {
-        const toolCall = parseJson<DesktopBridgeToolCall | null>(message.tool_call_json || 'null', null) || undefined;
-        if (toolCall?.output && toolCall.output.length > 65536) {
-          toolCall.output = `${toolCall.output.slice(0, 65536)}\n... [output truncated for performance]`;
-        }
+        const toolCall = parseToolCallColumn(message.tool_call_json);
         return {
           id: message.id,
           role: message.role,
@@ -217,20 +248,21 @@ export class LocalThreadStore {
    * serves the range seek). The `timestamp >= ?` string comparison is sound
    * because every writer stores `new Date().toISOString()`; the JS Date.parse
    * finiteness gate in the replay consumer backstops non-normalized stamps. */
-  listAssistantRunMessagesSince(threadId: string, sinceIso: string): Array<{
+  listAssistantRunMessagesSince(threadId: string, sinceIso: string, options?: { includeToolCall?: boolean }): Array<{
     id: string;
     kind: LocalMessageRow['kind'];
     content: string;
     bridgeKind: ReturnType<typeof normalizeBridgeKind>;
     bridgeStatus: ReturnType<typeof normalizeBridgeStatus>;
     timestamp: string;
+    toolCall?: DesktopBridgeToolCall;
   }> {
     const rows = this.db.prepare(`
-      SELECT id, kind, content, bridge_kind, bridge_status, timestamp
+      SELECT id, kind, content, bridge_kind, bridge_status${options?.includeToolCall ? ', tool_call_json' : ''}, timestamp
       FROM messages
       WHERE thread_id = ? AND role = 'assistant' AND timestamp >= ?
       ORDER BY seq ASC
-    `).all(threadId, sinceIso) as Array<Pick<LocalMessageRow, 'id' | 'kind' | 'content' | 'bridge_kind' | 'bridge_status' | 'timestamp'>>;
+    `).all(threadId, sinceIso) as Array<Pick<LocalMessageRow, 'id' | 'kind' | 'content' | 'bridge_kind' | 'bridge_status' | 'timestamp'> & { tool_call_json?: string | null }>;
     return rows.map((row) => ({
       id: row.id,
       kind: row.kind,
@@ -238,6 +270,7 @@ export class LocalThreadStore {
       bridgeKind: normalizeBridgeKind(row.bridge_kind),
       bridgeStatus: normalizeBridgeStatus(row.bridge_status),
       timestamp: row.timestamp,
+      ...(options?.includeToolCall ? { toolCall: parseToolCallColumn(row.tool_call_json) } : {}),
     }));
   }
 
@@ -286,22 +319,24 @@ export class LocalThreadStore {
     const timestamp = new Date().toISOString();
     const id = this.insertMessageRow(threadId, undefined, timestamp, ...args);
     this.db.prepare(`UPDATE threads SET updated_at = ?, history_count = history_count + 1, excerpt = ? WHERE id = ?`)
-      .run(timestamp, normalizeMessageContent(args[1]), threadId);
+      .run(timestamp, normalizeMessageContent(capProgressContent(args[1], args[2])), threadId);
     return { id, timestamp };
   }
 
   upsertMessage(threadId: string, id: string, ...[role, content, kind, toolCall, bridgeKind, bridgeStatus]: MessageContentArgs) {
     const timestamp = new Date().toISOString();
-    const excerpt = normalizeMessageContent(content);
+    const cappedContent = capProgressContent(content, kind);
+    const excerpt = normalizeMessageContent(cappedContent);
     const existing = this.db.prepare('SELECT id FROM messages WHERE id = ? AND thread_id = ?').get(id, threadId) as { id: string } | undefined;
     this.db.exec('BEGIN IMMEDIATE');
     try {
       if (existing) {
+        const cappedToolCall = capProgressToolCall(toolCall, kind);
         this.db.prepare(`
           UPDATE messages
           SET content = ?, tool_call_json = ?, bridge_kind = ?, bridge_status = ?, timestamp = ?, kind = ?
           WHERE id = ? AND thread_id = ?
-        `).run(content, toolCall ? JSON.stringify(toolCall) : null, bridgeKind || null, bridgeStatus || null, timestamp, kind, id, threadId);
+        `).run(cappedContent, cappedToolCall ? JSON.stringify(cappedToolCall) : null, bridgeKind || null, bridgeStatus || null, timestamp, kind, id, threadId);
       } else {
         this.insertMessageRow(threadId, id, timestamp, role, content, kind, toolCall, bridgeKind, bridgeStatus);
         this.db.prepare(`
@@ -350,6 +385,7 @@ export class LocalThreadStore {
     const nextSequenceRow = this.db.prepare('SELECT COALESCE(MAX(seq), -1) + 1 AS next_seq FROM messages WHERE thread_id = ?').get(threadId) as { next_seq: number };
     const nextSeq = Number(nextSequenceRow?.next_seq || 0);
     const messageId = id ?? `${timestamp}-${role}-${nextSeq}-${randomUUID()}`;
+    const cappedToolCall = capProgressToolCall(toolCall, kind);
     this.db.prepare(`
       INSERT INTO messages (${MESSAGE_COLUMNS})
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -357,8 +393,8 @@ export class LocalThreadStore {
       messageId,
       threadId,
       role,
-      content,
-      toolCall ? JSON.stringify(toolCall) : null,
+      capProgressContent(content, kind),
+      cappedToolCall ? JSON.stringify(cappedToolCall) : null,
       bridgeKind || null,
       bridgeStatus || null,
       timestamp,

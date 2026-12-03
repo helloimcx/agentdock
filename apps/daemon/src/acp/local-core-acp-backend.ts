@@ -33,6 +33,7 @@ import { routeFromPlatformThreadBinding } from '../scheduler/scheduled-job-route
 import { LOCAL_SLASH_COMMANDS, ThreadSlashCommandDispatcher } from '../thread/thread-slash-command-dispatcher.js';
 import { createProviderCommandOptions } from '../thread/thread-command-service.js';
 import { distillSessionHandoff } from './session-handoff-distiller.js';
+import { createAcpRunCostRecorder, type AcpRunCostRecorder } from './run-cost-event.js';
 
 import { formatUserError, toLocalCoreErrorInfo } from '../kernel/local-core-errors.js';
 import { ACP_PROMPT_TIMEOUT_MS } from '../agents/shared/execution-timeouts.js';
@@ -83,8 +84,14 @@ export class LocalCoreAcpBackend {
   private readonly submissionDispatcher: ThreadSubmissionDispatcher;
   private readonly durable: LocalCoreAcpPiDurableRuntime;
   private readonly actions: LocalCoreAcpActions;
+  private readonly runCostRecorder: AcpRunCostRecorder;
 
   constructor(private readonly options: LocalCoreAcpBackendOptions) {
+    this.runCostRecorder = createAcpRunCostRecorder({
+      runThreadMap: options.runThreadMap,
+      store: options.store,
+      costService: options.costService,
+    });
     this.durable = new LocalCoreAcpPiDurableRuntime({
       store: options.store,
       eventBus: options.eventBus,
@@ -105,32 +112,11 @@ export class LocalCoreAcpBackend {
       onSessionClosed: (session, error) => this.handleTransportSessionClosed(session, error),
     });
     const traceProjector = new AcpTraceProjector(options.store.trace, (runId, modelName, usage) => {
-      const threadId = this.options.runThreadMap.get(runId);
-      if (!threadId) return;
-      const threadRow = this.options.store.getThreadRow(threadId);
-      if (!threadRow) return;
-
-      const eventPayload = {
-        workspaceId: threadRow.workspace_id,
-        threadId,
-        runId,
-        agentType: threadRow.agent_type,
-        modelId: modelName,
-        sourceKind: 'manual' as const,
-        tokensIn: usage.inputTokens,
-        tokensOut: usage.outputTokens,
-        tokensCache: usage.cacheTokens,
-        tokensTotal: usage.totalTokens,
-      };
-
-      if (this.options.costService) {
-        this.options.costService.recordUsage(eventPayload);
-      } else {
-        this.options.store.cost.recordCostEvent(eventPayload);
-      }
+      this.runCostRecorder.observe(runId, modelName, usage);
     });
     this.turnCoordinator = new LocalCoreAcpTurnCoordinator({
       traceProjector,
+      onRunCostFlush: (runId) => this.runCostRecorder.flush(runId),
       saveAssistantPartial: (threadId, runId, messageId, content) => this.options.store.threadRuntime.savePartial(threadId, runId, messageId, content),
       clearAssistantPartial: (threadId, runId) => this.options.store.threadRuntime.clearPartial(threadId, runId),
       onPartialError: (error) => this.options.log?.(`Assistant partial persistence failed: ${String(error)}`),
@@ -295,8 +281,8 @@ export class LocalCoreAcpBackend {
     };
   }
 
-  listAssistantRunMessagesSince(threadId: string, sinceIso: string) {
-    return this.options.store.listAssistantRunMessagesSince(threadId, sinceIso);
+  listAssistantRunMessagesSince(threadId: string, sinceIso: string, options?: { includeToolCall?: boolean }) {
+    return this.options.store.listAssistantRunMessagesSince(threadId, sinceIso, options);
   }
 
   async renameThread(threadId: string, title: string): Promise<ThreadDetail> {
@@ -363,6 +349,7 @@ export class LocalCoreAcpBackend {
       });
       return { messageId: appended.id, taskId: task.taskId };
     });
+    if (!isCommand) options.onRunAdmitted?.(admitted.submission.runId);
     let responseStatus = admitted.submission.status;
     if (admitted.submission.status === 'pending') this.submissionDispatcher.remember(admitted.submission.id, config, options);
     if (!admitted.deduplicated) {
@@ -370,16 +357,9 @@ export class LocalCoreAcpBackend {
         threadId, workspaceId: row.workspace_id, role: 'user', content, kind: 'final', source: 'user',
       } });
     }
-    if (isCommand && admitted.submission.status === 'pending' && this.options.store.submissions.claim(admitted.submission.id, true)) {
-      try {
-        await this.executeSubmission(admitted.submission, config, options);
-        this.options.store.submissions.finish(admitted.submission.id, 'completed', { runId: '' });
-        responseStatus = 'completed';
-      } catch (error) {
-        this.options.store.submissions.finish(admitted.submission.id, 'unknown', undefined, String(error));
-        responseStatus = 'unknown';
-        throw error;
-      } finally { this.submissionDispatcher.forget(admitted.submission.id); }
+    if (isCommand) {
+      const completed = await this.completeCommandSubmission(admitted.submission, config, options);
+      if (completed) responseStatus = completed;
     }
     setImmediate(() => { void this.submissionDispatcher.drain(threadId).catch((error) => this.options.log?.(`submission dispatch failed: ${String(error)}`)); });
     return { runId: isCommand ? '' : admitted.submission.runId, submissionId: admitted.submission.id,
@@ -389,6 +369,21 @@ export class LocalCoreAcpBackend {
   async resumePendingSubmissions(resolveConfig: (threadId: string, options?: SendThreadMessageOptions) => Promise<LocalCoreProjectConfig>) {
     await this.durable.prepareForResume(resolveConfig);
     return this.submissionDispatcher.resume(resolveConfig);
+  }
+
+  private async completeCommandSubmission(
+    submission: import('./store/submission-store.js').ThreadSubmission,
+    config: LocalCoreProjectConfig, options: SendThreadMessageOptions,
+  ): Promise<'completed' | undefined> {
+    if (!(submission.status === 'pending' && this.options.store.submissions.claim(submission.id, true))) return undefined;
+    try {
+      await this.executeSubmission(submission, config, options);
+      this.options.store.submissions.finish(submission.id, 'completed', { runId: '' });
+      return 'completed';
+    } catch (error) {
+      this.options.store.submissions.finish(submission.id, 'unknown', undefined, String(error));
+      throw error;
+    } finally { this.submissionDispatcher.forget(submission.id); }
   }
 
   private async executeSubmission(
@@ -586,6 +581,7 @@ export class LocalCoreAcpBackend {
       rawAssistantText: '',
       assistantSequence: 1,
       assistantMessageId: `${runId}-assistant-1`,
+      closedAssistantSegments: 0,
       priorAssistantFinalMessages,
       priorAssistantProgressMessages,
       thoughtText: '',
@@ -615,6 +611,17 @@ export class LocalCoreAcpBackend {
     this.turnCoordinator.closePendingThoughtSegment(session);
     this.turnCoordinator.flushPendingToolCall(session);
     const behavior = resolveAgentAcpBehavior(currentTurn.agentType);
+    // Slash commands complete even when no reply is derivable; cancellation is
+    // handled by finalizeRunOutcome. Assistant text resets at every tool-call
+    // boundary and empty segment closes still bump assistantSequence, so a
+    // silent agent failure (e.g. abort on a provider error) is a turn with no
+    // current text, no non-empty closed segment, and no tool activity — it
+    // used to be recorded as 'completed' with no final message, which left
+    // automation consumers only an opaque "final result unavailable" to
+    // diagnose from.
+    let handled = Boolean(currentTurn.assistantText?.trim())
+      || (currentTurn.closedAssistantSegments || 0) > 0
+      || (currentTurn.toolCallSequence || 0) > 0;
     if (currentTurn.assistantText) {
       const normalizedFinalAssistantText = behavior.normalizeFinalAssistantText({
         rawText: currentTurn.rawAssistantText || currentTurn.assistantText,
@@ -628,6 +635,13 @@ export class LocalCoreAcpBackend {
       if (processed.displayContent) {
         this.turnCoordinator.discardAssistantPartial(session);
         this.persistFinalReply(flow, processed.displayContent);
+        handled = true;
+      } else {
+        // Normalization or tool-transcript stripping emptied the surviving
+        // text; fall back to whether the turn produced durable output
+        // elsewhere instead of completing with no final message.
+        handled = (currentTurn.closedAssistantSegments || 0) > 0
+          || (currentTurn.toolCallSequence || 0) > 0;
       }
       for (const systemResponse of processed.systemResponses) {
         this.options.store.appendMessage(flow.threadId, 'system', systemResponse, 'system');
@@ -648,6 +662,7 @@ export class LocalCoreAcpBackend {
       if (slashReply) {
         this.persistFinalReply(flow, slashReply);
       }
+      handled = true;
     } else if (result?.stopReason === 'cancelled') {
       this.emitBridgeEvent({
         type: 'reply',
@@ -656,7 +671,7 @@ export class LocalCoreAcpBackend {
         content: 'Request cancelled.',
       });
     }
-    this.finalizeRunOutcome(flow, result);
+    this.finalizeRunOutcome(flow, result, { handled });
   }
 
   /** Shared persistence for a final assistant reply (agent answer or slash
@@ -684,8 +699,20 @@ export class LocalCoreAcpBackend {
     });
   }
 
-  private finalizeRunOutcome(flow: AcpRunFlow, result: { stopReason?: string }) {
+  private finalizeRunOutcome(flow: AcpRunFlow, result: { stopReason?: string }, options: { handled: boolean }) {
     const cancelled = result?.stopReason === 'cancelled';
+    if (!cancelled && !options.handled) {
+      // A run that already ended keeps that outcome: interrupted runs get the
+      // canonical interrupted cleanup (endRun, typing_stop), while failed runs
+      // already went through the full failure tail.
+      const status = this.options.store.getRun(flow.runId)?.status;
+      if (status === 'interrupted') {
+        this.finishInterruptedRun(flow.runId, flow.threadId, flow.workspaceId, flow.bridgeSessionKey);
+      } else if (status !== 'failed') {
+        this.handleRunFailure(flow, new Error(`Agent turn ended without producing a final answer (stopReason: ${result?.stopReason || 'unknown'}).`));
+      }
+      return;
+    }
     const nextStatus = cancelled ? 'interrupted' : 'completed';
     this.options.store.updateRun(flow.runId, flow.threadId, nextStatus);
     this.turnCoordinator.endRun(flow.runId, cancelled ? 'failed' : 'completed');

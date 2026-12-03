@@ -86,6 +86,7 @@ import {
   type AutomationStateUpdateInput,
 } from './automation-store.js';
 import { configureSqlitePragmas, ensureLocalCoreAcpSchema } from './schema.js';
+import { runInImmediateTransaction } from './sqlite-transaction.js';
 import { LocalPlatformStore } from './platform-store.js';
 import { LocalSchedulerStore } from './scheduler-store.js';
 import { LocalSecurityStore } from './security-store.js';
@@ -273,8 +274,8 @@ export class LocalCoreAcpStore {
     return this.threads.hasAssistantToolCallMessage(threadId, needle, beforeIso);
   }
 
-  listAssistantRunMessagesSince(threadId: string, sinceIso: string) {
-    return this.threads.listAssistantRunMessagesSince(threadId, sinceIso);
+  listAssistantRunMessagesSince(threadId: string, sinceIso: string, options?: { includeToolCall?: boolean }) {
+    return this.threads.listAssistantRunMessagesSince(threadId, sinceIso, options);
   }
 
   renameThread(threadId: string, title: string) {
@@ -604,6 +605,14 @@ export class LocalCoreAcpStore {
     return this.automations.get(automationId);
   }
 
+  hasFinishedAutomationEvaluation(automationId: string): boolean {
+    return this.automations.hasFinishedEvaluation(automationId);
+  }
+
+  getLatestFinishedAutomationEvaluation(automationId: string): AutomationEvaluation | undefined {
+    return this.automations.getLatestFinishedEvaluation(automationId);
+  }
+
   findAutomationMonitorIdByHookId(hookId: string): string | undefined {
     return this.automations.findMonitorIdByHookId(hookId);
   }
@@ -632,7 +641,7 @@ export class LocalCoreAcpStore {
     input: AutomationCreateInput,
     initialize: (automation: AutomationDefinition) => AutomationStateUpdateInput,
   ): AutomationDefinition {
-    return this.automationTransaction(() => {
+    return runInImmediateTransaction(this.db, () => {
       const created = this.automations.create(input);
       return this.automations.updateState(created.id, initialize(created));
     });
@@ -642,7 +651,7 @@ export class LocalCoreAcpStore {
     input: import('./automation-store.js').TrustedAutomationCreateInput,
     initialize: (automation: AutomationDefinition) => AutomationStateUpdateInput,
   ): AutomationDefinition {
-    return this.automationTransaction(() => {
+    return runInImmediateTransaction(this.db, () => {
       const created = this.automations.createTrusted(input);
       return this.automations.updateState(created.id, initialize(created));
     });
@@ -664,7 +673,7 @@ export class LocalCoreAcpStore {
     input: AutomationUpdateInput,
     initialize?: (automation: AutomationDefinition) => AutomationStateUpdateInput | undefined,
   ): AutomationDefinition {
-    return this.automationTransaction(() => {
+    return runInImmediateTransaction(this.db, () => {
       const updated = this.automations.update(automationId, input);
       const state = initialize?.(updated);
       return state ? this.automations.updateState(automationId, state) : updated;
@@ -676,7 +685,7 @@ export class LocalCoreAcpStore {
     input: import('./automation-store.js').TrustedAutomationUpdateInput,
     initialize?: (automation: AutomationDefinition) => AutomationStateUpdateInput | undefined,
   ): AutomationDefinition {
-    return this.automationTransaction(() => {
+    return runInImmediateTransaction(this.db, () => {
       const updated = this.automations.updateTrusted(automationId, input);
       const state = initialize?.(updated);
       return state ? this.automations.updateState(automationId, state) : updated;
@@ -976,18 +985,6 @@ export class LocalCoreAcpStore {
 
   listPairingRequests(workspaceId?: string, platform?: string): LocalCorePairingRequest[] {
     return this.platform.listPairingRequests(workspaceId, platform);
-  }
-
-  private automationTransaction<T>(work: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const result = work();
-      this.db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
   }
 }
 
