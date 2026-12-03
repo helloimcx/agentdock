@@ -86,6 +86,7 @@ import {
   type AutomationStateUpdateInput,
 } from './automation-store.js';
 import { configureSqlitePragmas, ensureLocalCoreAcpSchema } from './schema.js';
+import { runInImmediateTransaction } from './sqlite-transaction.js';
 import { LocalPlatformStore } from './platform-store.js';
 import { LocalSchedulerStore } from './scheduler-store.js';
 import { LocalSecurityStore } from './security-store.js';
@@ -640,7 +641,7 @@ export class LocalCoreAcpStore {
     input: AutomationCreateInput,
     initialize: (automation: AutomationDefinition) => AutomationStateUpdateInput,
   ): AutomationDefinition {
-    return this.automationTransaction(() => {
+    return runInImmediateTransaction(this.db, () => {
       const created = this.automations.create(input);
       return this.automations.updateState(created.id, initialize(created));
     });
@@ -650,7 +651,7 @@ export class LocalCoreAcpStore {
     input: import('./automation-store.js').TrustedAutomationCreateInput,
     initialize: (automation: AutomationDefinition) => AutomationStateUpdateInput,
   ): AutomationDefinition {
-    return this.automationTransaction(() => {
+    return runInImmediateTransaction(this.db, () => {
       const created = this.automations.createTrusted(input);
       return this.automations.updateState(created.id, initialize(created));
     });
@@ -672,7 +673,7 @@ export class LocalCoreAcpStore {
     input: AutomationUpdateInput,
     initialize?: (automation: AutomationDefinition) => AutomationStateUpdateInput | undefined,
   ): AutomationDefinition {
-    return this.automationTransaction(() => {
+    return runInImmediateTransaction(this.db, () => {
       const updated = this.automations.update(automationId, input);
       const state = initialize?.(updated);
       return state ? this.automations.updateState(automationId, state) : updated;
@@ -684,7 +685,7 @@ export class LocalCoreAcpStore {
     input: import('./automation-store.js').TrustedAutomationUpdateInput,
     initialize?: (automation: AutomationDefinition) => AutomationStateUpdateInput | undefined,
   ): AutomationDefinition {
-    return this.automationTransaction(() => {
+    return runInImmediateTransaction(this.db, () => {
       const updated = this.automations.updateTrusted(automationId, input);
       const state = initialize?.(updated);
       return state ? this.automations.updateState(automationId, state) : updated;
@@ -984,18 +985,6 @@ export class LocalCoreAcpStore {
 
   listPairingRequests(workspaceId?: string, platform?: string): LocalCorePairingRequest[] {
     return this.platform.listPairingRequests(workspaceId, platform);
-  }
-
-  private automationTransaction<T>(work: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const result = work();
-      this.db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
   }
 }
 
