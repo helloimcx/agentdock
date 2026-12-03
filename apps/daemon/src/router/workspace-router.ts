@@ -36,6 +36,8 @@ import { resolve, isAbsolute, join, sep, extname } from 'node:path';
 import { LocalCoreAcpBackend } from '../acp/local-core-acp-backend.js';
 import { DEFAULT_AGENT_MODE, normalizeAgentMode } from '../acp/local-core-slash-commands.js';
 import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
+import { resolveAgentRuntimeDefinition } from '../agents/registry.js';
+import { normalizeAgentType } from '../agents/shared/definition.js';
 import { decodeThreadId } from '../thread/workspace-thread-id.js';
 import { classifyCommandRisk } from '../security/command-risk.js';
 import type { ProbeCollector, WorkspaceRoute, WorkspaceRouterOptions, WorkspaceThreadMessageOptions } from './workspace-router-types.js';
@@ -686,10 +688,11 @@ export class WorkspaceRouter {
     options?: WorkspaceThreadMessageOptions,
   ): Promise<WorkspaceRoute> {
     const row = this.store.getThreadRow(threadId);
-    const threadAgentType = String(row?.agent_type || '').trim().toLowerCase();
+    const threadAgentType = normalizeAgentType(row?.agent_type);
     const binding = this.resolveThreadBinding(workspaceId, threadId, options?.channelRoute);
     const effectiveAgentType = options?.agentTypeOverride
-      || (binding?.preferred_agent_type && binding.preferred_agent_type !== threadAgentType ? binding.preferred_agent_type : '');
+      || binding?.preferred_agent_type
+      || threadAgentType;
     const effectiveProviderId = options?.providerIdOverride || binding?.preferred_provider_id || '';
     const route = await this.getWorkspaceRoute(workspaceId, effectiveAgentType, effectiveProviderId);
     const externalThread = this.store.getExternalThreadByThreadId(threadId);
@@ -937,6 +940,12 @@ function withProviderOverride(project: DesktopProjectConfig, providerId: string)
 }
 
 function withAgentTypeOverride(project: DesktopProjectConfig, agentType: string): DesktopProjectConfig {
+  const configuredType = project.agent?.type;
+  const configuredAgent = resolveAgentRuntimeDefinition(configuredType)?.agentType ?? normalizeAgentType(configuredType);
+  const selectedAgent = resolveAgentRuntimeDefinition(agentType)?.agentType ?? normalizeAgentType(agentType);
+  if (selectedAgent === configuredAgent) {
+    return project;
+  }
   const options = project.agent?.options && typeof project.agent.options === 'object'
     ? { ...(project.agent.options as Record<string, unknown>) }
     : {};
