@@ -24,6 +24,8 @@ test('WorkspaceRouter selects the agent for thread messages', async (t) => {
       { name: 'matching channel preference and thread agent', thread: 'claudecode', binding: 'claudecode', expected: 'claudecode' },
       { name: 'request override wins', thread: 'hermes', binding: 'claudecode', override: 'codex', expected: 'codex' },
       { name: 'channel preference wins over thread agent', thread: 'hermes', binding: 'claudecode', expected: 'claudecode' },
+      { name: 'null channel preference falls back to thread agent', thread: 'claudecode', binding: null, expected: 'claudecode' },
+      { name: 'channel preference normalizes case and whitespace', thread: 'hermes', binding: ' CLAUDECODE ', expected: 'claudecode' },
       { name: 'stored thread agent without a binding', thread: 'claudecode', expected: 'claudecode' },
       { name: 'workspace default when the thread has no agent', thread: '', expected: 'hermes' },
       { name: 'configured launch command when returning to the workspace default', thread: 'hermes', expected: 'hermes' },
@@ -32,7 +34,7 @@ test('WorkspaceRouter selects the agent for thread messages', async (t) => {
       await t.test(entry.name, async (subtest) => {
         const thread = await runtime.workspaceRouter.createThread('agent-workspace', entry.name, entry.thread);
         if (!entry.thread) runtime.store.updateThreadAgentType(thread.id, '');
-        if (entry.binding) {
+        if ('binding' in entry) {
           const now = new Date().toISOString();
           runtime.store.upsertPlatformThreadBinding({
             workspace_id: 'agent-workspace', platform: 'lark', chat_id: randomUUID(), platform_user_id: 'user-888',
