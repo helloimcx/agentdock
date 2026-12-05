@@ -18,6 +18,7 @@ type SpawnSessionInput = {
 
 type LocalCoreAcpTransportOptions = {
   log?: (message: string) => void;
+  onAgentStderr?: (session: AcpSessionState, line: string) => { suppress: boolean; error?: Error };
   onAgentRequest: (session: AcpSessionState, payload: any) => void;
   onAgentNotification: (session: AcpSessionState, payload: any) => void;
   onSessionClosed: (session: AcpSessionState, error: Error) => void;
@@ -57,6 +58,7 @@ export class LocalCoreAcpTransport {
       supportsLoad: false,
       workspaceId: input.config.workspaceId,
       threadId: input.threadId,
+      agentType: input.config.agentType,
       bridgeSessionKey: input.bridgeSessionKey,
       currentRunId: null,
       currentTurn: null,
@@ -74,7 +76,16 @@ export class LocalCoreAcpTransport {
     child.stdout.on('data', (chunk: string) => this.handleStdout(session, chunk));
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (chunk: string) => {
-      this.options.log?.(`[localcore-acp:${input.threadId}] ${chunk.trimEnd()}`);
+      session.stderrBuffer = `${session.stderrBuffer || ''}${chunk}`;
+      while (session.stderrBuffer.includes('\n')) {
+        const newlineIndex = session.stderrBuffer.indexOf('\n');
+        const line = session.stderrBuffer.slice(0, newlineIndex).trimEnd();
+        session.stderrBuffer = session.stderrBuffer.slice(newlineIndex + 1);
+        this.handleStderrLine(session, line);
+      }
+      if ((session.stderrBuffer || '').length > 8192) {
+        session.stderrBuffer = session.stderrBuffer?.slice(-4096);
+      }
     });
     child.stdin.on('error', (error) => {
       this.handlePipeFailure(session, error);
@@ -167,6 +178,7 @@ export class LocalCoreAcpTransport {
         }));
       }, timeoutMs);
       session.pending.set(id, {
+        method,
         resolve: (value: any) => {
           clearTimeout(timeout);
           resolve(value);
@@ -256,6 +268,7 @@ export class LocalCoreAcpTransport {
         continue;
       }
       if (payload.id !== undefined) {
+        this.flushStderrBuffer(session);
         const pending = session.pending.get(payload.id);
         if (!pending) {
           continue;
@@ -276,6 +289,25 @@ export class LocalCoreAcpTransport {
         }
       }
     }
+  }
+
+  private flushStderrBuffer(session: AcpSessionState) {
+    const buffered = session.stderrBuffer || '';
+    session.stderrBuffer = '';
+    if (buffered) this.handleStderrLine(session, buffered);
+  }
+
+  private handleStderrLine(session: AcpSessionState, line: string) {
+    const handling = this.options.onAgentStderr?.(session, line) || { suppress: false };
+    if (!handling.suppress) {
+      this.options.log?.(`[localcore-acp:${session.threadId}] ${line}`);
+    }
+    if (!handling.error) return;
+
+    const prompt = [...session.pending.entries()].find(([, request]) => request.method === 'session/prompt');
+    if (!prompt) return;
+    session.pending.delete(prompt[0]);
+    prompt[1].reject(handling.error);
   }
 
   private dispatchAgentEvent(kind: 'onAgentRequest' | 'onAgentNotification', session: AcpSessionState, payload: any) {

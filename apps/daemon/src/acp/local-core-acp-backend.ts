@@ -35,7 +35,7 @@ import { createProviderCommandOptions } from '../thread/thread-command-service.j
 import { distillSessionHandoff } from './session-handoff-distiller.js';
 import { createAcpRunCostRecorder, type AcpRunCostRecorder } from './run-cost-event.js';
 
-import { formatUserError, toLocalCoreErrorInfo } from '../kernel/local-core-errors.js';
+import { formatUserError, LocalCoreError, toLocalCoreErrorInfo } from '../kernel/local-core-errors.js';
 import { ACP_PROMPT_TIMEOUT_MS } from '../agents/shared/execution-timeouts.js';
 import { LocalCoreAcpActions } from './local-core-acp-actions.js';
 import { LocalCoreAcpPiDurableRuntime } from './local-core-acp-pi-durable.js';
@@ -107,6 +107,21 @@ export class LocalCoreAcpBackend {
     });
     this.transport = new LocalCoreAcpTransport({
       log: options.log,
+      onAgentStderr: (session, line) => {
+        const behavior = resolveAgentAcpBehavior(session.currentTurn?.agentType || session.agentType);
+        if (!behavior.classifyDiagnosticOutput) return { suppress: false };
+        const diagnostic = behavior.classifyDiagnosticOutput(line);
+        if (!diagnostic) return { suppress: true };
+        return {
+          suppress: true,
+          error: new LocalCoreError(diagnostic.code, diagnostic.message, {
+            userMessage: diagnostic.userMessage,
+            suggestedAction: diagnostic.suggestedAction,
+            retryable: diagnostic.retryable,
+            details: diagnostic.details,
+          }),
+        };
+      },
       onAgentRequest: (session, payload) => this.handleAgentRequest(session, payload),
       onAgentNotification: (session, payload) => this.handleAgentNotification(session, payload),
       onSessionClosed: (session, error) => this.handleTransportSessionClosed(session, error),
