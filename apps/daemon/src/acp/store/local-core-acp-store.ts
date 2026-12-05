@@ -327,10 +327,6 @@ export class LocalCoreAcpStore {
     return this.threads.getActiveRunForThread(threadId);
   }
 
-  findSubmissionsByRequestId(requestId: string, operationKind = 'message') {
-    return this.submissions.byRequestId(requestId, operationKind);
-  }
-
   getRunFinalResult(runId: string) {
     return this.submissions.getFinal(runId);
   }

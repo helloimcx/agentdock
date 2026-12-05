@@ -1,4 +1,6 @@
 import type { AutomationActionExecutionResult, AutomationActionExecutor } from './automation-action-executor.js';
+import type { AutomationRun, DeliveryReconcileInput } from '@cc/superai-contracts';
+import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
 import { normalizeAutomationError } from './automation-event-utils.js';
 
 export type ActionExecutor = Pick<AutomationActionExecutor, 'execute'> & Partial<Pick<AutomationActionExecutor, 'deliveryService' | 'recoverCompletedExecutions'>>;
@@ -61,4 +63,21 @@ export async function dispatchDeliveryAndSettle(
   } finally {
     if (result.closeBridge) await result.closeBridge();
   }
+}
+
+export async function reconcileAutomationDelivery(
+  store: LocalCoreAcpStore,
+  deliveryService: ActionExecutor['deliveryService'],
+  record: { id: string; ownerRunId: string },
+  input: DeliveryReconcileInput,
+  emitRun: (run: AutomationRun) => void,
+) {
+  if (input.action === 'retry' && input.acknowledgeDuplicateRisk !== true) {
+    throw new Error('Retry requires acknowledgement that another send may duplicate the report');
+  }
+  const result = store.deliveries.reconcile(record.id, input.action, 'authenticated-core-admin', input.reason);
+  if (input.action === 'retry') await deliveryService?.deliver(record.id);
+  const run = store.getAutomationRun(record.ownerRunId);
+  if (run) emitRun(run);
+  return store.deliveries.get(record.id) || result;
 }

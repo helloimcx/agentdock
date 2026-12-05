@@ -70,14 +70,16 @@ test('real Anthropic Sandbox Runtime enforces package, temp, and network policy'
     });
     assert.notEqual(defaultTempWrite.exitCode, 0);
 
+    // Exercise real public DNS, TLS and egress without relying on a bare resolver IP.
+    const publicProbeUrl = 'https://example.com/';
     const publicEgress = await runner.run({
-      command: 'curl -fsS https://1.1.1.1 >/dev/null',
+      command: `curl -fsS --connect-timeout 5 --max-time 15 --output /dev/null ${publicProbeUrl}`,
       cwd: root,
       packagePath,
       tempDir,
       network: 'public',
     });
-    assert.equal(publicEgress.exitCode, 0, publicEgress.stderr);
+    assert.equal(publicEgress.exitCode, 0, `Public sandbox probe ${publicProbeUrl} failed: ${publicEgress.stderr}`);
 
     const privateEgress = await runner.run({
       command: 'curl --noproxy \'\' -fsS --connect-timeout 2 http://127.0.0.1:9 >/dev/null',

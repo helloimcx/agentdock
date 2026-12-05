@@ -67,6 +67,7 @@ flowchart LR
 持久执行工作流：[交互式图](docs/architecture/durable-execution-workflow.html) · [浅色图](docs/architecture/durable-execution-workflow.light.png) · [深色图](docs/architecture/durable-execution-workflow.dark.png)
 管家工作流：[交互式图](docs/architecture/butler-orchestration.html)
 Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onboarding-discovery.html) · [部署与身份认证](docs/architecture/tailscale-onboarding-enrollment.html) · [能力验证与工作区目标](docs/architecture/tailscale-onboarding-readiness.html)
+自动化运行关联：[交互式工作流](docs/architecture/scheduled-delivery-workflow.html)
 <!-- project-setup:architecture-diagram:end -->
 
 后台关键模块说明：
@@ -98,6 +99,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 ### 2026-11-12
 
 - **修复 Butler 无人值守 worker 审批阻塞（#289）**：Core transport 的受管 worker 在单次委派运行中使用非交互权限，完成后关闭该会话；终止运行会过期其未决审批，保留审批诊断，并在审批持续五分钟时向管家会话排队一次提醒。该权限允许运行任意命令，不代表只读或沙箱隔离。
+
+### 2026-11-08
+
+- Automation 详情会按每次运行关联 ACP 执行轨迹和独立投递状态；执行成功但消息投递失败时会分别显示。
 
 ### 2026-11-07
 
