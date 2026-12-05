@@ -8,7 +8,12 @@ import { ToolIndex } from '../../apps/daemon/src/skills/tool-index.js';
 
 const builtinSkillsDir = join(process.cwd(), 'apps', 'daemon', 'src', 'skills', 'builtin');
 const sourceSkillPath = join(builtinSkillsDir, 'briefing', 'SKILL.md');
-const packagedSkillPath = join(process.cwd(), 'dist-electron', 'apps', 'daemon', 'src', 'skills', 'builtin', 'briefing', 'SKILL.md');
+const packagedSkillPaths = [
+  join(process.cwd(), 'dist-electron', 'apps', 'daemon', 'src', 'skills', 'builtin', 'briefing', 'SKILL.md'),
+  join(process.cwd(), 'dist-electron', 'services', 'local-ai-core', 'src', 'skills', 'builtin', 'briefing', 'SKILL.md'),
+  join(process.cwd(), 'dist-electron', 'apps', 'desktop', 'managed-skills', 'briefing', 'SKILL.md'),
+  join(process.cwd(), 'dist-electron', 'electron', 'managed-skills', 'briefing', 'SKILL.md'),
+];
 
 test('briefing skill defines phase-1 keyless sources, seen-state dedup, digest SOP, and scheduler delivery', () => {
   const content = readFileSync(sourceSkillPath, 'utf8');
@@ -44,6 +49,21 @@ test('briefing skill defines phase-1 keyless sources, seen-state dedup, digest S
 
   // Phase boundary: advanced editorial machinery is out of scope for phase 1
   assert.match(content, /Phase 2|后续阶段|未来扩展/);
+});
+
+test('briefing retention is persisted before filtering or no-new-items exits', () => {
+  const content = readFileSync(sourceSkillPath, 'utf8');
+  const sop = content.split('## 6. 简报生成 SOP')[1]?.split('## 7. 管理简报任务')[0] ?? '';
+  const cleanupIndex = sop.indexOf('先清理并持久化超过 30 天的记录');
+  const filterIndex = sop.indexOf('再从清理后的清单中过滤已读条目');
+  const noNewItemsIndex = sop.indexOf('若没有任何新条目');
+
+  assert(cleanupIndex >= 0, 'the SOP must prune and persist expired seen records');
+  assert(cleanupIndex < filterIndex, 'retention cleanup must precede seen filtering');
+  assert(filterIndex < noNewItemsIndex, 'retention cleanup and filtering must precede the empty-result return');
+  assert.match(sop, /仅剩过期记录[\s\S]*来源返回相同 URL[\s\S]*重新作为新条目/);
+  assert.match(sop, /来源返回空列表[\s\S]*仍先清理并持久化/);
+  assert.match(sop, /混合过期与未过期记录[\s\S]*删除过期记录并保留未过期记录/);
 });
 
 test('managed skill catalog discovers the briefing skill as a builtin', () => {
@@ -83,6 +103,8 @@ test('skill router selects briefing for digest requests without misrouting stock
 });
 
 test('briefing skill is packaged into all compiled skill roots', () => {
-  assert.equal(existsSync(packagedSkillPath), true);
-  assert.equal(readFileSync(packagedSkillPath, 'utf8'), readFileSync(sourceSkillPath, 'utf8'));
+  for (const packagedSkillPath of packagedSkillPaths) {
+    assert.equal(existsSync(packagedSkillPath), true, `missing packaged briefing skill: ${packagedSkillPath}`);
+    assert.equal(readFileSync(packagedSkillPath, 'utf8'), readFileSync(sourceSkillPath, 'utf8'));
+  }
 });
