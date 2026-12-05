@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "cf1d91e5-5fef-489f-9183-900b3165485e",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/momo/code/agentdock/.git-worktrees/issue-322-handler/docs/architecture/acp-session-flow.sequence.json",
+  "output": "/Users/momo/code/agentdock/.git-worktrees/issue-322-handler/docs/architecture/acp-session-flow.html",
+  "specification": {
+    "sha256": "1e54036d6abeb0d5ee15d146b762ee42bb9c1eff46bfda0042645d4406bd0c40",
+    "bytes": 6442
+  },
+  "artifact": {
+    "sha256": "1cf38ea2ca5d176995e78678794c2b44bad70df941933de042da3c658d26284a",
+    "bytes": 819307
+  }
+}

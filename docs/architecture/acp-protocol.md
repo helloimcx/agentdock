@@ -45,6 +45,10 @@ The integration has three protocol surfaces:
 - ACP runtime to AgentDock: JSON-RPC responses, notifications, and permission requests emitted by the agent process.
 - AgentDock internal bridge: `DesktopBridgeEvent` objects emitted from Local AI Core to renderer and channel gateways.
 
+### Hermes non-retryable provider diagnostics
+
+Hermes's ACP adapter reads child stderr for its explicit `Non-retryable client error` HTTP 400/402 diagnostic. It maps the status to a bounded, credential-free error summary, withholds the original Hermes stderr, and rejects the active `session/prompt` request. `LocalCoreAcpBackend` then uses the existing failure path to mark the run and submission failed, emit `run.failed` / `localcore.error`, persist a readable assistant error, and send that summary through the bridge. The mapping is opt-in on Hermes's runtime behavior; other ACP runtimes keep their existing stderr and prompt handling.
+
 ## Transport Envelope
 
 Requests from AgentDock to the runtime:

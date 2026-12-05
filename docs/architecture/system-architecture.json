@@ -6,6 +6,12 @@
     "locale": "zh-CN",
     "output": "docs/architecture/system-architecture.html",
     "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "c88dcb19b28f3549e5d78b62090d48d42258f2d7"
+    },
     "views": [
       {
         "id": "desktop-and-core",
@@ -172,7 +178,7 @@
       "id": "acp_engine",
       "type": "backend",
       "label": "ACP 会话运行时",
-      "sublabel": "会话管理 · 权限治理 · 桥接",
+      "sublabel": "会话 · 错误治理",
       "pos": [
         790,
         295
@@ -180,6 +186,10 @@
       "size": [
         160,
         64
+      ],
+      "sources": [
+        { "path": "apps/daemon/src/acp/local-core-acp-backend.ts", "line": 108, "end_line": 128 },
+        { "path": "apps/daemon/src/acp/local-core-acp-backend.ts", "line": 766, "end_line": 814 }
       ]
     },
     {
@@ -208,6 +218,10 @@
       "size": [
         160,
         64
+      ],
+      "sources": [
+        { "path": "apps/daemon/src/agents/hermes/behavior.ts", "line": 13, "end_line": 46 },
+        { "path": "apps/daemon/src/acp/local-core-acp-transport.ts", "line": 77, "end_line": 88 }
       ]
     },
     {
@@ -402,6 +416,14 @@
       "from": "acp_engine",
       "to": "local_agents",
       "label": "ACP stdio · MCP tools"
+    },
+    {
+      "id": "hermes-errors-to-acp",
+      "from": "local_agents",
+      "to": "acp_engine",
+      "label": "Hermes stderr · HTTP 400/402",
+      "variant": "dashed",
+      "labelDy": 30
     },
     {
       "id": "local-to-kernel-write-approval",
