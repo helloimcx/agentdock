@@ -1,3 +1,5 @@
+import { writeSync } from 'node:fs';
+import { join } from 'node:path';
 import type {
   ChannelRoute,
   DesktopConnectConfig,
@@ -26,6 +28,7 @@ import { LocalCoreCapabilityRegistry } from './capability-registry.js';
 import { LocalCoreDiagnostics } from './diagnostics.js';
 import { LocalCoreEventBus } from './event-bus.js';
 import { createHeapWatcher } from './heap-watch.js';
+import { captureHeapSnapshot } from './heap-snapshot.js';
 import { LocalCoreLifecycleManager } from './lifecycle-manager.js';
 import { LocalCorePluginRegistry } from './plugin-registry.js';
 import {
@@ -357,7 +360,40 @@ export function bootstrapLocalCoreRuntime(options: {
     },
   });
 
-  const heapWatcher = createHeapWatcher({ log: options.log ?? (() => {}) });
+  const heapWatcher = createHeapWatcher({
+    log: options.log ?? (() => {}),
+    onSustainedError: () => {
+      // A heap held near the V8 limit ends in an abort regardless; exiting now
+      // restarts the daemon before the final hours of swap thrash degrade
+      // the whole host. bin/agentdock.mjs exits in turn so systemd restarts
+      // the stack. writeSync so the diagnostic survives process.exit's async
+      // stdout truncation; the fd may already be gone, which must not turn
+      // the deliberate exit into an uncaught exception. Sampling stops first
+      // so no further work runs during the capture, and the snapshot attempt
+      // itself (bounded, best-effort, never rejects) comes before the exit
+      // because prod OOM deaths left zero heap evidence — a blind exit every
+      // time makes the heap-floor creep permanently undiagnosable.
+      heapWatcher.stop();
+      void captureHeapSnapshot(join(state.runtimeDir, 'heap'))
+        .catch(() => {})
+        .finally(() => {
+          try {
+            writeSync(1, '[heap-watch] heap sustained near the limit; exiting for supervisor restart\n');
+          } catch {
+            // stdout is closed or its reader is gone — exit anyway.
+          }
+          process.exit(1);
+        });
+    },
+    onErrorEvidence: () => {
+      // Deaths #13/#14 crossed from sub-warn heapUsed to fatal abort within
+      // minutes — faster than the sustained window fills — so the exit path
+      // never ran and no snapshot was taken. Capture evidence at the first
+      // error-line sample instead: keep running (GC may still recover; the
+      // sustained path owns the exit) but get the snapshot on disk now.
+      void captureHeapSnapshot(join(state.runtimeDir, 'heap')).catch(() => {});
+    },
+  });
 
   return {
     kernel,

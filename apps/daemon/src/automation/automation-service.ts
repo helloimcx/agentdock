@@ -119,7 +119,7 @@ export class AutomationService {
         getAutomation: (id) => this.get(id),
         getLatestRun: (id) => this.getLatestRun(id),
         getEvaluation: (id) => this.getEvaluation(id),
-        listEvaluations: (id) => this.listEvaluations(id),
+        getLatestFinishedEvaluation: (id) => this.getLatestFinishedEvaluation(id),
         getLatestEvaluationWithState: (id) => this.getLatestEvaluationWithState(id),
       },
       options.log,
@@ -208,7 +208,7 @@ export class AutomationService {
         input.enabled === true
         && existing.enabled === false
         && this.options.store.getAutomationNextCheckAt(automation.id) === null
-        && !isAutomationConsumedOnce(automation, (id) => this.listEvaluations(id))
+        && !isAutomationConsumedOnce(automation, (id) => this.options.store.hasFinishedAutomationEvaluation(id))
       ) {
         return { nextCheckAt: calculateInitialNextCheckAt(automation, this.now()) };
       }
@@ -252,6 +252,10 @@ export class AutomationService {
 
   getLatestEvaluationWithState(automationId: string): AutomationEvaluation | undefined {
     return this.options.store.getLatestAutomationEvaluationWithState(automationId);
+  }
+
+  getLatestFinishedEvaluation(automationId: string): AutomationEvaluation | undefined {
+    return this.options.store.getLatestFinishedAutomationEvaluation(automationId);
   }
 
   listRuns(automationId: string): AutomationRun[] {
@@ -326,7 +330,7 @@ export class AutomationService {
         if (
           automation
           && shouldPollAutomation(automation, this.options.ownershipPolicy)
-          && !isAutomationConsumedOnce(automation, (id) => this.listEvaluations(id))
+          && !isAutomationConsumedOnce(automation, (id) => this.options.store.hasFinishedAutomationEvaluation(id))
         ) {
           this.persistInitialNextCheck(automation);
         }

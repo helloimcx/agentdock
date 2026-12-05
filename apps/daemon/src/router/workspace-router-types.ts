@@ -55,6 +55,10 @@ export type RunningPermissionRequest = {
 
 export type RunningTurn = {
   runId: string;
+  /** Turn-start instant (ISO). Bounds store-backed prior-tool probes to rows
+   * written before this turn, so rows the turn itself persists never suppress
+   * a genuine repeat of the same tool call. */
+  startedAtIso?: string;
   replyCtx: string;
   previewHandle: string;
   thoughtPreviewHandle: string;
@@ -62,8 +66,17 @@ export type RunningTurn = {
   agentType?: string;
   assistantText: string;
   rawAssistantText?: string;
+  /** Sticky: accumulated stream text exceeded MAX_TURN_ASSISTANT_TEXT_CHARS;
+   * the raw/normalized prefix diff is no longer anchored, so chunks fall back
+   * to verbatim passthrough until the segment resets. The final-message path
+   * (normalizeFinalAssistantText) likewise operates on this bounded tail. */
+  assistantStreamTruncated?: boolean;
   assistantSequence?: number;
   assistantMessageId?: string;
+  /** Non-empty assistant segments closed during this run; empty closes also
+   * bump assistantSequence, so this is the reliable "agent produced output"
+   * signal. */
+  closedAssistantSegments?: number;
   priorAssistantFinalMessages?: string[];
   priorAssistantProgressMessages?: AgentAcpProgressRecord[];
   thoughtText: string;
@@ -116,6 +129,10 @@ export type AcpSessionState = {
   pendingPermissionByRun: Map<string, RunningPermissionRequest>;
   schedulerJobCreatedByRun: Map<string, boolean>;
   pendingRawAssistantProgressChunks?: string[];
+  /** local_command_output entries dropped by the pending cap, kept so
+   * exact-match consumption still routes their session/update re-sends away
+   * from the assistant stream instead of misrendering slash output. */
+  evictedRawAssistantProgressChunks?: Set<string>;
   closed: boolean;
   closeReason: string | null;
   promptPromise: Promise<{ stopReason?: string }> | null;
@@ -175,6 +192,7 @@ export type WorkspaceThreadBackend = {
 };
 
 export type WorkspaceThreadMessageOptions = {
+  onRunAdmitted?: (runId: string) => void;
   expectedRunId?: string;
   expectedApprovalId?: string;
   requestId?: string;

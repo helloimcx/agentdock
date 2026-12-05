@@ -282,6 +282,35 @@ export class LocalAutomationStore {
     return rows.map((row) => rowToEvaluation(row));
   }
 
+  /** Indexed existence probe for once-automation consumption: callers used to
+   * hydrate the full evaluation list (~1000 rows x evaluation_json, 82MB table
+   * in prod) just to ask whether any finished row exists — the 2026-11-25
+   * death #13 crashed materializing exactly such a row set. */
+  hasFinishedEvaluation(automationId: string): boolean {
+    const row = this.db.prepare(`
+      SELECT 1
+      FROM automation_evaluations
+      WHERE automation_id = ? AND status = 'finished'
+      LIMIT 1
+    `).get(automationId);
+    return row !== undefined;
+  }
+
+  /** Single-row hydration for "latest finished evaluation" consumers; the
+   * previous shape pulled the full per-automation list (~1000 rows x
+   * evaluation_json, 82MB table in prod) and picked the first finished row —
+   * the 2026-11-27 death #15 crashed materializing exactly such a row set. */
+  getLatestFinishedEvaluation(automationId: string): AutomationEvaluation | undefined {
+    const row = this.db.prepare(`
+      SELECT ${EVALUATION_COLUMNS}
+      FROM automation_evaluations
+      WHERE automation_id = ? AND status = 'finished'
+      ORDER BY started_at DESC, id DESC
+      LIMIT 1
+    `).get(automationId) as LocalAutomationEvaluationRow | undefined;
+    return row ? rowToEvaluation(row) : undefined;
+  }
+
   getLatestEvaluation(automationId: string): AutomationEvaluation | undefined {
     const row = this.db.prepare(`
       SELECT ${EVALUATION_COLUMNS}
@@ -390,6 +419,13 @@ export class LocalAutomationStore {
     );
   }
 
+  /** The ranking CTE intentionally selects only narrow key columns: it flows
+   * over every finished row of the origin (~14k rows / 84MB evaluation_json in
+   * prod), and carrying the blob through the window pipeline materialized the
+   * whole table per dashboard refresh — the deaths #13/#15 allocation family.
+   * Winners join back by primary key so only ~1 blob per automation hydrates.
+   * extraPredicate must stay inside the CTE WHERE: it constrains the ranking
+   * pool itself, so moving it to the outer query silently changes results. */
   private listLatestEvaluationByOrigin(
     originKind: Exclude<NonNullable<AutomationDefinition['originKind']>, 'native'>,
     workspaceId: string | undefined,
@@ -398,8 +434,7 @@ export class LocalAutomationStore {
     const rows = this.db.prepare(`
       WITH ranked AS (
         SELECT
-          e.id, e.automation_id, e.status, e.activation_kind, e.script_version_id,
-          e.started_at, e.finished_at, e.evaluation_json,
+          e.id AS winner_id,
           ROW_NUMBER() OVER (PARTITION BY e.automation_id ORDER BY e.started_at DESC, e.id DESC) AS position
         FROM automation_evaluations e
         JOIN automations a ON a.id = e.automation_id
@@ -408,8 +443,9 @@ export class LocalAutomationStore {
           AND a.origin_kind = ?${workspaceId ? ' AND a.workspace_id = ?' : ''}
       )
       SELECT ${EVALUATION_COLUMNS}
-      FROM ranked
-      WHERE position = 1
+      FROM automation_evaluations t
+      JOIN ranked ON t.id = ranked.winner_id
+      WHERE ranked.position = 1
     `).all(...(workspaceId ? [originKind, workspaceId] : [originKind])) as LocalAutomationEvaluationRow[];
     const result = new Map<string, AutomationEvaluation>();
     for (const row of rows) {
@@ -419,6 +455,10 @@ export class LocalAutomationStore {
     return result;
   }
 
+  /** Deliberately NOT the narrowed join-back shape of
+   * listLatestEvaluationByOrigin: automation_runs is bounded (~550KB total in
+   * prod), so carrying run_json through the pipeline costs far less than the
+   * extra join. Reserve the join-back for tables whose blobs dominate. */
   listLatestRunByOrigin(
     originKind: Exclude<NonNullable<AutomationDefinition['originKind']>, 'native'>,
     workspaceId?: string,

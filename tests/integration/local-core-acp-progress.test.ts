@@ -6,8 +6,11 @@ import { join } from 'node:path';
 import { LocalCoreAcpStore } from '../../apps/daemon/src/acp/local-core-acp-store.js';
 import { LocalCoreAcpTurnCoordinator } from '../../apps/daemon/src/acp/local-core-acp-turn-coordinator.js';
 import {
+  MAX_TURN_ASSISTANT_TEXT_CHARS,
+  appendBoundedTurnStreamText,
   applyAssistantMessageChunk,
   applyThoughtChunk,
+  closeAssistantMessageSegment,
   closeThoughtSegment,
   deletePendingToolCall,
   extractToolCallKey,
@@ -1934,4 +1937,371 @@ test('recordToolObservation keeps small tool inputs verbatim', () => {
   const input = { file_path: '/home/ubuntu/notes/small.md', content: 'tiny' };
   recordToolObservation(currentTurn, { name: 'Write', title: 'Write', status: 'completed', input });
   assert.equal(currentTurn.toolObservations[0].input, input);
+});
+
+test('tool replay dedup probes the store without a loaded progress history', () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'acp-tool-dedup-store-'));
+  let store: LocalCoreAcpStore | null = null;
+  try {
+    store = new LocalCoreAcpStore(userDataPath);
+    const thread = store.createThread('workspace-test', 'Tool dedup thread');
+    store.appendMessage(thread.id, 'assistant', '🔧 Terminal: pnpm test', 'progress', undefined, 'tool');
+
+    const turnStartedAtIso = new Date(Date.now() + 60_000).toISOString();
+    const probes: Array<{ threadId: string; needle: string; beforeIso: string }> = [];
+    const coordinator = new LocalCoreAcpTurnCoordinator({
+      appendMessage: () => assert.fail('suppressed tool calls must not append'),
+      emitBridge: () => {},
+      updateRunStatus: () => {},
+      sendRaw: () => true,
+      hasPriorToolMessage: (probeThreadId, needle, beforeIso) => {
+        probes.push({ threadId: probeThreadId, needle, beforeIso });
+        return store!.hasAssistantToolCallMessage(probeThreadId, needle, beforeIso);
+      },
+    });
+    const session = {
+      threadId: thread.id,
+      bridgeSessionKey: `session:${thread.id}`,
+      currentRunId: 'run:agentdock::0aa8b5ae-4c3f-4b6a-9f0e-8f6a4fd1c201:1793034000004',
+      currentTurn: {
+        runId: 'run:agentdock::0aa8b5ae-4c3f-4b6a-9f0e-8f6a4fd1c201:1793034000004',
+        startedAtIso: turnStartedAtIso,
+        replyCtx: 'run:agentdock::0aa8b5ae-4c3f-4b6a-9f0e-8f6a4fd1c201:1793034000004',
+        previewHandle: 'preview-1',
+        thoughtPreviewHandle: 'thought-preview-1',
+        thoughtMessageId: 'run-1-thought-1',
+        agentType: 'claudecode',
+        assistantText: '',
+        thoughtText: '',
+        thoughtSequence: 1,
+        typingStarted: true,
+        previewStarted: false,
+        thoughtPreviewStarted: false,
+        toolObservations: [],
+        permission: null,
+      },
+      loadReplayMode: false,
+      schedulerJobCreatedByRun: new Map(),
+    } as any;
+
+    coordinator.handleAgentNotification(session, {
+      method: 'session/update',
+      params: {
+        update: {
+          sessionUpdate: 'tool_call',
+          id: 'tool-1',
+          title: 'Terminal',
+          rawInput: { command: 'pnpm test' },
+        },
+      },
+    });
+    assert.deepEqual(probes, [{
+      threadId: thread.id,
+      needle: 'Terminal: pnpm test',
+      beforeIso: turnStartedAtIso,
+    }]);
+    assert.equal(session.currentTurn.toolObservations.length, 0);
+
+    coordinator.handleAgentNotification(session, {
+      method: 'session/update',
+      params: {
+        update: {
+          sessionUpdate: 'tool_call',
+          id: 'tool-2',
+          title: 'Terminal',
+          rawInput: { command: 'pnpm lint' },
+        },
+      },
+    });
+    assert.deepEqual(probes[1], { threadId: thread.id, needle: 'Terminal: pnpm lint', beforeIso: turnStartedAtIso });
+    assert.equal(session.currentTurn.toolObservations.length, 1);
+    assert.equal(session.currentTurn.toolObservations[0].title, 'Terminal');
+
+    // A probe bounded before the seeded row exists must not suppress: rows the
+    // turn itself persists (timestamp >= turn start) never count as prior.
+    session.currentTurn.startedAtIso = '2000-01-01T00:00:00.000Z';
+    coordinator.handleAgentNotification(session, {
+      method: 'session/update',
+      params: {
+        update: {
+          sessionUpdate: 'tool_call',
+          id: 'tool-3',
+          title: 'Terminal',
+          rawInput: { command: 'pnpm test' },
+        },
+      },
+    });
+    assert.equal(probes[2].beforeIso, '2000-01-01T00:00:00.000Z');
+    assert.equal(session.currentTurn.toolObservations.length, 2);
+  } finally {
+    store?.close();
+    rmSync(userDataPath, { recursive: true, force: true });
+  }
+});
+
+test('closing an assistant segment counts only non-empty closes as run output', () => {
+  const silentRunId = 'run:agentdock::5f0f3c62-9f7e-4e0e-8d3a-2b1c4d5e6f70:1795500000000';
+  const emptyCloseTurn: any = {
+    runId: silentRunId,
+    replyCtx: silentRunId,
+    previewHandle: `${silentRunId}-preview-1`,
+    thoughtPreviewHandle: `${silentRunId}-thought-preview-1`,
+    thoughtMessageId: `${silentRunId}-thought-1`,
+    assistantText: '   ',
+    thoughtText: '',
+    typingStarted: true,
+    previewStarted: false,
+    thoughtPreviewStarted: false,
+    permission: null,
+  };
+  // Empty closes (whitespace-only text, boundary closes fired by thought/tool
+  // updates) must not register as agent output, or aborted thinking-model
+  // turns would pass the silent-failure gate.
+  assert.equal(closeAssistantMessageSegment(emptyCloseTurn), null);
+  assert.equal(emptyCloseTurn.closedAssistantSegments, undefined);
+
+  const textCloseTurn: any = {
+    ...emptyCloseTurn,
+    assistantText: 'Daily digest is ready.',
+  };
+  const projection = closeAssistantMessageSegment(textCloseTurn);
+  assert.equal(projection?.content, 'Daily digest is ready.');
+  assert.equal(projection?.bridgeKind, 'assistant');
+  assert.equal(textCloseTurn.closedAssistantSegments, 1);
+  assert.equal(textCloseTurn.assistantText, '');
+
+  closeAssistantMessageSegment(textCloseTurn);
+  assert.equal(textCloseTurn.closedAssistantSegments, 1);
+});
+
+function createBoundedStreamCoordinator() {
+  const upserted: Array<{ id: string; content: string; bridgeKind?: string }> = [];
+  const partials: Array<{ content: string }> = [];
+  const emitted: any[] = [];
+  const coordinator = new LocalCoreAcpTurnCoordinator({
+    appendMessage: () => {},
+    upsertMessage: (_threadId, id, _role, content, _kind, _toolCall, bridgeKind) => {
+      upserted.push({ id, content, bridgeKind });
+    },
+    saveAssistantPartial: (_threadId, _runId, _messageId, content) => {
+      partials.push({ content });
+    },
+    emitBridge: (event) => emitted.push(event as { content?: string; type: string; bridgeKind?: string }),
+    updateRunStatus: () => {},
+    sendRaw: () => true,
+  });
+  const session = {
+    threadId: 'thread:agentdock::11111111-4111-4111-8111-111111111111',
+    bridgeSessionKey: 'session:thread:agentdock::11111111-4111-4111-8111-111111111111',
+    currentRunId: 'run:agentdock::11111111-4111-4111-8111-111111111111:1795000001000',
+    currentTurn: {
+      runId: 'run:agentdock::11111111-4111-4111-8111-111111111111:1795000001000',
+      replyCtx: 'run:agentdock::11111111-4111-4111-8111-111111111111:1795000001000',
+      previewHandle: 'run-assistant-preview-1',
+      assistantMessageId: 'run-assistant-1',
+      assistantSequence: 1,
+      thoughtPreviewHandle: 'thought-preview-1',
+      thoughtMessageId: 'run-thought-1',
+      agentType: 'claudecode',
+      assistantText: '',
+      rawAssistantText: '',
+      thoughtText: '',
+      typingStarted: true,
+      previewStarted: false,
+      thoughtPreviewStarted: false,
+      pendingToolCalls: {},
+      pendingToolCallOrder: [],
+      toolCallSequence: 0,
+      toolObservations: [],
+      permission: null,
+    },
+    loadReplayMode: false,
+    schedulerJobCreatedByRun: new Map(),
+  } as any;
+  return { coordinator, session, upserted, partials, emitted };
+}
+
+function sendAssistantChunk(coordinator: LocalCoreAcpTurnCoordinator, session: any, text: string) {
+  coordinator.handleAgentNotification(session, {
+    method: 'session/update',
+    params: {
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text },
+      },
+    },
+  });
+}
+
+test('appendBoundedTurnStreamText keeps a bounded tail once the cap is exceeded', () => {
+  const small = appendBoundedTurnStreamText('你好', '世界');
+  assert.equal(small.text, '你好世界');
+  assert.equal(small.truncated, false);
+
+  // Legit turns stay far below the cap: nothing is dropped, nothing flagged.
+  const large = 'x'.repeat(MAX_TURN_ASSISTANT_TEXT_CHARS - 10);
+  const below = appendBoundedTurnStreamText(large, 'tail');
+  assert.equal(below.truncated, false);
+  assert.equal(below.text.length, MAX_TURN_ASSISTANT_TEXT_CHARS - 6);
+
+  // Pathological streams (tool-echo loops) are capped: front bytes are
+  // dropped, the tail survives, and the caller learns truncation happened.
+  const over = appendBoundedTurnStreamText(large, 'y'.repeat(20_000));
+  assert.equal(over.truncated, true);
+  assert.ok(over.text.length <= MAX_TURN_ASSISTANT_TEXT_CHARS + 64_000 + 20_000);
+  assert.ok(over.text.endsWith('y'.repeat(1_000)));
+
+  const resliced = appendBoundedTurnStreamText(over.text, 'z'.repeat(200_000));
+  assert.equal(resliced.truncated, true);
+  assert.equal(resliced.text.length, MAX_TURN_ASSISTANT_TEXT_CHARS);
+  assert.ok(resliced.text.endsWith('z'.repeat(1_000)));
+});
+
+test('assistant stream accumulation switches to bounded passthrough past the cap', async () => {
+  const { coordinator, session, partials } = createBoundedStreamCoordinator();
+  const chunk = 'a'.repeat(8192);
+  for (let index = 0; index < 140; index += 1) {
+    sendAssistantChunk(coordinator, session, chunk);
+  }
+  assert.equal(session.currentTurn.assistantStreamTruncated, true);
+  assert.ok(session.currentTurn.rawAssistantText.length <= MAX_TURN_ASSISTANT_TEXT_CHARS + 64_000,
+    `raw stream must stay bounded, got ${session.currentTurn.rawAssistantText.length}`);
+  assert.ok(session.currentTurn.assistantText.length <= MAX_TURN_ASSISTANT_TEXT_CHARS + 64_000,
+    `assistant buffer must stay bounded, got ${session.currentTurn.assistantText.length}`);
+
+  const lengthBeforeMarker = session.currentTurn.assistantText.length;
+  sendAssistantChunk(coordinator, session, 'TAIL-MARKER-日常流水');
+  assert.equal(session.currentTurn.assistantText.length, lengthBeforeMarker + 'TAIL-MARKER-日常流水'.length,
+    'the boundary chunk must be emitted exactly once, with no gap or duplicate');
+  assert.ok(session.currentTurn.assistantText.includes('TAIL-MARKER-日常流水'),
+    'streaming must continue in passthrough mode past the cap');
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.ok(partials.length > 0, 'preview persistence must continue past the cap');
+  assert.ok(partials[partials.length - 1]?.content.includes('TAIL-MARKER-日常流水'));
+  assert.ok(partials[partials.length - 1].content.length <= 65_536,
+    `truncated-turn partial saves must stay tail-capped, got ${partials[partials.length - 1].content.length}`);
+});
+
+test('segment close resets truncation so the diff chain resumes on the next segment', () => {
+  const { coordinator, session } = createBoundedStreamCoordinator();
+  const chunk = 'a'.repeat(8192);
+  for (let index = 0; index < 140; index += 1) {
+    sendAssistantChunk(coordinator, session, chunk);
+  }
+  assert.equal(session.currentTurn.assistantStreamTruncated, true);
+
+  coordinator.handleAgentNotification(session, {
+    method: 'session/update',
+    params: { update: { sessionUpdate: 'tool_call', title: 'Terminal' } },
+  });
+  assert.equal(session.currentTurn.assistantText, '');
+  assert.equal(session.currentTurn.rawAssistantText, '');
+  assert.equal(session.currentTurn.assistantStreamTruncated, false);
+
+  sendAssistantChunk(coordinator, session, '最终回答');
+  assert.equal(session.currentTurn.assistantText, '最终回答');
+  assert.equal(session.currentTurn.rawAssistantText, '最终回答');
+  assert.equal(session.currentTurn.assistantStreamTruncated, false);
+});
+
+test('pending raw assistant progress chunks are capped so local_command_output cannot accumulate', () => {
+  const { coordinator, session } = createBoundedStreamCoordinator();
+  for (let index = 0; index < 70; index += 1) {
+    coordinator.handleAgentNotification(session, {
+      method: '_claude/sdkMessage',
+      params: {
+        message: { type: 'system', subtype: 'local_command_output', content: `out-${index}` },
+      },
+    });
+  }
+  const pending = session.pendingRawAssistantProgressChunks as string[];
+  assert.ok(pending.length <= 64, `pending chunks must stay bounded, got ${pending.length}`);
+  assert.equal(pending[0], 'out-6', 'oldest pending chunks are dropped first');
+  assert.equal(pending[pending.length - 1], 'out-69');
+
+  // Evicted entries are still consumed on re-send instead of leaking into the
+  // assistant stream as progress text.
+  sendAssistantChunk(coordinator, session, 'out-0');
+  assert.equal(session.currentTurn.assistantText, '',
+    'evicted local_command_output re-sends must not render as assistant text');
+  assert.equal(pending.length, 64);
+});
+
+test('thought segment text stays bounded like the assistant stream', () => {
+  const turn: any = {
+    runId: 'run:agentdock::77777777-4777-4777-8777-777777777777:1795000002000',
+    replyCtx: 'run:agentdock::77777777-4777-4777-8777-777777777777:1795000002000',
+    previewHandle: 'thought-preview-1',
+    thoughtPreviewHandle: 'thought-preview-1',
+    thoughtMessageId: 'run-thought-1',
+    assistantText: '',
+    thoughtText: '',
+    typingStarted: true,
+    previewStarted: false,
+    thoughtPreviewStarted: false,
+    permission: null,
+  };
+  applyThoughtChunk(turn, 'a'.repeat(1_100_000));
+  assert.ok(turn.thoughtText.length <= MAX_TURN_ASSISTANT_TEXT_CHARS + 64_000,
+    `thought text must stay bounded, got ${turn.thoughtText.length}`);
+  applyThoughtChunk(turn, 'b'.repeat(200_000));
+  assert.ok(turn.thoughtText.length <= MAX_TURN_ASSISTANT_TEXT_CHARS + 64_000 + 200_000);
+  const projection = applyThoughtChunk(turn, '收尾思考');
+  assert.ok(projection?.content.includes('收尾思考'));
+});
+
+test('progress rows are content-capped at write time while finals stay intact', () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'agentdock-progress-cap-'));
+  const store = new LocalCoreAcpStore(userDataPath);
+  try {
+    const thread = store.createThread('agentdock', 'Progress cap');
+    const giant = 'x'.repeat(200_000);
+    store.appendMessage(thread.id, 'assistant', `🔧 webReader: completed - ${giant}`, 'progress');
+
+    const summary = store.listThreadSummaries('agentdock').find((candidate) => candidate.id === thread.id);
+    assert.ok(summary, 'thread summary must exist');
+    assert.ok(summary.excerpt.length <= 65_536 + 64,
+      `append path must not persist the uncapped content as thread excerpt, got ${summary.excerpt.length}`);
+
+    store.appendMessage(thread.id, 'assistant', giant, 'final');
+
+    const detail = store.getThread(thread.id, []);
+    const progressRow = detail.messages.find((message) => message.kind === 'progress');
+    const finalRow = detail.messages.find((message) => message.kind === 'final');
+    assert.ok(progressRow, 'progress row must persist');
+    assert.ok(progressRow.content.length <= 65_536 + 64,
+      `progress content must be capped at write, got ${progressRow.content.length}`);
+    assert.ok(progressRow.content.endsWith('... [output truncated for performance]'));
+    assert.equal(finalRow?.content.length, 200_000, 'final answers are never capped');
+  } finally {
+    store.close();
+    rmSync(userDataPath, { recursive: true, force: true });
+  }
+});
+
+test('upsertMessage caps progress content on the update path too', () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'agentdock-progress-cap-update-'));
+  const store = new LocalCoreAcpStore(userDataPath);
+  try {
+    const thread = store.createThread('agentdock', 'Progress cap update');
+    store.upsertMessage(thread.id, 'run-1-tool-1', 'assistant', 'running', 'progress');
+    store.upsertMessage(thread.id, 'run-1-tool-1', 'assistant', `🔧 Terminal: completed - ${'y'.repeat(200_000)}`, 'progress', {
+      id: 'call-1',
+      name: 'Terminal',
+      status: 'completed',
+      output: 'z'.repeat(200_000),
+      label: '工具结果',
+    });
+
+    const detail = store.getThread(thread.id, []);
+    const row = detail.messages[0];
+    assert.ok(row.content.length <= 65_536 + 64,
+      `upserted progress content must be capped, got ${row.content.length}`);
+    assert.ok(row.toolCall?.output && row.toolCall.output.length <= 65_536 + 64,
+      `upserted toolCall.output must be capped, got ${row.toolCall?.output?.length}`);
+    assert.ok(row.toolCall?.output?.endsWith('... [output truncated for performance]'));
+  } finally {
+    store.close();
+    rmSync(userDataPath, { recursive: true, force: true });
+  }
 });

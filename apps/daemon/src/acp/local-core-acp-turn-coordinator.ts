@@ -2,24 +2,24 @@ import { AssistantPartialPersistence } from './assistant-partial-persistence.js'
 import type { DesktopBridgeEvent, DesktopBridgeToolCall, ThreadDetail, ThreadPendingPermissionRequest } from '@cc/superai-contracts';
 import { normalizeDesktopBridgeButtonOption } from '@cc/superai-contracts';
 import {
+  appendBoundedTurnStreamText,
   applyAssistantMessageChunk,
   applyThoughtChunk,
+  clearRunningToolCallState,
   closeAssistantMessageSegment,
   closeThoughtSegment,
   deletePendingToolCall,
-  extractToolCallInput,
   extractToolUpdateContent,
   formatPlanProgress,
   formatToolProgressMessage,
   getToolCallsInOrder,
-  isEmptyRunningToolUpdate,
   isTerminalToolStatus,
   recordToolObservation,
   registerPendingToolCall,
   resolveFallbackToolCall,
-  resolveToolCallForUpdate,
-  resolveToolUpdateDisplayTitle,
+  resolveToolUpdateView,
   syncLegacyPendingToolCall,
+  type ResolvedToolUpdate,
 } from './local-core-acp-progress.js';
 import {
   applyPendingPermissionRequest,
@@ -46,6 +46,12 @@ type LocalCoreAcpTurnCoordinatorOptions = {
   emitBridge: (event: DesktopBridgeEvent) => void;
   appendMessage: (threadId: string, role: 'assistant', content: string, kind: 'progress', toolCall?: DesktopBridgeToolCall, bridgeKind?: DesktopBridgeEvent['bridgeKind'], bridgeStatus?: DesktopBridgeEvent['bridgeStatus']) => void;
   upsertMessage?: (threadId: string, id: string, role: 'assistant', content: string, kind: 'progress', toolCall?: DesktopBridgeToolCall, bridgeKind?: DesktopBridgeEvent['bridgeKind'], bridgeStatus?: DesktopBridgeEvent['bridgeStatus']) => void;
+  /** Store-backed replay dedup probe. When present, prior-tool matching hits an
+   * indexed SQL existence check instead of scanning an in-memory progress
+   * history, so turns that never load that history (claudecode on a whale
+   * thread) still deduplicate replayed tool calls. beforeIso bounds the probe
+   * to rows written before the running turn started. */
+  hasPriorToolMessage?: (threadId: string, needle: string, beforeIso: string) => boolean;
   updateRunStatus: (runId: string, threadId: string, status: 'awaiting_input') => void;
   createApprovalRequest?: (input: PermissionApprovalInput) => string | undefined;
   getThreadAgentMode?: (threadId: string) => string;
@@ -54,6 +60,8 @@ type LocalCoreAcpTurnCoordinatorOptions = {
   executeMesh?: (input: { nodeId: string; capability: string; args: Record<string, unknown>; timeoutMs?: number; signal?: AbortSignal }) => Promise<any>;
   traceStore?: LocalCoreTraceStore;
   traceProjector?: AcpTraceProjector;
+  /** Invoked once per ended run so run-scoped cost aggregation can flush before callers move on. */
+  onRunCostFlush?: (runId: string) => void;
 };
 
 export class LocalCoreAcpTurnCoordinator {
@@ -71,6 +79,7 @@ export class LocalCoreAcpTurnCoordinator {
 
   endRun(runId: string, status: 'completed' | 'failed' = 'completed') {
     this.traceProjector?.endRun(runId, status);
+    this.options.onRunCostFlush?.(runId);
   }
 
   closePendingThoughtSegment(session: AcpSessionState) {
@@ -130,9 +139,7 @@ export class LocalCoreAcpTurnCoordinator {
         return;
       }
       const messageId = currentTurn.pendingToolCallId;
-      currentTurn.pendingToolCallTitle = undefined;
-      currentTurn.pendingToolCallId = undefined;
-      currentTurn.pendingToolCallDetail = undefined;
+      clearRunningToolCallState(currentTurn, undefined);
       this.emitProgress(session, currentRunId, `🔧 ${title}`, messageId, createToolCallPayload({
         id: currentTurn.activeToolCallKey,
         name: title,
@@ -390,7 +397,20 @@ export class LocalCoreAcpTurnCoordinator {
       return;
     }
     const chunk = String(update.content.text || '');
-    currentTurn.rawAssistantText = `${currentTurn.rawAssistantText || ''}${chunk}`;
+    const rawAppend = appendBoundedTurnStreamText(currentTurn.rawAssistantText || '', chunk);
+    currentTurn.rawAssistantText = rawAppend.text;
+    if (rawAppend.truncated) currentTurn.assistantStreamTruncated = true;
+    if (currentTurn.assistantStreamTruncated) {
+      // Past the cap the raw and normalized buffers drop front bytes
+      // independently, so the prefix diff is no longer anchored to the same
+      // stream start and re-diffing full text would re-emit duplicated
+      // content; chunks fall back to verbatim passthrough.
+      const projection = applyAssistantMessageChunk(currentTurn, chunk);
+      if (projection) {
+        this.persistAssistantProjection(session.threadId, currentRunId, currentTurn, projection);
+      }
+      return;
+    }
     const behavior = resolveAgentAcpBehavior(currentTurn.agentType);
     const normalizedText = behavior.normalizeAssistantText({
       rawText: currentTurn.rawAssistantText,
@@ -411,8 +431,15 @@ export class LocalCoreAcpTurnCoordinator {
 
   private persistAssistantProjection(threadId: string, runId: string, turn: RunningTurn, projection: { previewHandle: string; content: string }) {
     const messageId = turn.assistantMessageId || projection.previewHandle;
+    // Past the cap every debounced flush would otherwise UPSERT the full ~1MB
+    // tail (~20MB/s of SQLite WAL churn for a sustained pathological turn);
+    // the live preview only needs the recent tail, and the segment close
+    // still persists the full bounded text.
+    const content = turn.assistantStreamTruncated && projection.content.length > TRUNCATED_PARTIAL_PREVIEW_CHARS
+      ? projection.content.slice(-TRUNCATED_PARTIAL_PREVIEW_CHARS)
+      : projection.content;
     this.partialPersistence.schedule(threadId, () =>
-      this.options.saveAssistantPartial?.(threadId, runId, messageId, projection.content));
+      this.options.saveAssistantPartial?.(threadId, runId, messageId, content));
   }
 
   private handleThoughtChunkUpdate(session: AcpSessionState, currentTurn: RunningTurn, currentRunId: string, update: any) {
@@ -446,7 +473,7 @@ export class LocalCoreAcpTurnCoordinator {
     this.closePendingAssistantSegment(session);
     this.closePendingThoughtSegment(session);
     const toolCall = registerPendingToolCall({ currentTurn, runId: currentRunId, update });
-    if (this.isKnownPriorToolInput(currentTurn, toolCall.title, toolCall.input)) {
+    if (this.isKnownPriorToolInput(session, currentTurn, toolCall.title, toolCall.input)) {
       toolCall.suppressReplay = true;
     } else {
       recordToolObservation(currentTurn, {
@@ -468,86 +495,71 @@ export class LocalCoreAcpTurnCoordinator {
     if (isSchedulerAddCommand(title) && /Created scheduler job\b/.test(content)) {
       session.schedulerJobCreatedByRun.set(currentRunId, true);
     }
-    const toolCall = resolveToolCallForUpdate(currentTurn, update);
-    const updateInput = extractToolCallInput(update);
-    if (toolCall && updateInput !== undefined) {
-      toolCall.input = updateInput;
-    }
-    const toolName = toolCall?.title.trim() || currentTurn.pendingToolCallTitle?.trim();
-    const messageId = toolCall?.messageId || currentTurn.pendingToolCallId;
-    const priorDetail = toolCall ? toolCall.detail?.trim() : currentTurn.pendingToolCallDetail?.trim();
-    if (isEmptyRunningToolUpdate({ title, status, content })) {
-      if (toolCall) {
-        deletePendingToolCall(currentTurn, toolCall.key);
-      } else {
-        currentTurn.pendingToolCallTitle = undefined;
-        currentTurn.pendingToolCallId = undefined;
-        currentTurn.pendingToolCallDetail = undefined;
-      }
+    const view = resolveToolUpdateView(currentTurn, update, { title, status, content });
+    if (view.isEmpty) {
+      clearRunningToolCallState(currentTurn, view.toolCall);
       syncLegacyPendingToolCall(currentTurn, resolveFallbackToolCall(currentTurn));
       return;
     }
-    const displayTitle = resolveToolUpdateDisplayTitle({ title, status, priorDetail });
-    const effectiveToolName = toolName || displayTitle || title;
-    const effectiveCallId = toolCall?.key || messageId;
-    if (isTerminalToolStatus(status)) {
+    this.projectToolCallTrace(currentRunId, view);
+    if (!isTerminalToolStatus(view.status) && view.displayTitle && !/^tool update$/i.test(view.displayTitle)) {
+      if (view.toolCall) {
+        view.toolCall.detail = view.displayTitle;
+      }
+      currentTurn.pendingToolCallDetail = view.displayTitle;
+    }
+    if (isTerminalToolStatus(view.status)) {
+      clearRunningToolCallState(currentTurn, view.toolCall);
+    }
+    this.recordAndEmitToolProgress(session, currentTurn, currentRunId, view);
+    syncLegacyPendingToolCall(currentTurn, resolveFallbackToolCall(currentTurn));
+  }
+
+  private projectToolCallTrace(currentRunId: string, view: ResolvedToolUpdate) {
+    if (isTerminalToolStatus(view.status)) {
       this.traceProjector?.onToolCallEnd(
         currentRunId,
-        effectiveToolName,
-        status === 'failed' ? 'failed' : 'completed',
-        content || (updateInput === undefined ? toolCall?.input : updateInput),
-        effectiveCallId,
+        view.effectiveToolName,
+        view.status === 'failed' ? 'failed' : 'completed',
+        view.content || view.input,
+        view.effectiveCallId,
       );
     } else {
       this.traceProjector?.onToolCallStart(
         currentRunId,
-        effectiveToolName,
-        updateInput === undefined ? toolCall?.input : updateInput,
-        effectiveCallId,
+        view.effectiveToolName,
+        view.input,
+        view.effectiveCallId,
       );
     }
-    if (!isTerminalToolStatus(status) && displayTitle && !/^tool update$/i.test(displayTitle)) {
-      if (toolCall) {
-        toolCall.detail = displayTitle;
-      }
-      currentTurn.pendingToolCallDetail = displayTitle;
-    }
-    if (isTerminalToolStatus(status)) {
-      if (toolCall) {
-        deletePendingToolCall(currentTurn, toolCall.key);
-      } else {
-        currentTurn.pendingToolCallTitle = undefined;
-        currentTurn.pendingToolCallId = undefined;
-        currentTurn.pendingToolCallDetail = undefined;
-      }
-    }
+  }
+
+  private recordAndEmitToolProgress(session: AcpSessionState, currentTurn: RunningTurn, currentRunId: string, view: ResolvedToolUpdate) {
     const toolCallPayload = createToolCallPayload({
-      id: toolCall?.key || currentTurn.activeToolCallKey,
-      name: toolName || displayTitle || 'Tool update',
-      status,
-      input: updateInput === undefined ? toolCall?.input : updateInput,
-      detail: displayTitle,
-      content,
+      id: view.toolCall?.key || currentTurn.activeToolCallKey,
+      name: view.toolName || view.displayTitle || 'Tool update',
+      status: view.status,
+      input: view.input,
+      detail: view.displayTitle,
+      content: view.content,
     });
-    const progressContent = formatToolProgressMessage({ toolName, title: displayTitle, status, content });
-    const suppressProgress = Boolean(toolCall?.suppressReplay) || this.shouldSuppressProgress(currentTurn, 'tool', progressContent);
+    const progressContent = formatToolProgressMessage({
+      toolName: view.toolName,
+      title: view.displayTitle,
+      status: view.status,
+      content: view.content,
+    });
+    const suppressProgress = Boolean(view.toolCall?.suppressReplay) || this.shouldSuppressProgress(currentTurn, 'tool', progressContent);
     if (!suppressProgress) {
       recordToolObservation(currentTurn, {
-        name: toolName || displayTitle || title,
-        title: displayTitle || title,
-        status,
-        input: updateInput === undefined ? toolCall?.input : updateInput,
-        outputText: content,
+        name: view.effectiveToolName,
+        title: view.displayTitle || view.title,
+        status: view.status,
+        input: view.input,
+        outputText: view.content,
       });
-      this.emitProgress(
-        session,
-        currentRunId,
-        progressContent,
-        messageId,
-        toolCallPayload,
-      );
+      this.emitProgress(session, currentRunId, progressContent, view.messageId, toolCallPayload);
     }
-    syncLegacyPendingToolCall(currentTurn, resolveFallbackToolCall(currentTurn));
   }
 
   private handlePlanUpdate(session: AcpSessionState, currentTurn: RunningTurn, currentRunId: string, update: any) {
@@ -584,10 +596,31 @@ export class LocalCoreAcpTurnCoordinator {
     if (!content) {
       return;
     }
-    session.pendingRawAssistantProgressChunks = [
+    // local_command_output re-arrives as session/update chunks for exact-match
+    // consumption; an unbounded pending list retained every slash output for
+    // the whole turn (same OOM family as the assistant stream caps). Entries
+    // dropped by the cap move to the evicted set so their re-sends are still
+    // consumed instead of misrendered as assistant text.
+    const pending = [
       ...(session.pendingRawAssistantProgressChunks || []),
       content,
     ];
+    const overflow = pending.length - MAX_PENDING_RAW_PROGRESS_CHUNKS;
+    if (overflow <= 0) {
+      session.pendingRawAssistantProgressChunks = pending;
+      return;
+    }
+    const evicted = session.evictedRawAssistantProgressChunks || new Set<string>();
+    for (const entry of pending.slice(0, overflow)) {
+      evicted.add(entry);
+    }
+    while (evicted.size > MAX_EVICTED_RAW_PROGRESS_CHUNKS) {
+      const oldest = evicted.values().next().value;
+      if (oldest === undefined) break;
+      evicted.delete(oldest);
+    }
+    session.evictedRawAssistantProgressChunks = evicted;
+    session.pendingRawAssistantProgressChunks = pending.slice(overflow);
   }
 
   private emitProgress(
@@ -637,6 +670,7 @@ export class LocalCoreAcpTurnCoordinator {
   }
 
   private isKnownPriorToolInput(
+    session: AcpSessionState,
     currentTurn: NonNullable<AcpSessionState['currentTurn']>,
     title: string,
     input: unknown,
@@ -646,6 +680,9 @@ export class LocalCoreAcpTurnCoordinator {
       return false;
     }
     const needle = `${title}: ${compactInput}`.trim();
+    if (this.options.hasPriorToolMessage && currentTurn.startedAtIso) {
+      return this.options.hasPriorToolMessage(session.threadId, needle, currentTurn.startedAtIso);
+    }
     return (currentTurn.priorAssistantProgressMessages || []).some((message) =>
       message.kind === 'tool' && message.content.includes(needle));
   }
@@ -698,15 +735,19 @@ function isToolScopedAssistantUpdate(update: Record<string, unknown>) {
   return typeof parentToolUseId === 'string' && parentToolUseId.trim().length > 0;
 }
 
+const MAX_PENDING_RAW_PROGRESS_CHUNKS = 64;
+const MAX_EVICTED_RAW_PROGRESS_CHUNKS = 128;
+const TRUNCATED_PARTIAL_PREVIEW_CHARS = 65_536;
+
 function consumeRawAssistantProgressChunk(session: AcpSessionState, text: string) {
   const pending = session.pendingRawAssistantProgressChunks || [];
   const index = pending.findIndex((candidate) => candidate === text);
-  if (index < 0) {
-    return false;
+  if (index >= 0) {
+    pending.splice(index, 1);
+    session.pendingRawAssistantProgressChunks = pending;
+    return true;
   }
-  pending.splice(index, 1);
-  session.pendingRawAssistantProgressChunks = pending;
-  return true;
+  return Boolean(session.evictedRawAssistantProgressChunks?.delete(text));
 }
 
 function createToolCallPayload(input: {
