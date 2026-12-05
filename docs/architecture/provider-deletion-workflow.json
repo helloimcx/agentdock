@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "c05eaf5054cc21b0a8d0a15ae65417dbc7f9dbc2"
+      "revision": "d17e6f9678948668dd58f7a27989dee082177e09"
     }
   },
   "lanes": [
@@ -82,8 +82,8 @@
       "sources": [
         {
           "path": "packages/sdk/src/runtime.ts",
-          "line": 156,
-          "end_line": 161,
+          "line": 159,
+          "end_line": 162,
           "label": "SDK request"
         }
       ]
@@ -99,7 +99,7 @@
         {
           "path": "apps/daemon/src/runtime/handlers/provider-handler.ts",
           "line": 75,
-          "end_line": 85,
+          "end_line": 86,
           "label": "Request validation"
         }
       ]
@@ -131,19 +131,19 @@
         {
           "path": "apps/daemon/src/runtime/local-core-controller.ts",
           "line": 276,
-          "end_line": 300,
+          "end_line": 301,
           "label": "Controller queue"
         },
         {
           "path": "apps/daemon/src/router/workspace-router.ts",
           "line": 86,
-          "end_line": 90,
+          "end_line": 89,
           "label": "Router injection"
         },
         {
           "path": "apps/daemon/src/router/workspace-router.ts",
-          "line": 832,
-          "end_line": 837,
+          "line": 840,
+          "end_line": 844,
           "label": "Workspace save path"
         }
       ]
@@ -158,8 +158,8 @@
       "sources": [
         {
           "path": "apps/daemon/src/runtime/handlers/provider-handler.ts",
-          "line": 91,
-          "end_line": 94,
+          "line": 92,
+          "end_line": 95,
           "label": "Reference scan"
         }
       ]
@@ -175,7 +175,7 @@
         {
           "path": "apps/daemon/src/runtime/handlers/provider-handler.ts",
           "line": 92,
-          "end_line": 100,
+          "end_line": 99,
           "label": "Dependent workspaces"
         }
       ]
@@ -222,8 +222,8 @@
       "sources": [
         {
           "path": "apps/daemon/src/runtime/handlers/provider-handler.ts",
-          "line": 108,
-          "end_line": 120,
+          "line": 117,
+          "end_line": 121,
           "label": "Success response"
         }
       ]
@@ -254,7 +254,7 @@
       "sources": [
         {
           "path": "apps/daemon/src/runtime/handlers/provider-handler.ts",
-          "line": 108,
+          "line": 109,
           "end_line": 115,
           "label": "Compensation"
         }
@@ -270,7 +270,7 @@
       "sources": [
         {
           "path": "apps/daemon/src/runtime/server.ts",
-          "line": 357,
+          "line": 359,
           "end_line": 361,
           "label": "HTTP error mapping"
         }

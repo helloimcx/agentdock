@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "b26a21b5-d323-4a5d-b565-214eb99c67d7",
+  "receiptId": "daf15fbf-8aac-4770-b0f1-819d35137bdb",
   "status": "current",
   "command": "deliver",
   "type": "workflow",
-  "input": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-266-continue/docs/architecture/provider-deletion-workflow.json",
-  "output": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-266-continue/docs/architecture/provider-deletion-workflow.html",
+  "input": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-266-20261205/docs/architecture/provider-deletion-workflow.json",
+  "output": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-266-20261205/docs/architecture/provider-deletion-workflow.html",
   "specification": {
-    "sha256": "da970f44b3c580bebb2ac4ccc003ce8e5ce0f51049e688c396ac242240f7fa53",
-    "bytes": 9070
+    "sha256": "4772bb1c403f9cfd361f4b52b7ad2b0a1c1a1e587441e8621ed4f85b82b0c790",
+    "bytes": 9069
   },
   "artifact": {
-    "sha256": "6aab60ac3ec8e2cac6be9ae35082b99503fea712644d0e492e78aeff970ade7a",
-    "bytes": 837425
+    "sha256": "342176a6143a3c851823321aa71550bf7ba8a0a93b666d2b3845cb53d6ddaef5",
+    "bytes": 837423
   }
 }
