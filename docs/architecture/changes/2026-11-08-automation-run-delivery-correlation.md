@@ -25,7 +25,7 @@ The approved topology is in [`docs/plans/2026-11-08-task-correlation.md`](../../
 
 ## Code evidence
 
-- `apps/daemon/src/automation/automation-action-executor.ts`: capture `sendThreadMessage` admission result before `waitForRunCompletion`; persist the destination before admission; restore a run link only after matching request, operation kind, thread and workspace.
+- `apps/daemon/src/automation/automation-action-executor.ts`: register bridge ownership and persist the Automation-to-ACP link at the admission callback, before execution can emit the final output; persist the destination before admission; restore a run link only after matching request, operation kind, thread and workspace.
 - `apps/daemon/src/automation/automation-service.ts`: filter outbox records by automation owner kind, selected run IDs, and workspace.
 - `apps/web/src/pages/Automation/AutomationDetailModal.tsx`: show execution and delivery independently and link only the stored ACP run ID.
 - `apps/daemon/src/acp/store/delivery-outbox-store.ts`: delivery ownership key and persistence remain unchanged.
@@ -33,3 +33,9 @@ The approved topology is in [`docs/plans/2026-11-08-task-correlation.md`](../../
 ## Validation
 
 Prototype confirmation: received 2026-11-08. The additive owner columns preserve old rows with null ownership. TypeScript renderer and Electron checks passed with `tsc -p tsconfig.json --noEmit` and `tsc -p tsconfig.electron.json --noEmit`; the production Vite renderer build passed. Archify validated the updated workflow; `scripts/lint-architecture.mjs` passed all 9 diagrams; separate Chrome browser-check and visual-check receipts passed with no overflow; the updated light and dark artifacts were inspected. The first two combined `finalize` attempts wrote the validated diagram but their sandboxed Chrome checks could not connect; the delivered artifact passed a host Chrome browser-check after each update. Automated tests and `pnpm verify` were not run. A direct `pnpm typecheck` attempt could not reach the npm registry, so the equivalent renderer and Electron TypeScript checks were run directly with the workspace's existing locked dependencies.
+
+### Follow-up validation against current main
+
+The merge preserves the earlier scheduled-delivery ownership registration before dispatch and the exact final-result thread check. Focused regressions cover owner persistence and uniqueness after reopening the database, recovery before the ACP link is saved, ambiguous provenance, mismatched request identity, and workspace isolation. The combined workflow was regenerated and passed the Archify showcase, browser, and automated visual checks.
+
+Full Mac mini `pnpm verify` on the merged candidate: 1,324 compiled tests passed, one unrelated existing skip, and all 80 BDD scenarios passed. The real sandbox egress test ran without the outbound skip flag.

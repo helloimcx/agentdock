@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "docs/architecture/scheduled-delivery-workflow.json",
+    "sha256": "49716d2b4d35c836ebff41756e8cd681f3536be7fd72aa2b45d29485c6934fe8",
+    "bytes": 8148
+  },
+  "artifact": {
+    "path": "docs/architecture/scheduled-delivery-workflow.html",
+    "sha256": "693fc74a83318f370ef7f93107d3db949a67d9e2e50aebe88b3318991cb8b10b",
+    "bytes": 834627
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "docs/architecture/scheduled-delivery-workflow.finalize.json",
+    "summaryReceipt": "docs/architecture/scheduled-delivery-workflow.finalize-summary.json",
+    "browserCheckReceipt": "docs/architecture/scheduled-delivery-workflow.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.3.4",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.4",
+    "severity": "normal",
+    "summary": "Defaults Explainer to lightweight offer mode with opt-in proactive and opt-out on-demand, and links contributor card replies to archify.si.",
+    "checkedAt": "2026-12-05T04:00:37.231Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.3.4. A previous check at 2026-12-05T04:00:37.231Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.4. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:5fe3dc8ea44ba520fb85bdd7ab7f0ceff6ee8c8957eef91d6540dc947d8c5f99"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2311,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

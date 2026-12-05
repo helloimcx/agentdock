@@ -9,7 +9,7 @@ import {
   normalizeDesktopBridgeButtonOption,
   normalizePermissionResponse,
 } from '@cc/superai-contracts';
-import { LocalCoreAcpStore } from './local-core-acp-store.js';
+import { LocalCoreAcpStore, redactSecrets } from './local-core-acp-store.js';
 import type { SubmissionStatus } from './store/submission-store.js';
 import type { EventBus } from '@cc/plugin-sdk';
 import type {
@@ -33,6 +33,7 @@ import { routeFromPlatformThreadBinding } from '../scheduler/scheduled-job-route
 import { LOCAL_SLASH_COMMANDS, ThreadSlashCommandDispatcher } from '../thread/thread-slash-command-dispatcher.js';
 import { createProviderCommandOptions } from '../thread/thread-command-service.js';
 import { distillSessionHandoff } from './session-handoff-distiller.js';
+import { createAcpRunCostRecorder, type AcpRunCostRecorder } from './run-cost-event.js';
 
 import { formatUserError, toLocalCoreErrorInfo } from '../kernel/local-core-errors.js';
 import { ACP_PROMPT_TIMEOUT_MS } from '../agents/shared/execution-timeouts.js';
@@ -60,6 +61,15 @@ type LocalCoreAcpBackendOptions = {
   log?: (message: string) => void;
 };
 
+/** Routing facts shared by every phase of one runPrompt execution. */
+type AcpRunFlow = {
+  runId: string;
+  threadId: string;
+  workspaceId: string;
+  bridgeSessionKey: string;
+  config: LocalCoreProjectConfig;
+};
+
 export class LocalCoreAcpBackend {
   private readonly screenSessions: RemoteMeshScreenSessionManager;
   private readonly transport: LocalCoreAcpTransport;
@@ -74,8 +84,14 @@ export class LocalCoreAcpBackend {
   private readonly submissionDispatcher: ThreadSubmissionDispatcher;
   private readonly durable: LocalCoreAcpPiDurableRuntime;
   private readonly actions: LocalCoreAcpActions;
+  private readonly runCostRecorder: AcpRunCostRecorder;
 
   constructor(private readonly options: LocalCoreAcpBackendOptions) {
+    this.runCostRecorder = createAcpRunCostRecorder({
+      runThreadMap: options.runThreadMap,
+      store: options.store,
+      costService: options.costService,
+    });
     this.durable = new LocalCoreAcpPiDurableRuntime({
       store: options.store,
       eventBus: options.eventBus,
@@ -96,32 +112,11 @@ export class LocalCoreAcpBackend {
       onSessionClosed: (session, error) => this.handleTransportSessionClosed(session, error),
     });
     const traceProjector = new AcpTraceProjector(options.store.trace, (runId, modelName, usage) => {
-      const threadId = this.options.runThreadMap.get(runId);
-      if (!threadId) return;
-      const threadRow = this.options.store.getThreadRow(threadId);
-      if (!threadRow) return;
-
-      const eventPayload = {
-        workspaceId: threadRow.workspace_id,
-        threadId,
-        runId,
-        agentType: threadRow.agent_type,
-        modelId: modelName,
-        sourceKind: 'manual' as const,
-        tokensIn: usage.inputTokens,
-        tokensOut: usage.outputTokens,
-        tokensCache: usage.cacheTokens,
-        tokensTotal: usage.totalTokens,
-      };
-
-      if (this.options.costService) {
-        this.options.costService.recordUsage(eventPayload);
-      } else {
-        this.options.store.cost.recordCostEvent(eventPayload);
-      }
+      this.runCostRecorder.observe(runId, modelName, usage);
     });
     this.turnCoordinator = new LocalCoreAcpTurnCoordinator({
       traceProjector,
+      onRunCostFlush: (runId) => this.runCostRecorder.flush(runId),
       saveAssistantPartial: (threadId, runId, messageId, content) => this.options.store.threadRuntime.savePartial(threadId, runId, messageId, content),
       clearAssistantPartial: (threadId, runId) => this.options.store.threadRuntime.clearPartial(threadId, runId),
       onPartialError: (error) => this.options.log?.(`Assistant partial persistence failed: ${String(error)}`),
@@ -286,8 +281,8 @@ export class LocalCoreAcpBackend {
     };
   }
 
-  listAssistantRunMessagesSince(threadId: string, sinceIso: string) {
-    return this.options.store.listAssistantRunMessagesSince(threadId, sinceIso);
+  listAssistantRunMessagesSince(threadId: string, sinceIso: string, options?: { includeToolCall?: boolean }) {
+    return this.options.store.listAssistantRunMessagesSince(threadId, sinceIso, options);
   }
 
   async renameThread(threadId: string, title: string): Promise<ThreadDetail> {
@@ -355,6 +350,7 @@ export class LocalCoreAcpBackend {
       });
       return { messageId: appended.id, taskId: task.taskId };
     });
+    if (!isCommand) options.onRunAdmitted?.(admitted.submission.runId);
     let responseStatus = admitted.submission.status;
     if (admitted.submission.status === 'pending') this.submissionDispatcher.remember(admitted.submission.id, config, options);
     if (!admitted.deduplicated) {
@@ -362,16 +358,9 @@ export class LocalCoreAcpBackend {
         threadId, workspaceId: row.workspace_id, role: 'user', content, kind: 'final', source: 'user',
       } });
     }
-    if (isCommand && admitted.submission.status === 'pending' && this.options.store.submissions.claim(admitted.submission.id, true)) {
-      try {
-        await this.executeSubmission(admitted.submission, config, options);
-        this.options.store.submissions.finish(admitted.submission.id, 'completed', { runId: '' });
-        responseStatus = 'completed';
-      } catch (error) {
-        this.options.store.submissions.finish(admitted.submission.id, 'unknown', undefined, String(error));
-        responseStatus = 'unknown';
-        throw error;
-      } finally { this.submissionDispatcher.forget(admitted.submission.id); }
+    if (isCommand) {
+      const completed = await this.completeCommandSubmission(admitted.submission, config, options);
+      if (completed) responseStatus = completed;
     }
     setImmediate(() => { void this.submissionDispatcher.drain(threadId).catch((error) => this.options.log?.(`submission dispatch failed: ${String(error)}`)); });
     return { runId: isCommand ? '' : admitted.submission.runId, submissionId: admitted.submission.id,
@@ -381,6 +370,21 @@ export class LocalCoreAcpBackend {
   async resumePendingSubmissions(resolveConfig: (threadId: string, options?: SendThreadMessageOptions) => Promise<LocalCoreProjectConfig>) {
     await this.durable.prepareForResume(resolveConfig);
     return this.submissionDispatcher.resume(resolveConfig);
+  }
+
+  private async completeCommandSubmission(
+    submission: import('./store/submission-store.js').ThreadSubmission,
+    config: LocalCoreProjectConfig, options: SendThreadMessageOptions,
+  ): Promise<'completed' | undefined> {
+    if (!(submission.status === 'pending' && this.options.store.submissions.claim(submission.id, true))) return undefined;
+    try {
+      await this.executeSubmission(submission, config, options);
+      this.options.store.submissions.finish(submission.id, 'completed', { runId: '' });
+      return 'completed';
+    } catch (error) {
+      this.options.store.submissions.finish(submission.id, 'unknown', undefined, String(error));
+      throw error;
+    } finally { this.submissionDispatcher.forget(submission.id); }
   }
 
   private async executeSubmission(
@@ -497,6 +501,7 @@ export class LocalCoreAcpBackend {
     }
     let session: AcpSessionState | null = null;
     const runStartedAt = Date.now();
+    const flow: AcpRunFlow = { runId, threadId, workspaceId: row.workspace_id, bridgeSessionKey, config };
     try {
       this.options.runThreadMap.set(runId, threadId);
       this.emitBridgeEvent({
@@ -516,50 +521,14 @@ export class LocalCoreAcpBackend {
         runId,
       });
       this.options.log?.(`[acp.run:${runId}] session ready in ${Date.now() - runStartedAt}ms`);
-      if (this.options.store.getRun(runId)?.status === 'interrupted') {
+      if (this.isRunInterrupted(runId)) {
         this.finishInterruptedRun(runId, threadId, row.workspace_id, bridgeSessionKey);
         return;
       }
-      const priorAssistantFinalMessages = this.options.store.listAssistantFinalMessages(threadId);
-      // Progress history is only consumed by behaviors with replay suppression
-      // (hermes); skipping the load keeps whale-thread turns off the megabytes
-      // of progress rows claudecode will never read.
-      const behavior = resolveAgentAcpBehavior(row.agent_type);
-      const priorAssistantProgressMessages = behavior.shouldSuppressProgress
-        ? this.options.store.listAssistantProgressMessages(threadId)
-        : undefined;
       session.currentRunId = runId;
-      session.currentTurn = {
-        runId,
-        startedAtIso: new Date(runStartedAt).toISOString(),
-        replyCtx: runId,
-        previewHandle: randomUUID(),
-        thoughtPreviewHandle: randomUUID(),
-        thoughtMessageId: `${runId}-thought-1`,
-        agentType: row.agent_type,
-        assistantText: '',
-        rawAssistantText: '',
-        assistantSequence: 1,
-        assistantMessageId: `${runId}-assistant-1`,
-        priorAssistantFinalMessages,
-        priorAssistantProgressMessages,
-        thoughtText: '',
-        thoughtSequence: 1,
-        typingStarted: true,
-        previewStarted: false,
-        thoughtPreviewStarted: false,
-        pendingToolCallTitle: undefined,
-        pendingToolCallId: undefined,
-        pendingToolCallDetail: undefined,
-        activeToolCallKey: undefined,
-        pendingToolCalls: {},
-        pendingToolCallOrder: [],
-        toolCallSequence: 0,
-        toolObservations: [],
-        permission: null,
-      };
+      session.currentTurn = this.buildRunningTurn(threadId, runId, row, runStartedAt);
       const screenReady = await this.screenSessions.begin(runId, config);
-      if (!screenReady || this.options.store.getRun(runId)?.status === 'interrupted') {
+      if (!screenReady || this.isRunInterrupted(runId)) {
         this.finishInterruptedRun(runId, threadId, row.workspace_id, bridgeSessionKey);
         return;
       }
@@ -576,193 +545,286 @@ export class LocalCoreAcpBackend {
       if (!currentTurn || currentTurn.runId !== runId) {
         return;
       }
-      this.turnCoordinator.closePendingThoughtSegment(session);
-      this.turnCoordinator.flushPendingToolCall(session);
-      if (currentTurn.assistantText) {
-        const normalizedFinalAssistantText = behavior.normalizeFinalAssistantText({
-          rawText: currentTurn.rawAssistantText || currentTurn.assistantText,
-          priorAssistantMessages: currentTurn.priorAssistantFinalMessages || [],
-        });
-        const assistantText = stripObservedToolTranscriptsFromAssistantText(
-          normalizedFinalAssistantText,
-          currentTurn.toolObservations,
-        );
-        const processed = await this.responseProcessor.processAssistantResponse(threadId, assistantText);
-        if (processed.displayContent) {
-          this.turnCoordinator.discardAssistantPartial(session);
-          this.options.store.appendRunFinalMessage(runId, threadId, processed.displayContent);
-          this.options.eventBus.emit({
-            type: 'thread.message.accepted',
-            payload: {
-              threadId,
-              workspaceId: row.workspace_id,
-              role: 'assistant',
-              content: processed.displayContent,
-              kind: 'final',
-              source: 'agent',
-            },
-          });
-          this.emitBridgeEvent({
-            type: 'reply',
-            sessionKey: bridgeSessionKey,
-            replyCtx: runId,
-            content: processed.displayContent,
-          });
-        }
-        for (const systemResponse of processed.systemResponses) {
-          this.options.store.appendMessage(threadId, 'system', systemResponse, 'system');
-          this.options.eventBus.emit({
-            type: 'thread.message.accepted',
-            payload: {
-              threadId,
-              workspaceId: row.workspace_id,
-              role: 'system',
-              content: systemResponse,
-              kind: 'system',
-              source: 'system',
-            },
-          });
-        }
-      } else if (String(content || '').trim().startsWith('/')) {
-        const slashReply = this.responseProcessor.deriveSlashCommandReply(content, result as Record<string, unknown>);
-        if (slashReply) {
-          this.options.store.appendRunFinalMessage(runId, threadId, slashReply);
-          this.options.eventBus.emit({
-            type: 'thread.message.accepted',
-            payload: {
-              threadId,
-              workspaceId: row.workspace_id,
-              role: 'assistant',
-              content: slashReply,
-              kind: 'final',
-              source: 'agent',
-            },
-          });
-          this.emitBridgeEvent({
-            type: 'reply',
-            sessionKey: bridgeSessionKey,
-            replyCtx: runId,
-            content: slashReply,
-          });
-        }
-      } else if (result?.stopReason === 'cancelled') {
-        this.emitBridgeEvent({
-          type: 'reply',
-          sessionKey: bridgeSessionKey,
-          replyCtx: runId,
-          content: 'Request cancelled.',
-        });
-      }
-      const nextStatus = result?.stopReason === 'cancelled' ? 'interrupted' : 'completed';
-      this.options.store.updateRun(runId, threadId, nextStatus);
-      this.turnCoordinator.endRun(runId, nextStatus === 'interrupted' ? 'failed' : 'completed');
-      const task = this.options.store.getAgentTaskByRunId(runId);
-      if (task) {
-        const workspaceDir = row.workspace_id ? this.options.store.getWorkspaceRegistryEntry(row.workspace_id)?.path : undefined;
-        this.registerDiscoveredArtifacts(task.taskId, workspaceDir || config.workDir, runId);
-        this.options.store.updateAgentTask(task.taskId, {
-          status: nextStatus === 'interrupted' ? 'cancelled' : 'completed',
-          summary: result?.stopReason === 'cancelled' ? 'Request cancelled.' : 'Task completed.',
-        });
-      }
-      this.options.eventBus.emit({
-        type: 'run.completed',
-        payload: {
-          runId,
-          threadId,
-          workspaceId: row.workspace_id,
-          stopReason: result?.stopReason,
-        },
-      });
-      this.emitBridgeEvent({
-        type: 'typing_stop',
-        sessionKey: bridgeSessionKey,
-        replyCtx: runId,
-      });
+      await this.processPromptResult(flow, session, currentTurn, content, result);
     } catch (error) {
-      if (this.options.store.getRun(runId)?.status === 'interrupted') {
+      if (this.isRunInterrupted(runId)) {
         this.finishInterruptedRun(runId, threadId, row.workspace_id, bridgeSessionKey);
         return;
       }
-      const errorInfo = toLocalCoreErrorInfo(error, 'internal_error', {
-        threadId,
-        workspaceId: row.workspace_id,
-        runtimeId: config.agentType,
+      this.handleRunFailure(flow, error);
+    } finally {
+      await this.releaseRunSession(session, runId, threadId, config);
+    }
+  }
+
+  private isRunInterrupted(runId: string) {
+    return this.options.store.getRun(runId)?.status === 'interrupted';
+  }
+
+  /** Fresh turn state for one prompt: finals always load (small); progress
+   * loads only for behaviors with replay suppression (hermes) — claudecode
+   * turns never hydrate megabytes of progress rows they will not read. */
+  private buildRunningTurn(threadId: string, runId: string, row: { agent_type: string }, runStartedAt: number): NonNullable<AcpSessionState['currentTurn']> {
+    const priorAssistantFinalMessages = this.options.store.listAssistantFinalMessages(threadId);
+    const behavior = resolveAgentAcpBehavior(row.agent_type);
+    const priorAssistantProgressMessages = behavior.shouldSuppressProgress
+      ? this.options.store.listAssistantProgressMessages(threadId)
+      : undefined;
+    return {
+      runId,
+      startedAtIso: new Date(runStartedAt).toISOString(),
+      replyCtx: runId,
+      previewHandle: randomUUID(),
+      thoughtPreviewHandle: randomUUID(),
+      thoughtMessageId: `${runId}-thought-1`,
+      agentType: row.agent_type,
+      assistantText: '',
+      rawAssistantText: '',
+      assistantSequence: 1,
+      assistantMessageId: `${runId}-assistant-1`,
+      closedAssistantSegments: 0,
+      priorAssistantFinalMessages,
+      priorAssistantProgressMessages,
+      thoughtText: '',
+      thoughtSequence: 1,
+      typingStarted: true,
+      previewStarted: false,
+      thoughtPreviewStarted: false,
+      pendingToolCallTitle: undefined,
+      pendingToolCallId: undefined,
+      pendingToolCallDetail: undefined,
+      activeToolCallKey: undefined,
+      pendingToolCalls: {},
+      pendingToolCallOrder: [],
+      toolCallSequence: 0,
+      toolObservations: [],
+      permission: null,
+    };
+  }
+
+  private async processPromptResult(
+    flow: AcpRunFlow,
+    session: AcpSessionState,
+    currentTurn: NonNullable<AcpSessionState['currentTurn']>,
+    content: string,
+    result: { stopReason?: string },
+  ) {
+    this.turnCoordinator.closePendingThoughtSegment(session);
+    this.turnCoordinator.flushPendingToolCall(session);
+    const behavior = resolveAgentAcpBehavior(currentTurn.agentType);
+    // Slash commands complete even when no reply is derivable; cancellation is
+    // handled by finalizeRunOutcome. Assistant text resets at every tool-call
+    // boundary and empty segment closes still bump assistantSequence, so a
+    // silent agent failure (e.g. abort on a provider error) is a turn with no
+    // current text, no non-empty closed segment, and no tool activity — it
+    // used to be recorded as 'completed' with no final message, which left
+    // automation consumers only an opaque "final result unavailable" to
+    // diagnose from.
+    let handled = Boolean(currentTurn.assistantText?.trim())
+      || (currentTurn.closedAssistantSegments || 0) > 0
+      || (currentTurn.toolCallSequence || 0) > 0;
+    if (currentTurn.assistantText) {
+      const normalizedFinalAssistantText = behavior.normalizeFinalAssistantText({
+        rawText: currentTurn.rawAssistantText || currentTurn.assistantText,
+        priorAssistantMessages: currentTurn.priorAssistantFinalMessages || [],
       });
-      const errorContent = formatUserError(errorInfo);
-      this.options.store.updateRun(runId, threadId, 'failed');
-      this.turnCoordinator.endRun(runId, 'failed');
-      const task = this.options.store.getAgentTaskByRunId(runId);
-      if (task) {
-        const workspaceDir = row.workspace_id ? this.options.store.getWorkspaceRegistryEntry(row.workspace_id)?.path : undefined;
-        this.registerDiscoveredArtifacts(task.taskId, workspaceDir || config.workDir, runId);
-        this.options.store.updateAgentTask(task.taskId, {
-          status: 'failed',
-          error: errorInfo.message,
+      const assistantText = stripObservedToolTranscriptsFromAssistantText(
+        normalizedFinalAssistantText,
+        currentTurn.toolObservations,
+      );
+      const processed = await this.responseProcessor.processAssistantResponse(flow.threadId, assistantText);
+      if (processed.displayContent) {
+        this.turnCoordinator.discardAssistantPartial(session);
+        this.persistFinalReply(flow, processed.displayContent);
+        handled = true;
+      } else {
+        // Normalization or tool-transcript stripping emptied the surviving
+        // text; fall back to whether the turn produced durable output
+        // elsewhere instead of completing with no final message.
+        handled = (currentTurn.closedAssistantSegments || 0) > 0
+          || (currentTurn.toolCallSequence || 0) > 0;
+      }
+      for (const systemResponse of processed.systemResponses) {
+        this.options.store.appendMessage(flow.threadId, 'system', systemResponse, 'system');
+        this.options.eventBus.emit({
+          type: 'thread.message.accepted',
+          payload: {
+            threadId: flow.threadId,
+            workspaceId: flow.workspaceId,
+            role: 'system',
+            content: systemResponse,
+            kind: 'system',
+            source: 'system',
+          },
         });
       }
-      this.options.store.appendMessage(threadId, 'assistant', errorContent, 'final');
-      this.options.eventBus.emit({
-        type: 'thread.message.accepted',
-        payload: {
-          threadId,
-          workspaceId: row.workspace_id,
-          role: 'assistant',
-          content: errorContent,
-          kind: 'final',
-          source: 'agent',
-        },
-      });
-      this.options.eventBus.emit({
-        type: 'run.failed',
-        payload: {
-          runId,
-          threadId,
-          workspaceId: row.workspace_id,
-          error: errorInfo.message,
-          errorInfo,
-        },
-      });
-      this.options.eventBus.emit({
-        type: 'localcore.error',
-        payload: {
-          scope: 'acp.run',
-          errorInfo,
-          context: {
-            threadId,
-            workspaceId: row.workspace_id,
-            runtimeId: config.agentType,
-            runId,
-          },
-        },
-      });
+    } else if (String(content || '').trim().startsWith('/')) {
+      const slashReply = this.responseProcessor.deriveSlashCommandReply(content, result as Record<string, unknown>);
+      if (slashReply) {
+        this.persistFinalReply(flow, slashReply);
+      }
+      handled = true;
+    } else if (result?.stopReason === 'cancelled') {
       this.emitBridgeEvent({
         type: 'reply',
-        sessionKey: bridgeSessionKey,
-        replyCtx: runId,
-        content: errorContent,
+        sessionKey: flow.bridgeSessionKey,
+        replyCtx: flow.runId,
+        content: 'Request cancelled.',
       });
-      this.emitBridgeEvent({
-        type: 'typing_stop',
-        sessionKey: bridgeSessionKey,
-        replyCtx: runId,
-      });
-    } finally {
-      if (session) this.turnCoordinator.flushAssistantPartial(session);
-      await this.screenSessions.stop(runId);
-      if (session?.currentRunId === runId) {
-        session.currentRunId = null;
-      }
-      if (session?.currentTurn?.runId === runId) {
-        session.currentTurn = null;
-      }
-      if (session) {
-        session.promptPromise = null;
-        session.schedulerJobCreatedByRun.delete(runId);
-      }
-      this.sessionCoordinator.releaseThreadSession(threadId, config);
-      this.options.runThreadMap.delete(runId);
     }
+    this.finalizeRunOutcome(flow, result, { handled });
+  }
+
+  /** Shared persistence for a final assistant reply (agent answer or slash
+   * reply): run-final row, thread.message.accepted event, reply bridge. The
+   * failure tail does NOT reuse this pair — there the reply bridge must stay
+   * ordered after run.failed/localcore.error. */
+  private persistFinalReply(flow: AcpRunFlow, replyContent: string) {
+    this.options.store.appendRunFinalMessage(flow.runId, flow.threadId, replyContent);
+    this.options.eventBus.emit({
+      type: 'thread.message.accepted',
+      payload: {
+        threadId: flow.threadId,
+        workspaceId: flow.workspaceId,
+        role: 'assistant',
+        content: replyContent,
+        kind: 'final',
+        source: 'agent',
+      },
+    });
+    this.emitBridgeEvent({
+      type: 'reply',
+      sessionKey: flow.bridgeSessionKey,
+      replyCtx: flow.runId,
+      content: replyContent,
+    });
+  }
+
+  private finalizeRunOutcome(flow: AcpRunFlow, result: { stopReason?: string }, options: { handled: boolean }) {
+    const cancelled = result?.stopReason === 'cancelled';
+    if (!cancelled && !options.handled) {
+      // A run that already ended keeps that outcome: interrupted runs get the
+      // canonical interrupted cleanup (endRun, typing_stop), while failed runs
+      // already went through the full failure tail.
+      const status = this.options.store.getRun(flow.runId)?.status;
+      if (status === 'interrupted') {
+        this.finishInterruptedRun(flow.runId, flow.threadId, flow.workspaceId, flow.bridgeSessionKey);
+      } else if (status !== 'failed') {
+        this.handleRunFailure(flow, new Error(`Agent turn ended without producing a final answer (stopReason: ${result?.stopReason || 'unknown'}).`));
+      }
+      return;
+    }
+    const nextStatus = cancelled ? 'interrupted' : 'completed';
+    this.options.store.updateRun(flow.runId, flow.threadId, nextStatus);
+    this.turnCoordinator.endRun(flow.runId, cancelled ? 'failed' : 'completed');
+    this.registerTaskOutcomeForRun(flow, {
+      status: cancelled ? 'cancelled' : 'completed',
+      summary: cancelled ? 'Request cancelled.' : 'Task completed.',
+    });
+    this.options.eventBus.emit({
+      type: 'run.completed',
+      payload: {
+        runId: flow.runId,
+        threadId: flow.threadId,
+        workspaceId: flow.workspaceId,
+        stopReason: result?.stopReason,
+      },
+    });
+    this.emitBridgeEvent({
+      type: 'typing_stop',
+      sessionKey: flow.bridgeSessionKey,
+      replyCtx: flow.runId,
+    });
+  }
+
+  /** Shared tail for a run that produced an agent task: register discovered
+   * artifacts and record the task outcome (success, cancellation, failure). */
+  private registerTaskOutcomeForRun(flow: AcpRunFlow, update: Parameters<LocalCoreAcpStore['updateAgentTask']>[1]) {
+    const task = this.options.store.getAgentTaskByRunId(flow.runId);
+    if (!task) {
+      return;
+    }
+    const workspaceDir = flow.workspaceId ? this.options.store.getWorkspaceRegistryEntry(flow.workspaceId)?.path : undefined;
+    this.registerDiscoveredArtifacts(task.taskId, workspaceDir || flow.config.workDir, flow.runId);
+    this.options.store.updateAgentTask(task.taskId, update);
+  }
+
+  private handleRunFailure(flow: AcpRunFlow, error: unknown) {
+    const errorInfo = toLocalCoreErrorInfo(error, 'internal_error', {
+      threadId: flow.threadId,
+      workspaceId: flow.workspaceId,
+      runtimeId: flow.config.agentType,
+    });
+    const errorContent = formatUserError(errorInfo);
+    this.options.store.submissions.appendRunError(flow.runId, redactSecrets(errorInfo.message).slice(0, 2000));
+    this.options.store.updateRun(flow.runId, flow.threadId, 'failed');
+    const submissionError = this.options.store.submissions.byRun(flow.runId)?.error || errorInfo.message;
+    this.turnCoordinator.endRun(flow.runId, 'failed');
+    this.registerTaskOutcomeForRun(flow, { status: 'failed', error: submissionError });
+    this.options.store.appendMessage(flow.threadId, 'assistant', errorContent, 'final');
+    this.options.eventBus.emit({
+      type: 'thread.message.accepted',
+      payload: {
+        threadId: flow.threadId,
+        workspaceId: flow.workspaceId,
+        role: 'assistant',
+        content: errorContent,
+        kind: 'final',
+        source: 'agent',
+      },
+    });
+    this.options.eventBus.emit({
+      type: 'run.failed',
+      payload: {
+        runId: flow.runId,
+        threadId: flow.threadId,
+        workspaceId: flow.workspaceId,
+        error: errorInfo.message,
+        errorInfo,
+      },
+    });
+    this.options.eventBus.emit({
+      type: 'localcore.error',
+      payload: {
+        scope: 'acp.run',
+        errorInfo,
+        context: {
+          threadId: flow.threadId,
+          workspaceId: flow.workspaceId,
+          runtimeId: flow.config.agentType,
+          runId: flow.runId,
+        },
+      },
+    });
+    this.emitBridgeEvent({
+      type: 'reply',
+      sessionKey: flow.bridgeSessionKey,
+      replyCtx: flow.runId,
+      content: errorContent,
+    });
+    this.emitBridgeEvent({
+      type: 'typing_stop',
+      sessionKey: flow.bridgeSessionKey,
+      replyCtx: flow.runId,
+    });
+  }
+
+  private async releaseRunSession(session: AcpSessionState | null, runId: string, threadId: string, config: LocalCoreProjectConfig) {
+    if (session) this.turnCoordinator.flushAssistantPartial(session);
+    await this.screenSessions.stop(runId);
+    if (session?.currentRunId === runId) {
+      session.currentRunId = null;
+    }
+    if (session?.currentTurn?.runId === runId) {
+      session.currentTurn = null;
+    }
+    if (session) {
+      session.promptPromise = null;
+      session.schedulerJobCreatedByRun.delete(runId);
+    }
+    if (session?.launchPermissionMode === 'bypassPermissions') this.sessionCoordinator.closeThreadSession(threadId);
+    else this.sessionCoordinator.releaseThreadSession(threadId, config);
+    this.options.runThreadMap.delete(runId);
   }
 
   private finishInterruptedRun(
@@ -815,7 +877,6 @@ export class LocalCoreAcpBackend {
 
   private handleTransportSessionClosed(session: AcpSessionState, error: Error) {
     this.turnCoordinator.flushAssistantPartial(session);
-    this.options.store.threadRuntime.expireAcpPermissions(session.threadId, session.currentRunId || undefined);
     if (session.currentRunId) void this.screenSessions.stop(session.currentRunId);
     const row = this.options.store.getThreadRow(session.threadId);
     const runtimeId = session.currentTurn?.agentType || row?.agent_type || '';

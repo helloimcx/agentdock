@@ -182,7 +182,6 @@ test('startup saves a completed execution and report atomically; pending recover
       platform_user_id: '', thread_id: thread.id, last_platform_message_id: null,
       created_at: now, updated_at: now });
     core.deliveries.rememberDestination(run.id, { workspaceId: input.workspaceId, platform: 'lark', route: input.route, threadId: thread.id });
-    (core as any).findSubmissionsByRequestId = () => [];
     (core as any).getRunFinalResult = (runId: string) => runId === input.acpRunId ? { threadId: thread.id, content: input.content, messageId: input.sourceMessageId } : undefined;
     let sends = 0;
     const executor = new AutomationActionExecutor({ store: core,
@@ -228,7 +227,6 @@ test('side-thread automation with independent thread delivers successfully even 
       created_at: now, updated_at: now
     });
     core.deliveries.rememberDestination(run.id, { workspaceId: input.workspaceId, platform: 'lark', route: input.route, threadId: sideExecutionThread.id });
-    (core as any).findSubmissionsByRequestId = () => [];
     (core as any).getRunFinalResult = (runId: string) => runId === input.acpRunId ? { threadId: sideExecutionThread.id, content: input.content, messageId: input.sourceMessageId } : undefined;
     let sends = 0;
     const executor = new AutomationActionExecutor({
@@ -265,7 +263,6 @@ test('delivery preflight failure records precise category and degrades automatio
     core.finishAutomationEvaluation(evaluation.id, { finishedAt: '2026-10-24T06:00:01.000Z', conditionOutcome: 'matched', triggerDecision: 'triggered' });
     const run = core.createAutomationRun(automation.id, evaluation.id, { status: 'running', acpRunId: input.acpRunId, threadId: thread.id });
     core.deliveries.rememberDestination(run.id, { workspaceId: input.workspaceId, platform: 'unregistered-platform', route: input.route, threadId: thread.id });
-    (core as any).findSubmissionsByRequestId = () => [];
     (core as any).getRunFinalResult = (runId: string) => runId === input.acpRunId ? { threadId: thread.id, content: 'Report', messageId: 'msg-1' } : undefined;
     const executor = new AutomationActionExecutor({
       store: core,
@@ -508,3 +505,40 @@ test('AutomationService settles bridge success only after outbox delivered, and 
 });
 
 
+
+test('automation registers outbox ownership before observing a completed run', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'delivery-registration-'));
+  const core = new LocalCoreAcpStore(directory);
+  try {
+    const thread = core.createThread(input.workspaceId, '[Automation:lark] Registration');
+    const automation = core.createAutomation({ workspaceId: input.workspaceId, title: 'Registration', enabled: true,
+      activation: { kind: 'once', runAt: '2026-11-01T00:00:00.000Z' }, condition: { kind: 'always' },
+      action: { kind: 'agent-prompt', promptTemplate: 'report', executionMode: 'side-thread' },
+      delivery: { platform: 'lark', route: input.route }, policies: { concurrency: 'skip-if-running', cooldownMs: 0 } });
+    const evaluation = core.createAutomationEvaluation(automation.id, { activationKind: 'once', startedAt: '2026-11-01T00:00:00.000Z' });
+    core.finishAutomationEvaluation(evaluation.id, { finishedAt: '2026-11-01T00:00:01.000Z', conditionOutcome: 'matched', triggerDecision: 'triggered' });
+    const run = core.createAutomationRun(automation.id, evaluation.id, { status: 'running' });
+    const sessionKey = `localcore-acp:${thread.id}`;
+    let owner = '';
+    let closed = false;
+    const runtime = { platform: 'lark', registerScheduledThreadBridge: () => () => { closed = true; },
+      onBridgeEvent: async () => {}, markScheduledThreadRunOwned: (key: string, id: string) => { assert.equal(key, sessionKey); owner = id; } };
+    const router = { listThreads: async () => [{ id: thread.id, title: '[Automation:lark] Registration', agentType: 'codex' }],
+      getWorkspaceAgentType: async () => 'codex', getThreadSessionKey: () => sessionKey,
+      sendThreadMessage: async (_threadId: string, _prompt: string, options: { onRunAdmitted: (id: string) => void }) => {
+        options.onRunAdmitted(input.acpRunId);
+        return { runId: input.acpRunId };
+      } };
+    (core as any).getRun = () => {
+      assert.equal(owner, input.acpRunId, 'ownership must be registered before completion can emit a final');
+      return { status: 'completed' };
+    };
+    (core as any).getRunFinalResult = () => ({ threadId: thread.id, content: input.content, messageId: input.sourceMessageId });
+    const executor = new AutomationActionExecutor({ store: core, getWorkspaceRouter: () => router as any, getChannelRuntime: () => runtime as any });
+    const result = await executor.execute({ automation, automationRunId: run.id, evaluation, promptVariables: {} });
+    assert.equal(core.getAutomationRun(run.id)?.acpRunId, input.acpRunId);
+    assert.equal(result.deliveryIntent?.content, input.content);
+    await result.closeBridge?.();
+    assert.equal(closed, true);
+  } finally { core.close(); rmSync(directory, { recursive: true, force: true }); }
+});

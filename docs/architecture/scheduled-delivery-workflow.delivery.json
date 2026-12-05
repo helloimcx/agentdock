@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "7f17e67d-d604-4d5c-a706-42619ecc27c9",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "docs/architecture/scheduled-delivery-workflow.json",
+  "output": "docs/architecture/scheduled-delivery-workflow.html",
+  "specification": {
+    "sha256": "49716d2b4d35c836ebff41756e8cd681f3536be7fd72aa2b45d29485c6934fe8",
+    "bytes": 8148
+  },
+  "artifact": {
+    "sha256": "693fc74a83318f370ef7f93107d3db949a67d9e2e50aebe88b3318991cb8b10b",
+    "bytes": 834627
+  }
+}

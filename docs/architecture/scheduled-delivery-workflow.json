@@ -153,8 +153,8 @@
       "lane": "acp",
       "col": 4,
       "type": "backend",
-      "label": "ACP 会话执行",
-      "sublabel": "受理返回 Run ID 后等待完成",
+      "label": "ACP 接纳与会话执行",
+      "sublabel": "先登记 Run ID 和投递归属",
       "width": 140
     },
     {
@@ -256,7 +256,7 @@
       "id": "acp-to-stream",
       "from": "acp_run",
       "to": "channel_stream",
-      "label": "流式事件",
+      "label": "进度继续桥接；屏蔽最终回复",
       "variant": "emphasis"
     },
     {
@@ -284,6 +284,7 @@
       "id": "acp-to-final",
       "from": "acp_run",
       "to": "final_reply",
+      "label": "完成后写入 outbox",
       "variant": "default"
     },
     {
@@ -304,15 +305,8 @@
       "id": "send-to-receipt",
       "from": "channel_target",
       "to": "lifecycle_finish",
-      "label": "平台 acknowledgement",
+      "label": "平台回执",
       "role": "main"
-    },
-    {
-      "id": "send-unknown",
-      "from": "channel_target",
-      "to": "final_reply",
-      "label": "回执不确定：停止自动重发",
-      "role": "error"
     }
   ],
   "cards": [

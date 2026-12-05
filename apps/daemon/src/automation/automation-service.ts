@@ -50,6 +50,7 @@ import {
 import {
   type ActionExecutor,
   dispatchDeliveryAndSettle,
+  reconcileAutomationDelivery,
   safelyCloseResultBridge,
 } from './automation-delivery-dispatch.js';
 
@@ -119,7 +120,7 @@ export class AutomationService {
         getAutomation: (id) => this.get(id),
         getLatestRun: (id) => this.getLatestRun(id),
         getEvaluation: (id) => this.getEvaluation(id),
-        listEvaluations: (id) => this.listEvaluations(id),
+        getLatestFinishedEvaluation: (id) => this.getLatestFinishedEvaluation(id),
         getLatestEvaluationWithState: (id) => this.getLatestEvaluationWithState(id),
       },
       options.log,
@@ -208,7 +209,7 @@ export class AutomationService {
         input.enabled === true
         && existing.enabled === false
         && this.options.store.getAutomationNextCheckAt(automation.id) === null
-        && !isAutomationConsumedOnce(automation, (id) => this.listEvaluations(id))
+        && !isAutomationConsumedOnce(automation, (id) => this.options.store.hasFinishedAutomationEvaluation(id))
       ) {
         return { nextCheckAt: calculateInitialNextCheckAt(automation, this.now()) };
       }
@@ -252,6 +253,10 @@ export class AutomationService {
 
   getLatestEvaluationWithState(automationId: string): AutomationEvaluation | undefined {
     return this.options.store.getLatestAutomationEvaluationWithState(automationId);
+  }
+
+  getLatestFinishedEvaluation(automationId: string): AutomationEvaluation | undefined {
+    return this.options.store.getLatestFinishedAutomationEvaluation(automationId);
   }
 
   listRuns(automationId: string): AutomationRun[] {
@@ -334,7 +339,7 @@ export class AutomationService {
         if (
           automation
           && shouldPollAutomation(automation, this.options.ownershipPolicy)
-          && !isAutomationConsumedOnce(automation, (id) => this.listEvaluations(id))
+          && !isAutomationConsumedOnce(automation, (id) => this.options.store.hasFinishedAutomationEvaluation(id))
         ) {
           this.persistInitialNextCheck(automation);
         }
@@ -810,12 +815,7 @@ export class AutomationService {
   async reconcileDelivery(automationId: string, deliveryId: string, input: DeliveryReconcileInput) {
     const record = this.listDeliveries(automationId).find((row) => row.id === deliveryId);
     if (!record) throw new Error('Delivery not found for this automation');
-    if (input.action === 'retry' && input.acknowledgeDuplicateRisk !== true) throw new Error('Retry requires acknowledgement that another send may duplicate the report');
-    const result = this.options.store.deliveries.reconcile(deliveryId, input.action, 'authenticated-core-admin', input.reason);
-    if (input.action === 'retry') await this.options.actionExecutor.deliveryService?.deliver(deliveryId);
-    const run = this.options.store.getAutomationRun(record.ownerRunId);
-    if (run) this.eventProjector.emitRun(run);
-    return this.options.store.deliveries.get(deliveryId) || result;
+    return reconcileAutomationDelivery(this.options.store, this.options.actionExecutor.deliveryService, record, input, (run) => this.eventProjector.emitRun(run));
   }
 
   private async executeAction(

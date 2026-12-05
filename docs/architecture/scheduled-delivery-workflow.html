@@ -5202,7 +5202,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <!-- Main Diagram -->
     <div class="diagram-container" data-detail-level="read"
          data-preset-badge-editorial-plate="ARCHIFY / 图版 04">
-      <svg viewBox="0 0 1214 528" data-layout-contract="readable-v2" role="img" lang="zh-CN" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="">
+      <svg viewBox="0 0 1200 528" data-layout-contract="readable-v2" role="img" lang="zh-CN" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="">
         <title id="archify-diagram-title">AgentDock 定时调度与渠道主动投递流程</title>
         <desc id="archify-diagram-description">由 Archify 生成的工作流图。</desc>
         <!-- Definitions -->
@@ -5249,13 +5249,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <rect width="100%" height="100%" fill="url(#grid)" />
 
         <!-- Swimlanes -->
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-0" x="40" y="52" width="1062" height="104" rx="10" class="c-lane" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-0" x="40" y="52" width="1105" height="104" rx="10" class="c-lane" stroke-width="1"/>
         <text x="54" y="74" class="t-muted" font-size="10" font-weight="600">01 / 调度与策略管理 (Scheduler &amp; Policy)</text>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-1" x="40" y="176" width="1062" height="104" rx="10" class="c-lane" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-1" x="40" y="176" width="1105" height="104" rx="10" class="c-lane" stroke-width="1"/>
         <text x="54" y="198" class="t-muted" font-size="10" font-weight="600">02 / 会话执行环境 (ACP Runtime)</text>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-2" x="40" y="300" width="1062" height="104" rx="10" class="c-lane" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-2" x="40" y="300" width="1105" height="104" rx="10" class="c-lane" stroke-width="1"/>
         <text x="54" y="322" class="t-muted" font-size="10" font-weight="600">03 / 渠道网关与投递 (Channel Gateway)</text>
 
         <!-- Phase headers -->
@@ -5265,30 +5265,29 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <path d="M 472.79999999999995 35 H 668.8" class="a-emphasis phase-rule" stroke-width="1" stroke-linecap="round" fill="none"/>
         <rect x="527.1999999999999" y="27" width="87.2" height="16" rx="8" class="c-mask phase-chip"/>
         <text x="570.8" y="38.5" class="t-backend" font-size="8" font-weight="600" text-anchor="middle" letter-spacing=".04em">会话装配与桥接</text>
-        <path d="M 789.1999999999998 35 H 1061.6" class="a-dashed phase-rule" stroke-width="1" stroke-linecap="round" fill="none"/>
-        <rect x="881.7999999999998" y="27" width="87.2" height="16" rx="8" class="c-mask phase-chip"/>
-        <text x="925.3999999999999" y="38.5" class="t-messagebus" font-size="8" font-weight="600" text-anchor="middle" letter-spacing=".04em">执行与流式投递</text>
+        <path d="M 789.2 35 H 1104.8000000000002" class="a-dashed phase-rule" stroke-width="1" stroke-linecap="round" fill="none"/>
+        <rect x="903.4" y="27" width="87.2" height="16" rx="8" class="c-mask phase-chip"/>
+        <text x="947" y="38.5" class="t-messagebus" font-size="8" font-weight="600" text-anchor="middle" letter-spacing=".04em">执行与流式投递</text>
 
         <!-- Workflow groups -->
 
 
         <!-- Edge paths -->
         <path data-edge-from="acp_run" data-edge-to="automation_run_link" data-edge-label="受理返回 ACP Run ID" data-edge-key="0" data-edge-id="acp-admission-to-automation-run" data-composition-routing="workflow-v2-auto" data-edge-role="return" data-composition-points="827.1999999999999,217;827.1999999999999,145" d="M 827.1999999999999 217 L 827.1999999999999 145" class="a-default" data-animate="edge" style="--step:8" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="acp_run" data-edge-to="final_reply" data-edge-key="1" data-edge-id="acp-to-final" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="897.1999999999999,243;953.5999999999999,243" d="M 897.1999999999999 243 L 953.5999999999999 243" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="acp_run" data-edge-to="channel_stream" data-edge-label="流式事件" data-edge-key="2" data-edge-id="acp-to-stream" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="827.1999999999999,269;827.1999999999999,341" d="M 827.1999999999999 269 L 827.1999999999999 341" class="a-emphasis" data-animate="edge" style="--step:10" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="acp_run" data-edge-to="final_reply" data-edge-label="完成后写入 outbox" data-edge-key="1" data-edge-id="acp-to-final" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="897.1999999999999,243;996.8,243" d="M 897.1999999999999 243 L 996.8 243" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="acp_run" data-edge-to="channel_stream" data-edge-label="进度继续桥接；屏蔽最终回复" data-edge-key="2" data-edge-id="acp-to-stream" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="827.1999999999999,269;827.1999999999999,341" d="M 827.1999999999999 269 L 827.1999999999999 341" class="a-emphasis" data-animate="edge" style="--step:10" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="adapter_select" data-edge-to="policy_resolve" data-edge-label="解析路由" data-edge-key="3" data-edge-id="adapter-to-policy" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="384.4,119;440.79999999999995,119" d="M 384.4 119 L 440.79999999999995 119" class="a-emphasis" data-animate="edge" style="--step:1" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="automation_run_link" data-edge-to="final_reply" data-edge-label="按 ownerRunId 关联投递" data-edge-key="4" data-edge-id="automation-run-to-detail" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="827.1999999999999,93;827.1999999999999,77;944.5999999999999,77;944.5999999999999,201;999.5999999999999,201;999.5999999999999,217" d="M 827.1999999999999 93 L 827.1999999999999 85 Q 827.1999999999999 77 835.1999999999999 77 L 936.5999999999999 77 Q 944.5999999999999 77 944.5999999999999 85 L 944.5999999999999 193 Q 944.5999999999999 201 952.5999999999999 201 L 991.5999999999999 201 Q 999.5999999999999 201 999.5999999999999 209 L 999.5999999999999 217" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="automation_run_link" data-edge-to="final_reply" data-edge-label="按 ownerRunId 关联投递" data-edge-key="4" data-edge-id="automation-run-to-detail" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="851.1999999999999,145;851.1999999999999,161;923,161;923,201;1042.8,201;1042.8,217" d="M 851.1999999999999 145 L 851.1999999999999 153 Q 851.1999999999999 161 859.1999999999999 161 L 915 161 Q 923 161 923 169 L 923 193 Q 923 201 931 201 L 1034.8 201 Q 1042.8 201 1042.8 209 L 1042.8 217" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="bridge_open" data-edge-to="executor_init" data-edge-label="绑定就绪" data-edge-key="5" data-edge-id="bridge-to-executor" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="580.8,367;630.8,367;630.8,269" d="M 580.8 367 L 622.8 367 Q 630.8 367 630.8 359 L 630.8 269" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
         <path data-edge-from="executor_init" data-edge-to="acp_run" data-edge-label="发起 Run" data-edge-key="6" data-edge-id="executor-to-acp" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="700.8,243;757.1999999999999,243" d="M 700.8 243 L 757.1999999999999 243" class="a-emphasis" data-animate="edge" style="--step:3" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="executor_init" data-edge-to="automation_run_link" data-edge-label="可信 AutomationRun owner" data-edge-key="7" data-edge-id="executor-to-submission-owner" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="630.8,217;630.8,119;757.1999999999999,119" d="M 630.8 217 L 630.8 127 Q 630.8 119 638.8 119 L 757.1999999999999 119" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="final_reply" data-edge-to="lifecycle_finish" data-edge-label="记录结果" data-edge-key="8" data-edge-id="final-to-lifecycle" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="1023.5999999999999,217;1023.5999999999999,145" d="M 1023.5999999999999 217 L 1023.5999999999999 145" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="final_reply" data-edge-to="channel_target" data-edge-label="投递已保存的固定目标" data-edge-key="9" data-edge-id="outbox-to-send" data-composition-routing="workflow-v2-auto" data-edge-role="main" data-composition-points="1023.5999999999999,269;1023.5999999999999,341" d="M 1023.5999999999999 269 L 1023.5999999999999 341" class="a-default" data-animate="edge" style="--step:5" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="final_reply" data-edge-to="lifecycle_finish" data-edge-label="记录结果" data-edge-key="8" data-edge-id="final-to-lifecycle" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="1066.8,217;1066.8,145" d="M 1066.8 217 L 1066.8 145" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="final_reply" data-edge-to="channel_target" data-edge-label="投递已保存的固定目标" data-edge-key="9" data-edge-id="outbox-to-send" data-composition-routing="workflow-v2-auto" data-edge-role="main" data-composition-points="1066.8,269;1066.8,341" d="M 1066.8 269 L 1066.8 341" class="a-default" data-animate="edge" style="--step:5" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="policy_resolve" data-edge-to="bridge_open" data-edge-label="渠道任务" data-edge-key="10" data-edge-id="policy-to-bridge" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="510.79999999999995,145;510.79999999999995,341" d="M 510.79999999999995 145 L 510.79999999999995 341" class="a-emphasis" data-animate="edge" style="--step:12" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="policy_resolve" data-edge-to="executor_init" data-edge-key="11" data-edge-id="policy-to-executor" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="580.8,119;606.8,119;606.8,217" d="M 580.8 119 L 598.8 119 Q 606.8 119 606.8 127 L 606.8 217" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="channel_target" data-edge-to="lifecycle_finish" data-edge-label="平台 acknowledgement" data-edge-key="12" data-edge-id="send-to-receipt" data-composition-routing="workflow-v2-auto" data-edge-role="main" data-composition-points="1093.6,367;1195.6,367;1195.6,119;1093.6,119" d="M 1093.6 367 L 1187.6 367 Q 1195.6 367 1195.6 359 L 1195.6 127 Q 1195.6 119 1187.6 119 L 1093.6 119" class="a-default" data-animate="edge" style="--step:6" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="channel_target" data-edge-to="final_reply" data-edge-label="回执不确定：停止自动重发" data-edge-key="13" data-edge-id="send-unknown" data-composition-routing="workflow-v2-auto" data-edge-role="error" data-composition-points="999.5999999999999,341;999.5999999999999,325;905.1999999999999,325;905.1999999999999,285;999.5999999999999,285;999.5999999999999,269" d="M 999.5999999999999 341 L 999.5999999999999 333 Q 999.5999999999999 325 991.5999999999999 325 L 913.1999999999999 325 Q 905.1999999999999 325 905.1999999999999 317 L 905.1999999999999 293 Q 905.1999999999999 285 913.1999999999999 285 L 991.5999999999999 285 Q 999.5999999999999 285 999.5999999999999 277 L 999.5999999999999 269" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="channel_stream" data-edge-to="channel_target" data-edge-label="实时卡片" data-edge-key="14" data-edge-id="stream-to-target" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="897.1999999999999,367;953.5999999999999,367" d="M 897.1999999999999 367 L 953.5999999999999 367" class="a-emphasis" data-animate="edge" style="--step:12" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="cron_tick" data-edge-to="adapter_select" data-edge-label="到期任务" data-edge-key="15" data-edge-id="tick-to-adapter" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="188,119;244.39999999999998,119" d="M 188 119 L 244.39999999999998 119" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="channel_target" data-edge-to="lifecycle_finish" data-edge-label="平台回执" data-edge-key="12" data-edge-id="send-to-receipt" data-composition-routing="workflow-v2-auto" data-edge-role="main" data-composition-points="1136.8,367;1181.2,367;1181.2,119;1136.8,119" d="M 1136.8 367 L 1173.2 367 Q 1181.2 367 1181.2 359 L 1181.2 127 Q 1181.2 119 1173.2 119 L 1136.8 119" class="a-default" data-animate="edge" style="--step:6" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="channel_stream" data-edge-to="channel_target" data-edge-label="实时卡片" data-edge-key="13" data-edge-id="stream-to-target" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="897.1999999999999,367;996.8,367" d="M 897.1999999999999 367 L 996.8 367" class="a-emphasis" data-animate="edge" style="--step:12" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="cron_tick" data-edge-to="adapter_select" data-edge-label="到期任务" data-edge-key="14" data-edge-id="tick-to-adapter" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="188,119;244.39999999999998,119" d="M 188 119 L 244.39999999999998 119" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.4" marker-end="url(#arrowhead)"/>
 
         <!-- Nodes -->
         <g id="node-cron_tick" data-node-id="cron_tick" data-node-label="Cron 轮询触发" tabindex="0" role="button" aria-label="聚焦Cron 轮询触发，Due Polling 到期检查, 调度与策略管理 (Scheduler &amp; Policy) › 触发与路由解析" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Due Polling 到期检查" data-node-context="调度与策略管理 (Scheduler &amp; Policy) › 触发与路由解析">
@@ -5339,14 +5338,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <g id="node-lifecycle_finish" data-node-id="lifecycle_finish" data-node-label="保存平台回执" tabindex="0" role="button" aria-label="聚焦保存平台回执，confirmed / unknown, 调度与策略管理 (Scheduler &amp; Policy) › 执行与流式投递" aria-pressed="false" data-node-kind="database" data-node-sublabel="confirmed / unknown" data-node-context="调度与策略管理 (Scheduler &amp; Policy) › 执行与流式投递">
           <title>保存平台回执 · confirmed / unknown · 调度与策略管理 (Scheduler &amp; Policy) › 执行与流式投递</title>
-          <rect x="953.5999999999999" y="93" width="140" height="52" rx="8" class="c-mask"/>
-          <rect x="953.5999999999999" y="93" width="140" height="52" rx="8" class="c-database" data-animate="node" style="--step:7" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(959.5999999999999 99) scale(0.6875)">
+          <rect x="996.8" y="93" width="140" height="52" rx="8" class="c-mask"/>
+          <rect x="996.8" y="93" width="140" height="52" rx="8" class="c-database" data-animate="node" style="--step:7" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(1002.8 99) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1023.5999999999999" y="114" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">保存平台回执</text>
-          <text data-detail="context" x="1023.5999999999999" y="131" class="t-muted" font-size="8" text-anchor="middle">confirmed / unknown</text>
+          <text data-node-label="" data-detail-anchor="" x="1066.8" y="114" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">保存平台回执</text>
+          <text data-detail="context" x="1066.8" y="131" class="t-muted" font-size="8" text-anchor="middle">confirmed / unknown</text>
         </g>
 
         <g id="node-executor_init" data-node-id="executor_init" data-node-label="ConversationExecutor" tabindex="0" role="button" aria-label="聚焦ConversationExecutor，注入环境变量与指纹, 会话执行环境 (ACP Runtime) › 会话装配与桥接" aria-pressed="false" data-node-kind="backend" data-node-sublabel="注入环境变量与指纹" data-node-context="会话执行环境 (ACP Runtime) › 会话装配与桥接">
@@ -5360,27 +5359,27 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <text data-detail="context" x="630.8" y="264.1" class="t-muted" font-size="8" text-anchor="middle">注入环境变量与指纹</text>
         </g>
 
-        <g id="node-acp_run" data-node-id="acp_run" data-node-label="ACP 会话执行" tabindex="0" role="button" aria-label="聚焦ACP 会话执行，受理返回 Run ID 后等待完成, 会话执行环境 (ACP Runtime) › 执行与流式投递" aria-pressed="false" data-node-kind="backend" data-node-sublabel="受理返回 Run ID 后等待完成" data-node-context="会话执行环境 (ACP Runtime) › 执行与流式投递">
-          <title>ACP 会话执行 · 受理返回 Run ID 后等待完成 · 会话执行环境 (ACP Runtime) › 执行与流式投递</title>
+        <g id="node-acp_run" data-node-id="acp_run" data-node-label="ACP 接纳与会话执行" tabindex="0" role="button" aria-label="聚焦ACP 接纳与会话执行，先登记 Run ID 和投递归属, 会话执行环境 (ACP Runtime) › 执行与流式投递" aria-pressed="false" data-node-kind="backend" data-node-sublabel="先登记 Run ID 和投递归属" data-node-context="会话执行环境 (ACP Runtime) › 执行与流式投递">
+          <title>ACP 接纳与会话执行 · 先登记 Run ID 和投递归属 · 会话执行环境 (ACP Runtime) › 执行与流式投递</title>
           <rect x="757.1999999999999" y="217" width="140" height="52" rx="8" class="c-mask"/>
           <rect x="757.1999999999999" y="217" width="140" height="52" rx="8" class="c-backend" data-animate="node" style="--step:4" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(763.1999999999999 223) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="827.1999999999999" y="238" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">ACP 会话执行</text>
-          <text data-detail="context" x="827.1999999999999" y="255" class="t-muted" font-size="8" text-anchor="middle">受理返回 Run ID 后等待完成</text>
+          <text data-node-label="" data-detail-anchor="" x="827.1999999999999" y="249.2" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">ACP 接纳与会话执行</text>
+          <text data-detail="context" x="827.1999999999999" y="264.1" class="t-muted" font-size="8" text-anchor="middle">先登记 Run ID 和投递归属</text>
         </g>
 
         <g id="node-final_reply" data-node-id="final_reply" data-node-label="Core 持久投递单" tabindex="0" role="button" aria-label="聚焦Core 持久投递单，固定 run 结果与渠道目标, 会话执行环境 (ACP Runtime) › 执行与流式投递" aria-pressed="false" data-node-kind="database" data-node-sublabel="固定 run 结果与渠道目标" data-node-context="会话执行环境 (ACP Runtime) › 执行与流式投递">
           <title>Core 持久投递单 · 固定 run 结果与渠道目标 · 会话执行环境 (ACP Runtime) › 执行与流式投递</title>
-          <rect x="953.5999999999999" y="217" width="140" height="52" rx="8" class="c-mask"/>
-          <rect x="953.5999999999999" y="217" width="140" height="52" rx="8" class="c-database" data-animate="node" style="--step:5" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(959.5999999999999 223) scale(0.6875)">
+          <rect x="996.8" y="217" width="140" height="52" rx="8" class="c-mask"/>
+          <rect x="996.8" y="217" width="140" height="52" rx="8" class="c-database" data-animate="node" style="--step:5" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(1002.8 223) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1023.5999999999999" y="238" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Core 持久投递单</text>
-          <text data-detail="context" x="1023.5999999999999" y="255" class="t-muted" font-size="8" text-anchor="middle">固定 run 结果与渠道目标</text>
+          <text data-node-label="" data-detail-anchor="" x="1066.8" y="238" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Core 持久投递单</text>
+          <text data-detail="context" x="1066.8" y="255" class="t-muted" font-size="8" text-anchor="middle">固定 run 结果与渠道目标</text>
         </g>
 
         <g id="node-bridge_open" data-node-id="bridge_open" data-node-label="打开 Bridge Session" tabindex="0" role="button" aria-label="聚焦打开 Bridge Session，绑定渠道实例与路由, 渠道网关与投递 (Channel Gateway) › 会话装配与桥接" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="绑定渠道实例与路由" data-node-context="渠道网关与投递 (Channel Gateway) › 会话装配与桥接">
@@ -5413,33 +5412,36 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <g id="node-channel_target" data-node-id="channel_target" data-node-label="实际渠道发送" tabindex="0" role="button" aria-label="聚焦实际渠道发送，从保存的 outbox 读取内容, 渠道网关与投递 (Channel Gateway) › 执行与流式投递" aria-pressed="false" data-node-kind="external" data-node-sublabel="从保存的 outbox 读取内容" data-node-context="渠道网关与投递 (Channel Gateway) › 执行与流式投递">
           <title>实际渠道发送 · 从保存的 outbox 读取内容 · 渠道网关与投递 (Channel Gateway) › 执行与流式投递</title>
-          <rect x="953.5999999999999" y="341" width="140" height="52" rx="8" class="c-mask"/>
-          <rect x="953.5999999999999" y="341" width="140" height="52" rx="8" class="c-external" data-animate="node" style="--step:6" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(959.5999999999999 347) scale(0.6875)">
+          <rect x="996.8" y="341" width="140" height="52" rx="8" class="c-mask"/>
+          <rect x="996.8" y="341" width="140" height="52" rx="8" class="c-external" data-animate="node" style="--step:6" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(1002.8 347) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1023.5999999999999" y="362" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">实际渠道发送</text>
-          <text data-detail="context" x="1023.5999999999999" y="379" class="t-muted" font-size="8" text-anchor="middle">从保存的 outbox 读取内容</text>
+          <text data-node-label="" data-detail-anchor="" x="1066.8" y="362" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">实际渠道发送</text>
+          <text data-detail="context" x="1066.8" y="379" class="t-muted" font-size="8" text-anchor="middle">从保存的 outbox 读取内容</text>
         </g>
 
         <!-- Edge labels -->
         <g data-detail="context" data-edge-from="acp_run" data-edge-to="automation_run_link" data-edge-label="受理返回 ACP Run ID" data-edge-key="0" data-edge-id="acp-admission-to-automation-run">
-          <rect x="835.1999999999999" y="171" width="101.2" height="14" rx="3" class="c-mask"/>
-          <text x="885.8" y="181" class="t-muted" font-size="8" text-anchor="middle">受理返回 ACP Run ID</text>
+          <rect x="776.5999999999999" y="171" width="101.2" height="14" rx="3" class="c-mask"/>
+          <text x="827.1999999999999" y="181" class="t-muted" font-size="8" text-anchor="middle">受理返回 ACP Run ID</text>
         </g>
-
-        <g data-detail="context" data-edge-from="acp_run" data-edge-to="channel_stream" data-edge-label="流式事件" data-edge-key="2" data-edge-id="acp-to-stream">
-          <rect x="802.9999999999999" y="295" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="827.1999999999999" y="305" class="t-edge-emphasis" font-size="8" text-anchor="middle">流式事件</text>
+        <g data-detail="context" data-edge-from="acp_run" data-edge-to="final_reply" data-edge-label="完成后写入 outbox" data-edge-key="1" data-edge-id="acp-to-final">
+          <rect x="901.2" y="223" width="91.6" height="14" rx="3" class="c-mask"/>
+          <text x="947" y="233" class="t-muted" font-size="8" text-anchor="middle">完成后写入 outbox</text>
+        </g>
+        <g data-detail="context" data-edge-from="acp_run" data-edge-to="channel_stream" data-edge-label="进度继续桥接；屏蔽最终回复" data-edge-key="2" data-edge-id="acp-to-stream">
+          <rect x="759.8" y="295" width="134.8" height="14" rx="3" class="c-mask"/>
+          <text x="827.1999999999999" y="305" class="t-edge-emphasis" font-size="8" text-anchor="middle">进度继续桥接；屏蔽最终回复</text>
         </g>
         <g data-detail="context" data-edge-from="adapter_select" data-edge-to="policy_resolve" data-edge-label="解析路由" data-edge-key="3" data-edge-id="adapter-to-policy">
           <rect x="388.4" y="99" width="48.4" height="14" rx="3" class="c-mask"/>
           <text x="412.59999999999997" y="109" class="t-edge-emphasis" font-size="8" text-anchor="middle">解析路由</text>
         </g>
         <g data-detail="context" data-edge-from="automation_run_link" data-edge-to="final_reply" data-edge-label="按 ownerRunId 关联投递" data-edge-key="4" data-edge-id="automation-run-to-detail">
-          <rect x="828.0999999999999" y="57" width="115.6" height="14" rx="3" class="c-mask"/>
-          <text x="885.8999999999999" y="67" class="t-muted" font-size="8" text-anchor="middle">按 ownerRunId 关联投递</text>
+          <rect x="925.1" y="181" width="115.6" height="14" rx="3" class="c-mask"/>
+          <text x="982.9" y="191" class="t-muted" font-size="8" text-anchor="middle">按 ownerRunId 关联投递</text>
         </g>
         <g data-detail="context" data-edge-from="bridge_open" data-edge-to="executor_init" data-edge-label="绑定就绪" data-edge-key="5" data-edge-id="bridge-to-executor">
           <rect x="581.5999999999999" y="347" width="48.4" height="14" rx="3" class="c-mask"/>
@@ -5454,31 +5456,27 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <text x="694" y="109" class="t-muted" font-size="8" text-anchor="middle">可信 AutomationRun owner</text>
         </g>
         <g data-detail="context" data-edge-from="final_reply" data-edge-to="lifecycle_finish" data-edge-label="记录结果" data-edge-key="8" data-edge-id="final-to-lifecycle">
-          <rect x="999.3999999999999" y="171" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="1023.5999999999999" y="181" class="t-muted" font-size="8" text-anchor="middle">记录结果</text>
+          <rect x="1042.6" y="171" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="1066.8" y="181" class="t-muted" font-size="8" text-anchor="middle">记录结果</text>
         </g>
         <g data-detail="context" data-edge-from="final_reply" data-edge-to="channel_target" data-edge-label="投递已保存的固定目标" data-edge-key="9" data-edge-id="outbox-to-send">
-          <rect x="1031.6" y="295" width="106" height="14" rx="3" class="c-mask"/>
-          <text x="1084.6" y="305" class="t-muted" font-size="8" text-anchor="middle">投递已保存的固定目标</text>
+          <rect x="1013.8" y="295" width="106" height="14" rx="3" class="c-mask"/>
+          <text x="1066.8" y="305" class="t-muted" font-size="8" text-anchor="middle">投递已保存的固定目标</text>
         </g>
         <g data-detail="context" data-edge-from="policy_resolve" data-edge-to="bridge_open" data-edge-label="渠道任务" data-edge-key="10" data-edge-id="policy-to-bridge">
           <rect x="486.59999999999997" y="233" width="48.4" height="14" rx="3" class="c-mask"/>
           <text x="510.79999999999995" y="243" class="t-edge-emphasis" font-size="8" text-anchor="middle">渠道任务</text>
         </g>
 
-        <g data-detail="context" data-edge-from="channel_target" data-edge-to="lifecycle_finish" data-edge-label="平台 acknowledgement" data-edge-key="12" data-edge-id="send-to-receipt">
-          <rect x="1091.6" y="347" width="106" height="14" rx="3" class="c-mask"/>
-          <text x="1144.6" y="357" class="t-muted" font-size="8" text-anchor="middle">平台 acknowledgement</text>
+        <g data-detail="context" data-edge-from="channel_target" data-edge-to="lifecycle_finish" data-edge-label="平台回执" data-edge-key="12" data-edge-id="send-to-receipt">
+          <rect x="1134.8" y="347" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="1159" y="357" class="t-muted" font-size="8" text-anchor="middle">平台回执</text>
         </g>
-        <g data-detail="context" data-edge-from="channel_target" data-edge-to="final_reply" data-edge-label="回执不确定：停止自动重发" data-edge-key="13" data-edge-id="send-unknown">
-          <rect x="889.7999999999998" y="305" width="125.19999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="952.3999999999999" y="315" class="t-muted" font-size="8" text-anchor="middle">回执不确定：停止自动重发</text>
+        <g data-detail="context" data-edge-from="channel_stream" data-edge-to="channel_target" data-edge-label="实时卡片" data-edge-key="13" data-edge-id="stream-to-target">
+          <rect x="922.8" y="347" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="947" y="357" class="t-edge-emphasis" font-size="8" text-anchor="middle">实时卡片</text>
         </g>
-        <g data-detail="context" data-edge-from="channel_stream" data-edge-to="channel_target" data-edge-label="实时卡片" data-edge-key="14" data-edge-id="stream-to-target">
-          <rect x="901.1999999999998" y="347" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="925.3999999999999" y="357" class="t-edge-emphasis" font-size="8" text-anchor="middle">实时卡片</text>
-        </g>
-        <g data-detail="context" data-edge-from="cron_tick" data-edge-to="adapter_select" data-edge-label="到期任务" data-edge-key="15" data-edge-id="tick-to-adapter">
+        <g data-detail="context" data-edge-from="cron_tick" data-edge-to="adapter_select" data-edge-label="到期任务" data-edge-key="14" data-edge-id="tick-to-adapter">
           <rect x="192" y="99" width="48.4" height="14" rx="3" class="c-mask"/>
           <text x="216.2" y="109" class="t-muted" font-size="8" text-anchor="middle">到期任务</text>
         </g>

@@ -163,6 +163,30 @@ async function settleBridgeSafely(
   }
 }
 
+function buildExecutionResult(options: {
+  input: AutomationActionExecutionInput;
+  threadId: string;
+  runId: string;
+  final: RunFinalResult;
+  replyText: string;
+  bridge: Awaited<ReturnType<typeof openExecutionBridge>>;
+  decision: AutomationDecisionRecord | undefined;
+  retrospectiveOutcome: AutomationActionExecutionResult['retrospectiveOutcome'];
+}): AutomationActionExecutionResult {
+  const { input, threadId, runId, final, replyText, bridge, decision, retrospectiveOutcome } = options;
+  return {
+    threadId,
+    acpRunId: runId,
+    replyText,
+    ...buildDeliveryResult(input, final, runId),
+    lastBridgeEventAt: bridge ? new Date().toISOString() : undefined,
+    settleBridge: bridge?.settle ? (outcome) => bridge.settle!(outcome) : undefined,
+    closeBridge: bridge?.close ? () => bridge.close() : undefined,
+    ...(decision ? { decision } : {}),
+    ...(retrospectiveOutcome ? { retrospectiveOutcome } : {}),
+  };
+}
+
 async function dispatchAndWaitRun(
   options: {
     workspaceRouter: WorkspaceRouter;
@@ -174,8 +198,7 @@ async function dispatchAndWaitRun(
     route: DeliveryIntent['route'];
     originKind?: AutomationDefinition['originKind'];
     timeoutMs: number;
-    onRunAdmitted?: (runId: string) => void;
-    onRunAdmissionError?: (error: unknown) => void;
+    onRunAdmitted: (runId: string) => void;
   },
 ): Promise<{ runId: string; final: RunFinalResult }> {
   const sendResult = await options.workspaceRouter.sendThreadMessage(options.threadId, options.prompt, {
@@ -183,12 +206,11 @@ async function dispatchAndWaitRun(
     ...(options.automationRunId ? { submissionOwner: { kind: 'automation' as const, id: options.automationRunId } } : {}),
     permissionMode: AUTOMATION_RUN_PERMISSION_MODE,
     runtimeEnv: buildPlatformRuntimeEnv(options.platform, options.route),
+    onRunAdmitted: options.onRunAdmitted,
   });
-  if (sendResult.runId) {
-    try { options.onRunAdmitted?.(sendResult.runId); }
-    catch (error) { options.onRunAdmissionError?.(error); }
-  }
-  await waitForRunCompletion({
+  // Routers that only return the admitted ID still link before waiting.
+  options.onRunAdmitted(sendResult.runId);
+  const run = await waitForRunCompletion({
     store: options.store,
     runId: sendResult.runId,
     timeoutMs: options.timeoutMs,
@@ -197,7 +219,7 @@ async function dispatchAndWaitRun(
   });
   const final = options.store.getRunFinalResult(sendResult.runId);
   if (!final || final.threadId !== options.threadId) {
-    throw new Error('Final result for the target execution is unavailable.');
+    throw new Error(`Final result for the target execution is unavailable (run ${sendResult.runId}, status ${run.status}, thread ${options.threadId}).`);
   }
   return { runId: sendResult.runId, final };
 }
@@ -318,8 +340,7 @@ export class AutomationActionExecutor {
         route: automation.delivery.route,
         originKind: automation.originKind,
         timeoutMs,
-        onRunAdmitted: (runId) => trackScheduledRun(this.options, input, automation, bridge, threadId, runId),
-        onRunAdmissionError: (error) => this.options.getAutomationService?.().reportDiagnostic?.('run-admission-correlation', error),
+        onRunAdmitted: createRunAdmissionHandler(this.options, input, automation, bridge, threadId),
       });
       const replyText = final.content;
 
@@ -336,17 +357,7 @@ export class AutomationActionExecutor {
       });
 
       runSuccess = true;
-      return {
-        threadId,
-        acpRunId: runId,
-        replyText,
-        ...buildDeliveryResult(input, final, runId),
-        lastBridgeEventAt: bridge ? new Date().toISOString() : undefined,
-        settleBridge: bridge?.settle ? (outcome) => bridge.settle!(outcome) : undefined,
-        closeBridge: bridge?.close ? () => bridge.close() : undefined,
-        ...(decision ? { decision } : {}),
-        ...(retrospectiveOutcome ? { retrospectiveOutcome } : {}),
-      };
+      return buildExecutionResult({ input, threadId, runId, final, replyText, bridge, decision, retrospectiveOutcome });
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : String(error);
       await settleBridgeSafely(bridge, { status: 'failed', error: errorMsg });
@@ -399,13 +410,22 @@ function rememberDeliveryDestination(store: AutomationActionExecutorOptions['sto
   });
 }
 
-function trackScheduledRun(options: AutomationActionExecutorOptions, input: AutomationActionExecutionInput,
-  automation: AutomationDefinition, bridge: Awaited<ReturnType<typeof openExecutionBridge>>, threadId: string, runId: string) {
-  if (input.automationRunId) {
-    const run = options.store.updateAutomationRun(input.automationRunId, { threadId, acpRunId: runId });
-    options.getAutomationService?.().emitRun?.(run);
-  }
-  if (bridge?.sessionKey) options.getChannelRuntime(automation.delivery.platform)?.markScheduledThreadRunOwned?.(bridge.sessionKey, runId);
+function createRunAdmissionHandler(options: AutomationActionExecutorOptions, input: AutomationActionExecutionInput,
+  automation: AutomationDefinition, bridge: Awaited<ReturnType<typeof openExecutionBridge>>, threadId: string) {
+  let admittedRunId: string | undefined;
+  return (runId: string) => {
+    if (admittedRunId === runId) return;
+    if (bridge?.sessionKey) options.getChannelRuntime(automation.delivery.platform)?.markScheduledThreadRunOwned?.(bridge.sessionKey, runId);
+    admittedRunId = runId;
+    try {
+      if (input.automationRunId) {
+        const run = options.store.updateAutomationRun(input.automationRunId, { threadId, acpRunId: runId });
+        options.getAutomationService?.().emitRun?.(run);
+      }
+    } catch (error) {
+      options.getAutomationService?.().reportDiagnostic?.('run-admission-correlation', error);
+    }
+  };
 }
 
 async function processPostRunDecision(options: {

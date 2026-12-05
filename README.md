@@ -1,5 +1,7 @@
 # AgentDock
 
+**English:** [README](README.en.md) · [Architecture](docs/architecture/public-overview.md) · [Agent Session recovery](docs/guides/agent-session-recovery.md) · [Cloud Sandbox demo](docs/demos/cloud-sandbox.md)
+
 基于 AgentDock Daemon 的本地桌面 AI 工作台，内置原生 Feishu/Lark 网关与本地 ACP 会话运行时。
 
 ## 运行模式
@@ -23,16 +25,19 @@ flowchart LR
   api -->|SSE drain-aware revision updates| renderer
   channels[Lark / Weixin] --> api
   external[External clients] --> api
-  api --> kernel[Daemon kernel and workspace router]
+  api -->|Workspace listing resolves routes per entry| kernel[Daemon kernel and workspace router]
   api --> butler[Butler orchestration]
-  butler -->|Core: worker submit / read-only check| acp
+  butler -->|Core: run-scoped noninteractive worker| acp
+  butler -->|Pending approval: ID · reason · 5m reminder| sqlite
   butler -->|Legacy Channel: bot mentions / callbacks| channels
   butler -->|Task, report, checkpoint, next check and lease| sqlite
   kernel --> sqlite[(SQLite)]
   kernel --> acp[ACP session runtime]
   kernel --> scheduler[Scheduler / Automation]
-  scheduler --> acp
+  scheduler -->|Admit run · register outbox ownership before dispatch| acp
   acp --> agents[Local Pi / Codex / Claude / Hermes]
+  scheduler -->|Persist final report after ACP completion| outbox[(Delivery outbox · fixed destination)]
+  outbox -->|Single final send · confirmed receipt| channels
   kernel -->|Typed submissions| durable[Pi Durable worker - optional]
   durable --> pidb[(One pi-durable.sqlite per Core data directory)]
   durable -->|Per-write approval request| kernel
@@ -56,6 +61,8 @@ flowchart LR
 
 当前架构提供交互式 [HTML 全景图](docs/architecture/system-architecture.html)、[管家 Bot 委托流程](docs/architecture/butler-orchestration.html)、[Android 亮屏流程](docs/architecture/mobile-screen.workflow.html)与 Mermaid 视图。架构视图同时标明管家任务和 Agent run 的归属、Core SQLite 与 Pi Durable 全局 SQLite 的边界，以及 Mesh 设备本地回执库。Mesh 的 [回执恢复时序](docs/architecture/changes/2026-10-25-mesh-operation-recovery.html)记录了按稳定 `operationId` 查询已保存结果的流程。Pi Durable 是可选运行时，一个 worker 为所有 Durable threads 复用一个 `pi-durable.sqlite`；能力探测要求可用的 Node.js 与 SQLite。
 
+工作区列表由 Daemon 逐项解析路由：某个工作区配置有误时，API 仍返回其他工作区，并在受影响条目中附上不可用原因。
+
 [架构事实](docs/architecture.md) · [架构全景矩阵](docs/architecture/overview.md) · [聊天会话切换变更](docs/architecture/changes/2026-10-31-chat-detail-flicker.md) · [Mesh 设计与使用](docs/architecture/mesh.md) · [Mesh 回执恢复变更记录](docs/architecture/changes/2026-10-25-mesh-operation-recovery.md) · [Android 手机接入指南](docs/operations/android-termux-mesh-guide.md) · [架构变更历史](docs/architecture/changes/)
 持久执行工作流：[交互式图](docs/architecture/durable-execution-workflow.html) · [浅色图](docs/architecture/durable-execution-workflow.light.png) · [深色图](docs/architecture/durable-execution-workflow.dark.png)
 管家工作流：[交互式图](docs/architecture/butler-orchestration.html)
@@ -77,6 +84,21 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 - [管家任务协调](docs/architecture/butler-orchestration.md)
 
 ## New
+
+### 2026-11-16
+
+- **调度器 CLI 支持一次性任务（#263）**：`lac scheduler add` 新增 `--at "<iso-timestamp>"`（与 `--cron` 互斥、二选一），可创建只触发一次的提醒任务；触发成功后自动停用，不再像"用 cron 模拟一次性"那样在明年同日静默重放。`lac scheduler edit <id>` 现可在 cron 与一次性之间互相切换（`--cron` / `--at`）。`--at` 必须是带时区偏移或 `Z` 的未来 ISO 时间，文本输出以 UTC 显示一次性任务并标记 `(once)`。
+
+### 2026-11-15
+
+- **管家多 Agent 长周期执行管道与验收闭环修复（#297, #299, #298）**：
+  - **人工裁决验收通道（#297）**：`lac butler complete` 新增 `--manual/--force` 与 `--reason` 选项，支持现场确认成果后手动裁决结案，并将 reviewing 委派级联晋升为 completed，终态锁定防止后台回退。
+  - **全链路执行观测透出（#299）**：`lac butler info` 完整透出 worker 动态心跳 (`lastHeartbeatAt`)、最新消息片段 (`lastWorkerMessage`)、细粒度阻断原因 (`blockedReason`) 与结构化待审批详情 (`approvals`)，并在跨进程通道协议中打通。
+  - **工作区有界并发调度（#298）**：解除工作区单槽位串行二元锁，过滤非执行类交互并放开有界并发（默认最高 4），长耗时任务不再卡死后续委派，排队委派显式追踪 `queueReason`（`waiting_dependency:<keys>`、`waiting_thread`、`workspace_busy`）。
+
+### 2026-11-12
+
+- **修复 Butler 无人值守 worker 审批阻塞（#289）**：Core transport 的受管 worker 在单次委派运行中使用非交互权限，完成后关闭该会话；终止运行会过期其未决审批，保留审批诊断，并在审批持续五分钟时向管家会话排队一次提醒。该权限允许运行任意命令，不代表只读或沙箱隔离。
 
 ### 2026-11-08
 

@@ -36,6 +36,8 @@ import { resolve, isAbsolute, join, sep, extname } from 'node:path';
 import { LocalCoreAcpBackend } from '../acp/local-core-acp-backend.js';
 import { DEFAULT_AGENT_MODE, normalizeAgentMode } from '../acp/local-core-slash-commands.js';
 import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
+import { resolveAgentRuntimeDefinition } from '../agents/registry.js';
+import { normalizeAgentType } from '../agents/shared/definition.js';
 import { decodeThreadId } from '../thread/workspace-thread-id.js';
 import { classifyCommandRisk } from '../security/command-risk.js';
 import type { ProbeCollector, WorkspaceRoute, WorkspaceRouterOptions, WorkspaceThreadMessageOptions } from './workspace-router-types.js';
@@ -155,22 +157,21 @@ export class WorkspaceRouter {
   async listWorkspaces(): Promise<WorkspaceSummary[]> {
     const localProjects = await this.listLocalCoreProjects();
     const workspaceMap = new Map<string, WorkspaceSummary>();
-    const configState = await this.options.readRuntimeConfig();
     const workspaceIds: string[] = [];
-    for (const project of localProjects) {
-      const route = this.resolveProjectRoute(configState, project);
-      if (!route) {
-        continue;
-      }
+    for (const { project, route, error } of localProjects) {
+      // Route-less projects without an error are simply not local-core workspaces; skip them.
+      if (!route && !error) continue;
       const workspaceId = projectWorkspaceId(project);
       workspaceIds.push(workspaceId);
+      // A misconfigured workspace stays visible with its cause instead of failing the whole listing.
       workspaceMap.set(workspaceId, {
         id: workspaceId,
         name: project.name,
-        agentType: route.agentType,
+        agentType: route?.agentType || String(project.agent?.type || '').trim().toLowerCase() || 'unknown',
         platforms: normalizePlatformTypes(project),
         sessionsCount: 0,
         heartbeatEnabled: false,
+        ...(error ? { unavailable: true, unavailableReason: error.message } : {}),
       });
     }
     const threadCounts = this.store.countThreadsByWorkspace(workspaceIds);
@@ -330,10 +331,10 @@ export class WorkspaceRouter {
   /** Slim assistant-only read for run replay polling — deliberately skips
    *  the withKnowledge ThreadDetail enrichment; the SSE replay only consumes
    *  message rows, so polling a whale thread must stay O(run messages). */
-  async listAssistantRunMessagesSince(threadId: string, sinceIso: string) {
+  async listAssistantRunMessagesSince(threadId: string, sinceIso: string, options?: { includeToolCall?: boolean }) {
     const { workspaceId } = decodeThreadId(threadId);
     await this.getWorkspaceRoute(workspaceId);
-    return this.localCoreAcp.listAssistantRunMessagesSince(threadId, sinceIso);
+    return this.localCoreAcp.listAssistantRunMessagesSince(threadId, sinceIso, options);
   }
 
   async renameThread(threadId: string, title: string): Promise<ThreadDetail> {
@@ -687,10 +688,11 @@ export class WorkspaceRouter {
     options?: WorkspaceThreadMessageOptions,
   ): Promise<WorkspaceRoute> {
     const row = this.store.getThreadRow(threadId);
-    const threadAgentType = String(row?.agent_type || '').trim().toLowerCase();
+    const threadAgentType = normalizeAgentType(row?.agent_type);
     const binding = this.resolveThreadBinding(workspaceId, threadId, options?.channelRoute);
     const effectiveAgentType = options?.agentTypeOverride
-      || (binding?.preferred_agent_type && binding.preferred_agent_type !== threadAgentType ? binding.preferred_agent_type : '');
+      || binding?.preferred_agent_type
+      || threadAgentType;
     const effectiveProviderId = options?.providerIdOverride || binding?.preferred_provider_id || '';
     const route = await this.getWorkspaceRoute(workspaceId, effectiveAgentType, effectiveProviderId);
     const externalThread = this.store.getExternalThreadByThreadId(threadId);
@@ -841,7 +843,18 @@ export class WorkspaceRouter {
     const projects = this.withWorkspaceIds(
       Array.isArray(configState.config?.projects) ? configState.config.projects : [],
     );
-    return projects.filter((project) => this.resolveProjectRoute(configState, project));
+    const entries: Array<{ project: DesktopProjectConfig; route: WorkspaceRoute | null; error?: Error }> = [];
+    for (const project of projects) {
+      let route: WorkspaceRoute | null = null;
+      try {
+        route = this.resolveProjectRoute(configState, project);
+      } catch (error) {
+        entries.push({ project, route: null, error: error instanceof Error ? error : new Error(String(error)) });
+        continue;
+      }
+      entries.push({ project, route });
+    }
+    return entries;
   }
 
   private withWorkspaceIds(projects: DesktopProjectConfig[]): DesktopProjectConfig[] {
@@ -927,6 +940,12 @@ function withProviderOverride(project: DesktopProjectConfig, providerId: string)
 }
 
 function withAgentTypeOverride(project: DesktopProjectConfig, agentType: string): DesktopProjectConfig {
+  const configuredType = project.agent?.type;
+  const configuredAgent = resolveAgentRuntimeDefinition(configuredType)?.agentType ?? normalizeAgentType(configuredType);
+  const selectedAgent = resolveAgentRuntimeDefinition(agentType)?.agentType ?? normalizeAgentType(agentType);
+  if (selectedAgent === configuredAgent) {
+    return project;
+  }
   const options = project.agent?.options && typeof project.agent.options === 'object'
     ? { ...(project.agent.options as Record<string, unknown>) }
     : {};

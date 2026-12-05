@@ -4,39 +4,25 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { LocalCoreAcpStore } from '../../apps/daemon/src/acp/local-core-acp-store.js';
-import { LocalCoreEventBus } from '../../apps/daemon/src/kernel/event-bus.js';
-import { WorkspaceRouter } from '../../apps/daemon/src/router/workspace-router.js';
+import { bootstrapLocalCoreRuntime } from '../../apps/daemon/src/kernel/bootstrap.js';
 import { parseSessionHandoffDelimiter } from '@cc/superai-contracts/handoff';
 
 test('cross-agent handoff end-to-end: switch agent creates pending handoff and next prompt injects it', async () => {
   const userData = mkdtempSync(join(tmpdir(), 'cross-agent-handoff-user-'));
   const workspaceDir = mkdtempSync(join(tmpdir(), 'cross-agent-handoff-ws-'));
 
-  let router: WorkspaceRouter | undefined;
+  const runtime = bootstrapLocalCoreRuntime({ userDataPath: userData });
   try {
-    const store = new LocalCoreAcpStore(userData);
-    router = new WorkspaceRouter({
-      store,
-      eventBus: new LocalCoreEventBus(),
-      readRuntimeConfig: async () => ({
-        storage: 'sqlite',
-        databasePath: join(userData, 'runtime.db'),
-        baseDir: userData,
-        config: {
-          projects: [{
-            name: 'fixture-ws',
-            platforms: [],
-            agent: {
-              type: 'localcore-acp',
-              options: { command: 'true', work_dir: workspaceDir },
-            },
-          }],
+    const { store, workspaceRouter: router } = runtime;
+    await store.saveRuntimeConfig({
+      projects: [{
+        name: 'fixture-ws',
+        platforms: [],
+        agent: {
+          type: 'localcore-acp',
+          options: { command: 'true', work_dir: workspaceDir },
         },
-      }),
-      getCapabilities: () => ({ snapshot: { agents: [{ agentType: 'claude-code' }, { agentType: 'codex' }, { agentType: 'pi' }] } }) as any,
-      knowledgeProvider: { listKnowledgeBases: async () => [] } as any,
-      knowledgeAttachments: { listThreadKnowledgeBaseIds: async () => [] } as any,
+      }],
     });
 
     const thread = store.createThread('fixture-ws', 'Handoff Test');
@@ -138,7 +124,7 @@ test('cross-agent handoff end-to-end: switch agent creates pending handoff and n
     assert.equal(newHandoff.toAgent, 'codex');
     assert.equal(newHandoff.status, 'pending');
   } finally {
-    router?.close();
+    await runtime.stop();
     rmSync(userData, { recursive: true, force: true });
     rmSync(workspaceDir, { recursive: true, force: true });
   }
