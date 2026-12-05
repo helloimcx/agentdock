@@ -33,6 +33,7 @@ flowchart LR
   butler -->|Task, report, checkpoint, next check and lease| sqlite
   kernel --> sqlite[(SQLite)]
   kernel --> acp[ACP session runtime]
+  agents -.->|Hermes stderr 400/402 → run.failed + safe reply| acp
   kernel --> scheduler[Scheduler / Automation]
   scheduler -->|Admit run · register outbox ownership before dispatch| acp
   acp --> agents[Local Pi / Codex / Claude / Hermes]
@@ -83,6 +84,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 - [管家任务协调](docs/architecture/butler-orchestration.md)
 
 ## New
+
+### 2026-12-05
+
+- **Hermes 非重试 Provider 400/402 失败回传（#322）**：遇到余额不足或请求会话错误时，ACP run/submission 现在记为 failed，并向渠道与 Web 返回脱敏错误摘要；仅映射 Hermes 明确的非重试 400/402 诊断。
 
 ### 2026-11-16
 

@@ -117,11 +117,13 @@ export type AcpSessionState = {
   child: ChildProcessWithoutNullStreams;
   requestId: number;
   stdoutBuffer: string;
-  pending: Map<number | string, { resolve: (value: any) => void; reject: (error: Error) => void }>;
+  stderrBuffer?: string;
+  pending: Map<number | string, { method?: string; resolve: (value: any) => void; reject: (error: Error) => void }>;
   sessionId: string;
   supportsLoad: boolean;
   workspaceId: string;
   threadId: string;
+  agentType?: string;
   bridgeSessionKey: string;
   currentRunId: string | null;
   currentTurn: RunningTurn | null;
