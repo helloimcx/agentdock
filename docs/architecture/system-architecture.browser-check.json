@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "not-requested",
   "provenance": "current",
-  "deliveryReceiptId": "750239d6-3258-4bd1-9293-cb76767bb588",
+  "deliveryReceiptId": "a860b417-5b15-447e-8f11-4846208b9517",
   "artifact": {
-    "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
-    "sha256": "6ac532f3bde74bb1b35a85cddca732783f80046bef3a5d3fe9d4f0cba25f3e9d",
-    "bytes": 851574
+    "path": "/Users/momo/code/agentdock/.git-worktrees/issue-301-handler-20261207/docs/architecture/system-architecture.html",
+    "sha256": "7ef8bc7014f7d4b1d2ccb524d0fe14a27c19943792d2fd5ada7ffe1e121942cc",
+    "bytes": 851560
   },
   "state": {
     "detail": "read",

@@ -81,7 +81,7 @@
       "col": 4,
       "type": "messagebus",
       "label": "Worker 回报与检查点",
-      "sublabel": "校验委派与 run",
+      "sublabel": "run HMAC 或 operation callback",
       "width": 172
     },
     {
@@ -160,7 +160,7 @@
       "id": "result",
       "from": "worker",
       "to": "report",
-      "label": "lac butler report · phase=final",
+      "label": "lac report · run HMAC / POST callback token",
       "role": "main"
     },
     {
@@ -221,6 +221,10 @@
       {
         "from": "check",
         "to": "dispatch"
+      },
+      {
+        "from": "worker",
+        "to": "report"
       }
     ],
     "requiredPaths": [
@@ -262,7 +266,8 @@
       "title": "Core worker 权限限定在一次 run",
       "items": [
         "Core transport 的 worker 提交以 bypassPermissions 执行，可运行任意命令；该模式不是只读 allowlist 或 OS 沙箱。运行结束即关闭 ACP 会话，普通用户 turn 不继承该权限；旧 Channel worker 保持交互审批。",
-        "终态 run 仅过期该 thread/run 尚待处理的 agent approval，并在失败诊断保留脱敏审批 ID 与命令摘要。task info 仅在当前审批可操作时返回 blockedReason=pending_approval；待批五分钟后向 owner 会话排队一次提醒，发送前重新确认状态。"
+        "终态 run 仅过期该 thread/run 尚待处理的 agent approval，并在失败诊断保留脱敏审批 ID 与命令摘要。task info 仅在当前审批可操作时返回 blockedReason=pending_approval；待批五分钟后向 owner 会话排队一次提醒，发送前重新确认状态。",
+        "设备回调 token 只授权当前 operation 的结构化 report；SQLite 仅存 SHA-256，过期不晚于 task tracking deadline，任务取消/关闭或 operation 被替换后立即拒绝。报告仍由 Butler 核验，不直接验收任务。"
       ]
     }
   ]

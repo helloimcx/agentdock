@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "e4f0ec26-672d-41d4-ba28-172a821c7632",
+  "receiptId": "e7ddd3ba-cccb-4319-b939-2566b09b48fd",
   "status": "current",
   "command": "deliver",
   "type": "workflow",
-  "input": "/Users/momo/.codex/worktrees/issue-289/agentdock/docs/architecture/butler-orchestration.workflow.json",
-  "output": "/Users/momo/.codex/worktrees/issue-289/agentdock/docs/architecture/butler-orchestration.html",
+  "input": "/Users/momo/code/agentdock/.git-worktrees/issue-301-handler-20261207/docs/architecture/butler-orchestration.workflow.json",
+  "output": "/Users/momo/code/agentdock/.git-worktrees/issue-301-handler-20261207/docs/architecture/butler-orchestration.html",
   "specification": {
-    "sha256": "7827e4ddd9a122186e5ea9cdbcb1d486282dc1fd25ac36ac654217a09ae331d6",
-    "bytes": 6814
+    "sha256": "474819b3df2f3fc51707d12eae20f2efa4af8e0809755f54a07df640a38bd8b0",
+    "bytes": 7161
   },
   "artifact": {
-    "sha256": "48a077198b1095879c476ffd9b0c129d7c365273eedf0ad169dee1475e001d9c",
-    "bytes": 829113
+    "sha256": "c95d5a2cef2f022147e457a253755f59894bf7e485d00c5faa0f89a588827a0c",
+    "bytes": 829507
   }
 }

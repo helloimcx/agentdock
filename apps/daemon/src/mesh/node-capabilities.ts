@@ -25,7 +25,7 @@ export class NodeCapabilities {
     if (request.capability === 'filesystem.read') return this.read(text(args.path));
     if (request.capability === 'filesystem.list') return this.list(text(args.path ?? '.'));
     if (request.capability === 'filesystem.write') return this.write(text(args.path), args.content, args.encoding);
-    if (request.capability === 'shell.exec' && this.allowShell) return this.shell(args, signal);
+    if (request.capability === 'shell.exec' && this.allowShell) return this.shell(args, signal, request.deviceReportCallback);
     throw new Error('Capability is disabled on this device.');
   }
 
@@ -105,7 +105,8 @@ export class NodeCapabilities {
     }
   }
 
-  private shell(args: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
+  private shell(args: Record<string, unknown>, signal: AbortSignal,
+    deviceReportCallback?: { coreApiBase: string; token: string }): Promise<unknown> {
     const rawProgram = text(args.program, 1024);
     const argv = args.arguments ?? [];
     if (!Array.isArray(argv) || argv.length > 100 || argv.some(arg => typeof arg !== 'string' || arg.length > 4096)) throw new Error('Invalid program arguments.');
@@ -116,7 +117,12 @@ export class NodeCapabilities {
       runArgv = ['/c', runArgv[1] || ''];
     }
     return new Promise((resolve, reject) => {
-      const child = spawn(program, runArgv, { cwd: this.root, shell: false, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+      const env = deviceReportCallback ? {
+        ...process.env,
+        LOCAL_AI_CORE_BASE: deviceReportCallback.coreApiBase,
+        AGENTDOCK_BUTLER_CALLBACK_TOKEN: deviceReportCallback.token,
+      } : process.env;
+      const child = spawn(program, runArgv, { cwd: this.root, env, shell: false, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
       const stdout: Buffer[] = [], stderr: Buffer[] = [];
       let bytes = 0, overflow = false;
       const stop = () => {

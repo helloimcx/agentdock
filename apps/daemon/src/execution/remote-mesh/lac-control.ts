@@ -18,6 +18,7 @@ const CONTEXT_ENV_KEYS = [
   'LOCAL_AI_ROUTE_TYPE',
   'AGENTDOCK_SANDBOX_RUN_ID',
   'AGENTDOCK_BUTLER_CONTEXT_TOKEN',
+  'AGENTDOCK_BUTLER_CALLBACK_TOKEN',
 ] as const;
 
 const CLI_POLICY: Record<string, { positionals: number; flags: readonly string[] }> = {

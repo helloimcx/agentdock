@@ -22,6 +22,8 @@ export type MeshExecutionInput = {
   nodeId: string;
   capability: MeshCapability;
   args: Record<string, unknown>;
+  /** Ephemeral Core-issued context for a single trusted remote shell execution; never persist it in Mesh history. */
+  deviceReportCallback?: { coreApiBase: string; token: string };
   timeoutMs?: number;
   /** Stable logical operation identity; distinct from the per-dispatch MeshExecution.id. */
   operationId?: string;

@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "pending",
   "provenance": "current",
-  "deliveryReceiptId": "750239d6-3258-4bd1-9293-cb76767bb588",
+  "deliveryReceiptId": "a860b417-5b15-447e-8f11-4846208b9517",
   "artifact": {
-    "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
-    "sha256": "6ac532f3bde74bb1b35a85cddca732783f80046bef3a5d3fe9d4f0cba25f3e9d",
-    "bytes": 851574
+    "path": "/Users/momo/code/agentdock/.git-worktrees/issue-301-handler-20261207/docs/architecture/system-architecture.html",
+    "sha256": "7ef8bc7014f7d4b1d2ccb524d0fe14a27c19943792d2fd5ada7ffe1e121942cc",
+    "bytes": 851560
   },
   "state": {
     "detail": "read",
@@ -937,23 +937,23 @@
         "file": "system-architecture.visual-check.html"
       },
       {
-        "sha256": "6922b61a19d054c947505a6877e0383240e1244218a56c7c5cc1bfe98e250494",
-        "bytes": 166531,
+        "sha256": "894b08a7a3e9a041ad0c18002af0fee23a7366c03a0cf3f5430e6f89cfb5efb9",
+        "bytes": 166277,
         "file": "system-architecture.visual-check.1440x900.light.png"
       },
       {
-        "sha256": "a9de7af8d26ad97a964924a9329f3aa276e30fd158042cb2d09ad46e9f5628aa",
-        "bytes": 186017,
+        "sha256": "e7d653aa3a738da8b0cb63636b9059cce2d411cff9baaf4fd0ea600e3c88beff",
+        "bytes": 185567,
         "file": "system-architecture.visual-check.1440x900.dark.png"
       },
       {
-        "sha256": "6e2d9ae4712642e5d1b8991050e99e2648a0a0ed06920afa17aaa020b59500a9",
-        "bytes": 259201,
+        "sha256": "a0f18c5b1b8f98f69deeafd06600f6a6e873c5ddb98539f433b13ed913d24506",
+        "bytes": 259170,
         "file": "system-architecture.visual-check.2048x1320.light.png"
       },
       {
-        "sha256": "34999b3c155384ac438292d5f75684d4d6b2e49a079119ab67f07811001a55a4",
-        "bytes": 292800,
+        "sha256": "26c741a2d91d88b6a57b7dda8e49a1c3548e4589952e776dd3a45ee1bd90a0ae",
+        "bytes": 292663,
         "file": "system-architecture.visual-check.2048x1320.dark.png"
       }
     ]
