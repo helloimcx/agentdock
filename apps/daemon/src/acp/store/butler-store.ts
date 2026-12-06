@@ -116,24 +116,26 @@ export class ButlerStore {
   }
   profile(): ButlerProfile | null { return readJson<ButlerProfile>(this.db.prepare('SELECT data FROM butler_profile WHERE id=1').get()) ?? null; }
   isWorkerExecution(threadId: string, runId: string): boolean {
+    return this.workerExecutionContext(threadId, runId) !== undefined;
+  }
+  private workerExecutionContext(threadId: string, runId: string) {
     const submission = this.db.prepare('SELECT thread_id, status FROM thread_submissions WHERE run_id = ?')
       .get(runId) as { thread_id: string; status: string } | undefined;
-    if (!submission || submission.thread_id !== threadId || !['pending', 'dispatching', 'running'].includes(submission.status)) return false;
-    const scope = this.agentScope(threadId);
-    if (scope?.role !== 'worker' || !scope.taskId || !scope.delegationId) return false;
-    const task = this.get(scope.taskId);
-    const delegation = task?.delegations.find((entry) => entry.id === scope.delegationId
-      && entry.threadId === threadId && entry.transport === 'core' && entry.runId === runId);
-    return Boolean(delegation && this.operations(delegation.id).some((operation) => operation.runId === runId));
-  }
-  issueWorkerReportCapability(threadId: string, runId: string): string | undefined {
-    if (!this.isWorkerExecution(threadId, runId)) return undefined;
+    if (!submission || submission.thread_id !== threadId || !['pending', 'dispatching', 'running'].includes(submission.status)) return undefined;
     const scope = this.agentScope(threadId);
     if (scope?.role !== 'worker' || !scope.taskId || !scope.delegationId) return undefined;
     const task = this.get(scope.taskId);
-    const delegation = task?.delegations.find((entry) => entry.id === scope.delegationId && entry.threadId === threadId && entry.runId === runId);
-    const operation = delegation && this.operations(delegation.id).find((entry) => entry.runId === runId);
-    if (!task || !delegation || !operation) return undefined;
+    if (!task) return undefined;
+    const delegation = task.delegations.find((entry) => entry.id === scope.delegationId
+      && entry.threadId === threadId && entry.transport === 'core' && entry.runId === runId);
+    if (!delegation) return undefined;
+    const operation = this.operations(delegation.id).find((entry) => entry.runId === runId);
+    return operation ? { task, delegation, operation } : undefined;
+  }
+  issueWorkerReportCapability(threadId: string, runId: string): string | undefined {
+    const context = this.workerExecutionContext(threadId, runId);
+    if (!context) return undefined;
+    const { task, delegation, operation } = context;
     const fallbackDeadline = Date.now() + (task.trackingPolicy?.deadlineSeconds ?? 7 * 24 * 60 * 60) * 1000;
     const expiresAt = delegation.checkDeadlineAt || new Date(fallbackDeadline).toISOString();
     if (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now()) return undefined;
@@ -152,10 +154,20 @@ export class ButlerStore {
     const task = this.get(row.task_id);
     const delegation = task?.delegations.find((entry) => entry.id === row.delegation_id);
     const operation = delegation && this.operations(delegation.id).find((entry) => entry.id === row.operation_id);
+    const current = this.currentWorkerReportCapability(task, delegation, operation, row);
+    if (!current) return undefined;
+    return { taskId: row.task_id, delegationId: row.delegation_id, operationId: row.operation_id, threadId: row.thread_id, runId: current.operation.runId! };
+  }
+  private currentWorkerReportCapability(
+    task: ButlerTask | undefined,
+    delegation: ButlerDelegation | undefined,
+    operation: ButlerOperation | undefined,
+    row: { operation_id: string; thread_id: string },
+  ): { task: ButlerTask; delegation: ButlerDelegation; operation: ButlerOperation } | undefined {
     if (!task || task.cancellationRequested || ['completed', 'cancelled', 'failed'].includes(task.status)
-      || !delegation || delegation.status === 'cancelled' || delegation.operationId !== row.operation_id || delegation.threadId !== row.thread_id
-      || delegation.transport !== 'core' || !operation?.runId) return undefined;
-    return { taskId: row.task_id, delegationId: row.delegation_id, operationId: row.operation_id, threadId: row.thread_id, runId: operation.runId };
+      || !delegation || delegation.status === 'cancelled' || delegation.operationId !== row.operation_id
+      || delegation.threadId !== row.thread_id || delegation.transport !== 'core' || !operation?.runId) return undefined;
+    return { task, delegation, operation };
   }
   issueAgentCapability(threadId: string, runId: string): string | undefined {
     const scope = this.agentScope(threadId);
