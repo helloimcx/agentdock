@@ -120,8 +120,10 @@ export class MeshStore {
   }
 
   createExecutionOnce(input: MeshExecutionInput, receiptSupportedAtDispatch = false): { execution: MeshExecution; created: boolean } {
+    const persistedInput = { ...input };
+    delete persistedInput.deviceReportCallback;
     const operationId = input.operationId || `mesh-operation:${randomUUID()}`;
-    const normalized = { ...input, operationId };
+    const normalized = { ...persistedInput, operationId };
     const inputDigest = meshExecutionDigest(normalized);
     const existing = this.db.prepare('SELECT node_id,execution_id,input_digest FROM mesh_operations WHERE operation_id=?')
       .get(operationId) as { node_id: string; execution_id: string; input_digest: string } | undefined;

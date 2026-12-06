@@ -9,10 +9,12 @@ export type ButlerRoute =
   | { name: 'butler.task.followup'; taskId: string }
   | { name: 'butler.task.cancel'; taskId: string }
   | { name: 'butler.task.complete'; taskId: string }
-  | { name: 'butler.agent.command' };
+  | { name: 'butler.agent.command' }
+  | { name: 'butler.report.callback' };
 
 export function parseButlerRoute(method: string, segments: string[]): ButlerRoute | null {
   if (segments.length === 2 && segments[1] === 'bots' && method === 'GET') return { name: 'butler.bots.list' };
+  if (segments.length === 2 && segments[1] === 'report' && method === 'POST') return { name: 'butler.report.callback' };
   if (segments.length === 2 && segments[1] === 'agent' && method === 'POST') return { name: 'butler.agent.command' };
   if (segments.length === 2 && segments[1] === 'profile') return profileRoute(method);
   return segments[1] === 'tasks' ? taskRoute(method, segments) : null;

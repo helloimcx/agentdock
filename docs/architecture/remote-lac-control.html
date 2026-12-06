@@ -5263,9 +5263,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <path data-edge-from="dispatch" data-edge-to="core" data-edge-label="校验后调用" data-edge-key="1" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="480,237;628,237" d="M 480 237 L 628 237" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="invoke" data-edge-to="dispatch" data-edge-label="结构化 MCP" data-edge-key="2" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="94,263;94,408;434,408;434,271" d="M 94 263 L 94 400 Q 94 408 102 408 L 426 408 Q 434 408 434 400 L 434 271" class="a-default" data-animate="edge" style="--step:7" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="invoke" data-edge-to="route" data-edge-label="Bash 经 Mesh" data-edge-key="3" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="140,237;215.60000000000002,237" d="M 140 237 L 215.60000000000002 237" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="remote_run" data-edge-to="return" data-edge-label="Mesh 执行结果" data-edge-key="4" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="600,112;894.4,112;894.4,211" d="M 600 112 L 886.4 112 Q 894.4 112 894.4 120 L 894.4 211" class="a-default" data-animate="edge" style="--step:9" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="route" data-edge-to="dispatch" data-edge-label="独立 lac 命令" data-edge-key="5" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="307.6,237;388,237" d="M 307.6 237 L 388 237" class="a-security" data-animate="edge" style="--step:1" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="route" data-edge-to="remote_run" data-edge-label="其他命令" data-edge-key="6" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="261.6,203;261.6,112;508,112" d="M 261.6 203 L 261.6 120 Q 261.6 112 269.6 112 L 508 112" class="a-default" data-animate="edge" style="--step:11" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="remote_run" data-edge-to="core" data-edge-label="POST /butler/report · operation token" data-edge-key="4" data-composition-routing="workflow-v2-auto" data-edge-role="async" data-composition-points="636,105;674,105;674,211" d="M 636 105 L 666 105 Q 674 105 674 113 L 674 211" class="a-default" data-animate="edge" style="--step:9" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="remote_run" data-edge-to="return" data-edge-label="Mesh 执行结果" data-edge-key="5" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="554,86;554,60;894.4,60;894.4,211" d="M 554 86 L 554 68 Q 554 60 562 60 L 886.4 60 Q 894.4 60 894.4 68 L 894.4 211" class="a-default" data-animate="edge" style="--step:10" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="route" data-edge-to="dispatch" data-edge-label="独立 lac 命令" data-edge-key="6" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="307.6,237;388,237" d="M 307.6 237 L 388 237" class="a-security" data-animate="edge" style="--step:1" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="route" data-edge-to="remote_run" data-edge-label="非 lac 命令 · 按需注入 callback" data-edge-key="7" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="261.6,203;261.6,112;472,112" d="M 261.6 203 L 261.6 120 Q 261.6 112 269.6 112 L 472 112" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
 
         <!-- Nodes -->
         <g id="node-invoke" data-node-id="invoke" data-node-label="MCP / Bash" tabindex="0" role="button" aria-label="聚焦MCP / Bash，结构化工具或命令, 主机调用与远程执行" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="结构化工具或命令" data-node-context="主机调用与远程执行">
@@ -5308,15 +5309,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <text data-detail="fine" x="434" y="259" class="t-security" font-size="7" text-anchor="middle">两入口共用</text>
         </g>
 
-        <g id="node-remote_run" data-node-id="remote_run" data-node-label="远程设备 Shell" tabindex="0" role="button" aria-label="聚焦远程设备 Shell，普通设备命令, 主机调用与远程执行" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="普通设备命令" data-node-context="主机调用与远程执行">
-          <title>远程设备 Shell · 普通设备命令 · 主机调用与远程执行</title>
-          <rect x="508" y="86" width="92" height="52" rx="8" class="c-mask"/>
-          <rect x="508" y="86" width="92" height="52" rx="8" class="c-cloud" data-animate="node" style="--step:8" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(514 92) scale(0.6875)">
+        <g id="node-remote_run" data-node-id="remote_run" data-node-label="远程设备 Shell" tabindex="0" role="button" aria-label="聚焦远程设备 Shell，设备 Shell · 子进程 callback env, 主机调用与远程执行" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="设备 Shell · 子进程 callback env" data-node-context="主机调用与远程执行">
+          <title>远程设备 Shell · 设备 Shell · 子进程 callback env · 主机调用与远程执行</title>
+          <rect x="472" y="86" width="164" height="52" rx="8" class="c-mask"/>
+          <rect x="472" y="86" width="164" height="52" rx="8" class="c-cloud" data-animate="node" style="--step:8" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(478 92) scale(0.6875)">
             <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="554" y="117" class="t-primary" font-size="10" font-weight="600" text-anchor="middle">远程设备 Shell</text>
-          <text data-detail="context" x="554" y="131.6" class="t-muted" font-size="8" text-anchor="middle">普通设备命令</text>
+          <text data-node-label="" data-detail-anchor="" x="554" y="107" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">远程设备 Shell</text>
+          <text data-detail="context" x="554" y="124" class="t-muted" font-size="8" text-anchor="middle">设备 Shell · 子进程 callback env</text>
         </g>
 
         <g id="node-core" data-node-id="core" data-node-label="Local AI Core" tabindex="0" role="button" aria-label="聚焦Local AI Core，workspace / thread, 主机调用与远程执行" aria-pressed="false" data-node-kind="backend" data-node-sublabel="workspace / thread" data-node-context="主机调用与远程执行">
@@ -5361,17 +5362,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="144" y="217" width="67.6" height="14" rx="3" class="c-mask"/>
           <text x="177.8" y="227" class="t-muted" font-size="8" text-anchor="middle">Bash 经 Mesh</text>
         </g>
-        <g data-detail="context" data-edge-from="remote_run" data-edge-to="return" data-edge-label="Mesh 执行结果" data-edge-key="4">
-          <rect x="711" y="92" width="72.4" height="14" rx="3" class="c-mask"/>
-          <text x="747.2" y="102" class="t-muted" font-size="8" text-anchor="middle">Mesh 执行结果</text>
+        <g data-detail="context" data-edge-from="remote_run" data-edge-to="core" data-edge-label="POST /butler/report · operation token" data-edge-key="4">
+          <rect x="580.2" y="148" width="187.6" height="14" rx="3" class="c-mask"/>
+          <text x="674" y="158" class="t-muted" font-size="8" text-anchor="middle">POST /butler/report · operation token</text>
         </g>
-        <g data-detail="context" data-edge-from="route" data-edge-to="dispatch" data-edge-label="独立 lac 命令" data-edge-key="5">
+        <g data-detail="context" data-edge-from="remote_run" data-edge-to="return" data-edge-label="Mesh 执行结果" data-edge-key="5">
+          <rect x="688" y="40" width="72.4" height="14" rx="3" class="c-mask"/>
+          <text x="724.2" y="50" class="t-muted" font-size="8" text-anchor="middle">Mesh 执行结果</text>
+        </g>
+        <g data-detail="context" data-edge-from="route" data-edge-to="dispatch" data-edge-label="独立 lac 命令" data-edge-key="6">
           <rect x="311.6" y="217" width="72.4" height="14" rx="3" class="c-mask"/>
           <text x="347.8" y="227" class="t-edge-security" font-size="8" text-anchor="middle">独立 lac 命令</text>
         </g>
-        <g data-detail="context" data-edge-from="route" data-edge-to="remote_run" data-edge-label="其他命令" data-edge-key="6">
-          <rect x="360.6" y="92" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="384.8" y="102" class="t-muted" font-size="8" text-anchor="middle">其他命令</text>
+        <g data-detail="context" data-edge-from="route" data-edge-to="remote_run" data-edge-label="非 lac 命令 · 按需注入 callback" data-edge-key="7">
+          <rect x="287.40000000000003" y="92" width="158.79999999999998" height="14" rx="3" class="c-mask"/>
+          <text x="366.8" y="102" class="t-muted" font-size="8" text-anchor="middle">非 lac 命令 · 按需注入 callback</text>
         </g>
 
         <!-- Legend -->

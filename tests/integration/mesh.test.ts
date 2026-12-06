@@ -35,8 +35,9 @@ test('Mesh connects two devices, confines files, gates shell, cancels and never 
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   }
-  async function execute(nodeId: string, capability: string, args: Record<string, unknown>, timeoutMs = 2000) {
-    const response = await api('/requests', 'POST', { nodeId, capability, args, timeoutMs });
+  async function execute(nodeId: string, capability: string, args: Record<string, unknown>, timeoutMs = 2000,
+    deviceReportCallback?: { coreApiBase: string; token: string }) {
+    const response = await api('/requests', 'POST', { nodeId, capability, args, timeoutMs, ...(deviceReportCallback ? { deviceReportCallback } : {}) });
     assert.equal(response.status, 200);
     const { data } = await response.json() as { data: MeshExecution };
     await until(() => store.getExecution(data.id)?.status !== 'running');
@@ -67,6 +68,16 @@ test('Mesh connects two devices, confines files, gates shell, cancels and never 
     assert.equal(denied.status, 403);
     const command = await execute(ids[0], 'shell.exec', { program: process.execPath, arguments: ['-e', 'process.stdout.write("mesh works")'] });
     assert.equal((command.result as { stdout: string }).stdout, 'mesh works');
+    const callbackToken = Buffer.alloc(32, 17).toString('base64url');
+    const callbackRun = await execute(ids[0], 'shell.exec', {
+      program: process.execPath,
+      arguments: ['-e', 'process.stdout.write(JSON.stringify({ base: process.env.LOCAL_AI_CORE_BASE, hasToken: /^[A-Za-z0-9_-]{43}$/.test(process.env.AGENTDOCK_BUTLER_CALLBACK_TOKEN || "") }))'],
+    }, 2000, { coreApiBase: 'http://core.test/api/local/v1', token: callbackToken });
+    assert.deepEqual(JSON.parse((callbackRun.result as { stdout: string }).stdout), {
+      base: 'http://core.test/api/local/v1', hasToken: true,
+    }, 'remote shell children inherit only the scoped Core callback context');
+    assert.equal(callbackRun.deviceReportCallback, undefined, 'Mesh history must not retain the bearer token');
+    assert.ok(!JSON.stringify(store.listExecutions()).includes(callbackToken), 'Mesh history must not serialize the callback token');
     assert.equal((await execute(ids[0], 'filesystem.read', { path: '../android-termux/hello.txt' })).status, 'failed');
     await symlink(join(temp, 'android-termux/hello.txt'), join(temp, 'mac-mini/escape'));
     assert.equal((await execute(ids[0], 'filesystem.read', { path: 'escape' })).status, 'failed');
