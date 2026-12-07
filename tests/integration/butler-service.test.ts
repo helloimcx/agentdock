@@ -350,6 +350,69 @@ test('core Butler tracks an external task across checks and completes only after
   } finally { f.close(); }
 });
 
+test('core Butler accepts completed report items, retains pending items, then closes after followup', async () => {
+  const f = fixture();
+  try {
+    const profile = await f.service.configure({ transport: 'core', managerBotId: BOTS.manager.id,
+      managedBots: [{ botId: BOTS.research.id }] });
+    const task = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:partial-report:75bfb0bb',
+      title: 'Prepare a complete episode set', completionCriteria: 'Every requested episode is present.',
+      completionCriteriaItems: [{ key: 'all-files', text: 'Every requested episode file exists.' }],
+      assignments: [{ key: 'episodes', botId: BOTS.research.id, title: 'Prepare episodes', prompt: 'Prepare all requested episode files.' }] });
+    let delegation = task.delegations[0];
+    const firstRun = delegation.runId!;
+    const firstItems = [
+      { key: 'E01', status: 'done', note: 'File checked.' },
+      { key: 'E02', status: 'waiting_external', note: 'Source quota limit.' },
+    ];
+    await assert.rejects(agentCommand(f, { threadId: delegation.threadId!, runId: firstRun }, { action: 'report', report: workerReport('partial:episodes:1', {
+      outcome: 'partial', summary: 'No episode is ready yet.', items: firstItems.map((item) => ({ ...item, status: 'waiting_external' })),
+    }) }), /one completed item/i);
+    await agentCommand(f, { threadId: delegation.threadId!, runId: firstRun }, { action: 'report', report: workerReport('partial:episodes:1', {
+      outcome: 'partial', summary: 'One of two episodes is ready.', items: firstItems,
+      criteriaResults: [{ key: 'all-files', status: 'not_met', note: 'E02 is still waiting.' }],
+    }) });
+    finish(f, firstRun, 'E01 ready; E02 is rate limited.');
+    await f.service.reconcile();
+    let current = f.service.get(task.id, profile.threadId);
+    delegation = current.delegations[0];
+    assert.equal(delegation.status, 'reviewing');
+    assert.deepEqual(delegation.pendingItems, firstItems);
+    assert.deepEqual(delegation.report?.criteriaResults, [{ key: 'all-files', status: 'not_met', note: 'E02 is still waiting.' }]);
+    await assert.rejects(f.service.acceptDelegation(task.id, profile.threadId, delegation.id, delegation.reportVersion!, ['E02']), /follow up unresolved/i);
+    await assert.rejects(f.service.acceptDelegation(task.id, profile.threadId, delegation.id, delegation.reportVersion!, ['missing']), /pending in the current report/i);
+
+    current = await f.service.acceptDelegation(task.id, profile.threadId, delegation.id, delegation.reportVersion!, ['E01']);
+    delegation = current.delegations[0];
+    assert.equal(delegation.status, 'reviewing');
+    assert.deepEqual(delegation.acceptedItemKeys, ['E01']);
+    assert.deepEqual(delegation.pendingItems, [firstItems[1]]);
+    assert.equal(current.status, 'reviewing');
+
+    const followup = await f.service.followup(task.id, { ownerThreadId: profile.threadId, delegationId: delegation.id,
+      requestId: 'request:partial-followup:5682f356', content: 'Retry only E02 and report whether the file is ready.' });
+    const followupRun = followup.delegations[0].runId!;
+    await assert.rejects(agentCommand(f, { threadId: delegation.threadId!, runId: followupRun }, { action: 'report', report: workerReport('partial:episodes:2', {
+      outcome: 'partial', summary: 'Attempt to revise E01 after acceptance.',
+      items: [{ key: 'E01', status: 'waiting_external' }, { key: 'E02', status: 'done' }],
+    }) }), /already accepted item/i);
+    await agentCommand(f, { threadId: delegation.threadId!, runId: followupRun }, { action: 'report', report: workerReport('partial:episodes:2', {
+      outcome: 'succeeded', summary: 'E02 is now ready.', items: [{ key: 'E02', status: 'done', note: 'File checked.' }],
+      criteriaResults: [{ key: 'all-files', status: 'met', note: 'Both episode files exist.' }],
+    }) });
+    finish(f, followupRun, 'E02 ready.');
+    await f.service.reconcile();
+    current = f.service.get(task.id, profile.threadId);
+    delegation = current.delegations[0];
+    assert.deepEqual(delegation.pendingItems, [{ key: 'E02', status: 'done', note: 'File checked.' }],
+      'new evidence updates an item but does not silently accept it');
+    current = await f.service.acceptDelegation(task.id, profile.threadId, delegation.id, delegation.reportVersion!, ['E02']);
+    assert.equal(current.status, 'completed');
+    assert.deepEqual(current.delegations[0].acceptedItemKeys, ['E01', 'E02']);
+    assert.deepEqual(current.delegations[0].pendingItems, []);
+  } finally { f.close(); }
+});
+
 test('core Butler retains an external side-effect checkpoint when its worker run fails', async () => {
   const f = fixture();
   try {

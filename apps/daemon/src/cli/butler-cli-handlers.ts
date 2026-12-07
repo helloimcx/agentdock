@@ -6,7 +6,7 @@ const USAGE = [
   'Usage:',
   '  lac butler profile|bots [--json]',
   '  lac butler setup --manager-bot <bot-id> [--manager-binding <binding-id>] --managed-bots "<JSON array>" [--transport <channel|core>] [--tracking-policy "<JSON object>"] [--owner-thread <id>] [--json]',
-  '  lac butler create --title "<goal>" --assignments "<JSON array>" --request-id <stable-id> [--completion-criteria "<criteria>"] [--json]',
+  '  lac butler create --title "<goal>" --assignments "<JSON array>" --request-id <stable-id> [--completion-criteria "<criteria>"] [--criteria-items "<JSON array>"] [--json]',
   '  lac butler delegate <task-id> --bot <target-bot-id> --key <unique-key> --title "<subgoal>" --message "<instructions>" --request-id <stable-id> [--json]',
   '  lac butler list|info <task-id> [--json]',
   '  lac butler orphans [--json]',
@@ -14,9 +14,9 @@ const USAGE = [
   '  lac butler followup <task-id> --delegation <delegation-id> --message "<instructions>" --request-id <stable-id> [--json]',
   '  lac butler cancel <task-id> [--mode <tracking|external>] [--json]',
   '  lac butler complete <task-id> --summary "<acceptance report>" [--manual] [--reason "<text>"] [--json]',
-  '  lac butler accept <task-id> --delegation <delegation-id> --report-version <version> [--json]',
+  '  lac butler accept <task-id> --delegation <delegation-id> --report-version <version> [--items <key,key,...>] [--json]',
   '  lac butler watch <task-id> --delegation <delegation-id> --instructions "<read-only check steps>" [--interval <seconds>] [--json]',
-  '  lac butler report [--phase <checkpoint|final>] --outcome <succeeded|waiting_external|needs_input|failed> --summary "<result>" --request-id <stable-id> [--external-refs "<JSON array>"] [--evidence "<JSON array>"] [--check-after <seconds>] [--json]',
+  '  lac butler report [--phase <checkpoint|final>] --outcome <succeeded|partial|waiting_external|needs_input|failed> --summary "<result>" --request-id <stable-id> [--items "<JSON array>"] [--criteria-results "<JSON array>"] [--external-refs "<JSON array>"] [--evidence "<JSON array>"] [--check-after <seconds>] [--json]',
   'Agent task commands use the current trusted thread and run context; setup uses the configured local Core.',
   'Reuse the same request ID and exact payload when retrying create or followup.',
 ].join('\n');
@@ -69,7 +69,13 @@ function createInput(action: string, flags: ParsedFlags, ownerThreadId: string):
     ? [{ key: getFlag(flags, 'key') || requestId, botId: requiredValue(flags, 'bot'), title, prompt: requiredValue(flags, 'message') }]
     : parseAssignments(requiredValue(flags, 'assignments'));
   const completionCriteria = flags.has('completion-criteria') ? requiredValue(flags, 'completion-criteria') : undefined;
-  return { ownerThreadId, title, requestId, assignments, ...(completionCriteria ? { completionCriteria } : {}) };
+  const completionCriteriaItems = parseOptionalJson(flags, 'criteria-items');
+  if (completionCriteriaItems !== undefined && (!Array.isArray(completionCriteriaItems)
+    || completionCriteriaItems.some((item) => !item || typeof item !== 'object' || Array.isArray(item)))) {
+    throw new Error('--criteria-items must be a JSON array of criteria objects.');
+  }
+  return { ownerThreadId, title, requestId, assignments, ...(completionCriteria ? { completionCriteria } : {}),
+    ...(completionCriteriaItems === undefined ? {} : { completionCriteriaItems: completionCriteriaItems as ButlerTaskCreateInput['completionCriteriaItems'] }) };
 }
 
 export async function runButlerDomain(
@@ -84,7 +90,7 @@ export async function runButlerDomain(
     io.stderr.write(`${USAGE}\n`);
     return 2;
   }
-  print(json, io.stdout, result.payload, JSON.stringify(result.payload, null, 2));
+  print(json, io.stdout, result.payload, action === 'info' ? formatButlerInfo(result.payload) : JSON.stringify(result.payload, null, 2));
   return 0;
 }
 
@@ -162,6 +168,8 @@ async function postWorkerReport(flags: ParsedFlags, baseUrl: string, headers: Re
   const report = {
     schemaVersion: 1, phase: getFlag(flags, 'phase') || 'final', requestId: requiredValue(flags, 'request-id'),
     outcome: requiredValue(flags, 'outcome'), summary: requiredValue(flags, 'summary'),
+    ...(parseOptionalJson(flags, 'items') === undefined ? {} : { items: parseOptionalJson(flags, 'items') }),
+    ...(parseOptionalJson(flags, 'criteria-results') === undefined ? {} : { criteriaResults: parseOptionalJson(flags, 'criteria-results') }),
     ...(parseOptionalJson(flags, 'external-refs') === undefined ? {} : { externalRefs: parseOptionalJson(flags, 'external-refs') }),
     ...(parseOptionalJson(flags, 'progress') === undefined ? {} : { progress: parseOptionalJson(flags, 'progress') }),
     ...(parseOptionalJson(flags, 'evidence') === undefined ? {} : { evidence: parseOptionalJson(flags, 'evidence') }),
@@ -186,7 +194,7 @@ function agentCommandInput(action: string, taskId: string, flags: ParsedFlags, t
       message: requiredValue(flags, 'message'), requestId: requiredValue(flags, 'request-id') }),
     cancel: () => agentCancelInput(action, taskId, flags),
     accept: () => ({ action, taskId: requiredText(taskId, 'task ID'), delegationId: requiredValue(flags, 'delegation'),
-      reportVersion: Number(requiredValue(flags, 'report-version')) }),
+      reportVersion: Number(requiredValue(flags, 'report-version')), ...(parseItemKeys(flags) ? { itemKeys: parseItemKeys(flags) } : {}) }),
     watch: () => ({ action, taskId: requiredText(taskId, 'task ID'), delegationId: requiredValue(flags, 'delegation'),
       instructions: requiredValue(flags, 'instructions'), ...(getFlag(flags, 'interval') ? { intervalSeconds: Number(getFlag(flags, 'interval')) } : {}) }),
     complete: () => ({
@@ -242,13 +250,45 @@ function buildTaskOperationBody(action: string, flags: ParsedFlags, ownerThreadI
     return mode ? { ...body, mode } : body;
   }
   if (action === 'accept') {
-    return { ...body, delegationId: requiredValue(flags, 'delegation'), reportVersion: Number(requiredValue(flags, 'report-version')) };
+    return { ...body, delegationId: requiredValue(flags, 'delegation'), reportVersion: Number(requiredValue(flags, 'report-version')),
+      ...(parseItemKeys(flags) ? { itemKeys: parseItemKeys(flags) } : {}) };
   }
   if (action === 'watch') {
     return { ...body, delegationId: requiredValue(flags, 'delegation'), instructions: requiredValue(flags, 'instructions'),
       ...(getFlag(flags, 'interval') ? { intervalSeconds: Number(getFlag(flags, 'interval')) } : {}) };
   }
   return body;
+}
+
+function parseItemKeys(flags: ParsedFlags): string[] | undefined {
+  const raw = getFlag(flags, 'items');
+  if (!raw) return undefined;
+  let values: unknown;
+  try { values = JSON.parse(raw); } catch { values = raw.split(',').map((key) => key.trim()); }
+  if (!Array.isArray(values) || values.some((key) => typeof key !== 'string' || !key.trim())) {
+    throw new Error('--items must be a comma-separated list of keys or a JSON string array.');
+  }
+  return values as string[];
+}
+
+function formatButlerInfo(value: unknown): string {
+  if (!value || typeof value !== 'object' || !Array.isArray((value as any).delegations)) return JSON.stringify(value, null, 2);
+  const task = value as any;
+  const lines = [`目标：${task.title}`, `状态：${task.status}`];
+  for (const delegation of task.delegations) {
+    const items = delegation.report?.items || [];
+    const accepted = new Set(delegation.acceptedItemKeys || []);
+    const completed = accepted.size;
+    const pending = delegation.pendingItems || [];
+    const reason = pending.find((item: any) => item.note)?.note;
+    if (items.length || pending.length) lines.push(`- ${delegation.title}: 完成 ${completed} / 待补 ${pending.length}${reason ? `（原因：${reason}）` : ''}`);
+    for (const criterion of task.completionCriteriaItems || []) {
+      const result = delegation.report?.criteriaResults?.find((entry: any) => entry.key === criterion.key);
+      const check = result?.status === 'met' ? '✓' : result?.status === 'not_met' ? '✗' : result?.status === 'waiting_external' ? '…' : ' ';
+      lines.push(`  [${check}] ${criterion.text}${result?.note ? ` — ${result.note}` : ''}`);
+    }
+  }
+  return lines.join('\n');
 }
 
 async function taskOperation(action: string, taskId: string, flags: ParsedFlags, baseUrl: string, ownerThreadId: string) {
