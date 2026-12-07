@@ -275,20 +275,27 @@ function formatButlerInfo(value: unknown): string {
   if (!value || typeof value !== 'object' || !Array.isArray((value as any).delegations)) return JSON.stringify(value, null, 2);
   const task = value as any;
   const lines = [`目标：${task.title}`, `状态：${task.status}`];
-  for (const delegation of task.delegations) {
-    const items = delegation.report?.items || [];
-    const accepted = new Set(delegation.acceptedItemKeys || []);
-    const completed = accepted.size;
-    const pending = delegation.pendingItems || [];
-    const reason = pending.find((item: any) => item.note)?.note;
-    if (items.length || pending.length) lines.push(`- ${delegation.title}: 完成 ${completed} / 待补 ${pending.length}${reason ? `（原因：${reason}）` : ''}`);
-    for (const criterion of task.completionCriteriaItems || []) {
-      const result = delegation.report?.criteriaResults?.find((entry: any) => entry.key === criterion.key);
-      const check = result?.status === 'met' ? '✓' : result?.status === 'not_met' ? '✗' : result?.status === 'waiting_external' ? '…' : ' ';
-      lines.push(`  [${check}] ${criterion.text}${result?.note ? ` — ${result.note}` : ''}`);
-    }
-  }
+  for (const delegation of task.delegations) lines.push(...formatDelegationInfo(task, delegation));
   return lines.join('\n');
+}
+
+function formatDelegationInfo(task: any, delegation: any): string[] {
+  const items = delegation.report?.items || [];
+  const accepted = new Set(delegation.acceptedItemKeys || []);
+  const pending = delegation.pendingItems || [];
+  const reason = pending.find((item: any) => item.note)?.note;
+  const lines = items.length || pending.length
+    ? [`- ${delegation.title}: 完成 ${accepted.size} / 待补 ${pending.length}${reason ? `（原因：${reason}）` : ''}`]
+    : [];
+  return [...lines, ...formatCriteriaInfo(task, delegation)];
+}
+
+function formatCriteriaInfo(task: any, delegation: any): string[] {
+  return (task.completionCriteriaItems || []).map((criterion: any) => {
+    const result = delegation.report?.criteriaResults?.find((entry: any) => entry.key === criterion.key);
+    const check = result?.status === 'met' ? '✓' : result?.status === 'not_met' ? '✗' : result?.status === 'waiting_external' ? '…' : ' ';
+    return `  [${check}] ${criterion.text}${result?.note ? ` — ${result.note}` : ''}`;
+  });
 }
 
 async function taskOperation(action: string, taskId: string, flags: ParsedFlags, baseUrl: string, ownerThreadId: string) {

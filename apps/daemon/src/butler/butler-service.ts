@@ -288,40 +288,17 @@ export class ButlerService {
     const task = this.get(taskId, ownerThreadId);
     const delegation = task.delegations.find((entry) => entry.id === delegationId);
     const report = delegation?.report;
-    if (!delegation || delegation.transport !== 'core' || delegation.status !== 'reviewing'
-      || !report || !['succeeded', 'partial'].includes(report.outcome) || !Number.isInteger(reportVersion)
-      || delegation.reportVersion !== reportVersion) throw new ButlerError('The selected worker result is no longer eligible for acceptance.', 409);
+    if (!delegation) throw new ButlerError('The selected worker result is no longer eligible for acceptance.', 409);
+    assertAcceptableReport(delegation, report, reportVersion);
     if (task.cancellationRequested && (task.cancellationMode !== 'external' || !report.evidence?.length)) {
       throw new ButlerError('External cancellation needs explicit verification evidence.', 409);
     }
     if (delegation.threadId && childHasOutstandingExecution(this.store, delegation.threadId)) throw new ButlerError('The worker still has an active operation.', 409);
-    if (report.items?.length || delegation.pendingItems?.length) {
-      const pending = delegation.pendingItems || report.items || [];
-      const accepted = new Set(delegation.acceptedItemKeys || []);
-      const selected = itemKeys === undefined
-        ? pending.filter((item) => ['done', 'skipped'].includes(item.status)).map((item) => item.key)
-        : validateAcceptedItemKeys(itemKeys, pending);
-      const selectedSet = new Set(selected);
-      if (pending.some((item) => selectedSet.has(item.key) && !['done', 'skipped'].includes(item.status))) {
-        throw new ButlerError('Only done or skipped report items can be accepted; follow up unresolved items first.', 409);
-      }
-      selected.forEach((key) => accepted.add(key));
-      const remaining = pending.filter((item) => !accepted.has(item.key));
-      const allItems = mergeReportItems(delegation, report.items || []);
-      const allAccepted = allItems.every((item) => accepted.has(item.key));
-      if (itemKeys === undefined && remaining.length && !selected.length) {
-        throw new ButlerError('No report items are ready for acceptance; follow up unresolved items first.', 409);
-      }
-      this.store.butler.updateDelegation(delegationId, {
-        status: remaining.length || !allAccepted ? 'reviewing' : task.cancellationRequested ? 'cancelled' : 'completed',
-        acceptedItemKeys: [...accepted], pendingItems: remaining, acceptedReportVersion: reportVersion,
-        summary: report.summary, error: undefined,
-      });
-      await this.reconcile();
-      return this.get(taskId, ownerThreadId);
-    }
-    this.store.butler.updateDelegation(delegationId, { status: task.cancellationRequested ? 'cancelled' : 'completed', acceptedReportVersion: reportVersion,
-      summary: report.summary, error: undefined });
+    const itemPatch = buildItemAcceptancePatch(delegation, report, reportVersion, itemKeys, Boolean(task.cancellationRequested));
+    this.store.butler.updateDelegation(delegationId, itemPatch || {
+      status: task.cancellationRequested ? 'cancelled' : 'completed', acceptedReportVersion: reportVersion,
+      summary: report.summary, error: undefined,
+    });
     await this.reconcile();
     return this.get(taskId, ownerThreadId);
   }
@@ -579,6 +556,47 @@ function requiredText(value: unknown, name: string): string {
   return text;
 }
 
+function assertAcceptableReport(delegation: ButlerTask['delegations'][number], report: ButlerWorkerReport | undefined,
+  reportVersion: number): asserts report is ButlerWorkerReport {
+  if (delegation.transport !== 'core' || delegation.status !== 'reviewing' || !report
+    || !['succeeded', 'partial'].includes(report.outcome) || !Number.isInteger(reportVersion)
+    || delegation.reportVersion !== reportVersion) throw new ButlerError('The selected worker result is no longer eligible for acceptance.', 409);
+}
+
+function buildItemAcceptancePatch(delegation: ButlerTask['delegations'][number], report: ButlerWorkerReport,
+  reportVersion: number, itemKeys: string[] | undefined, cancellationRequested: boolean) {
+  if (!report.items?.length && !delegation.pendingItems?.length) return undefined;
+  const pending = delegation.pendingItems || report.items || [];
+  const selected = selectItemKeysToAccept(itemKeys, pending);
+  assertItemsAcceptable(selected, pending);
+  const accepted = new Set(delegation.acceptedItemKeys || []);
+  selected.forEach((key) => accepted.add(key));
+  const remaining = pending.filter((item) => !accepted.has(item.key));
+  if (itemKeys === undefined && remaining.length && !selected.length) {
+    throw new ButlerError('No report items are ready for acceptance; follow up unresolved items first.', 409);
+  }
+  const allItems = mergeReportItems(delegation, report.items || []);
+  return {
+    status: remaining.length || !allItems.every((item) => accepted.has(item.key))
+      ? 'reviewing' as const : cancellationRequested ? 'cancelled' as const : 'completed' as const,
+    acceptedItemKeys: [...accepted], pendingItems: remaining, acceptedReportVersion: reportVersion,
+    summary: report.summary, error: undefined,
+  };
+}
+
+function selectItemKeysToAccept(itemKeys: string[] | undefined, pending: ButlerWorkerReportItem[]) {
+  return itemKeys === undefined
+    ? pending.filter((item) => ['done', 'skipped'].includes(item.status)).map((item) => item.key)
+    : validateAcceptedItemKeys(itemKeys, pending);
+}
+
+function assertItemsAcceptable(selected: string[], pending: ButlerWorkerReportItem[]) {
+  const selectedKeys = new Set(selected);
+  if (pending.some((item) => selectedKeys.has(item.key) && !['done', 'skipped'].includes(item.status))) {
+    throw new ButlerError('Only done or skipped report items can be accepted; follow up unresolved items first.', 409);
+  }
+}
+
 function resolveTrackingPolicy(value: ButlerProfileInput['trackingPolicy']): ButlerTrackingPolicy {
   const maxWorkspaceConcurrency = value?.maxWorkspaceConcurrency && value.maxWorkspaceConcurrency > 0
     ? Math.min(32, Math.floor(value.maxWorkspaceConcurrency))
@@ -603,16 +621,7 @@ function validateWorkerReport(value: unknown): ButlerWorkerReport {
   validateEvidence(report.evidence);
   const items = validateWorkerReportItems(report.items);
   const criteriaResults = validateCriteriaResults(report.criteriaResults);
-  if (header.outcome === 'partial' && (!items?.some((item) => item.status === 'done')
-    || items.every((item) => item.status === 'done'))) {
-    throw new ButlerError('A partial report needs at least one completed item and one non-done item.');
-  }
-  if (header.phase === 'checkpoint' && header.outcome === 'partial') {
-    throw new ButlerError('A partial outcome is only valid for a final report.');
-  }
-  if (header.outcome === 'succeeded' && items?.some((item) => ['failed', 'waiting_external'].includes(item.status))) {
-    throw new ButlerError('A succeeded report cannot contain failed or waiting_external items.');
-  }
+  validateReportItemsForOutcome(header, items);
   const delay = parseCheckDelay(report.suggestedCheckAfterSeconds);
   return {
     ...header,
@@ -629,23 +638,44 @@ function validateWorkerReportItems(value: unknown): ButlerWorkerReportItem[] | u
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > 256) throw new ButlerError('report.items must contain at most 256 items.');
   const keys = new Set<string>();
-  return value.map((entry) => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new ButlerError('Each report item must be an object.');
-    const item = entry as Record<string, unknown>;
-    const key = typeof item.key === 'string' ? item.key.trim() : '';
-    if (!key || key.length > 120 || !['done', 'skipped', 'failed', 'waiting_external'].includes(String(item.status)) || keys.has(key)) {
-      throw new ButlerError('Report items need unique keys and a supported status.');
-    }
-    keys.add(key);
-    if (item.note !== undefined && (typeof item.note !== 'string' || item.note.length > 2000)) {
-      throw new ButlerError('Report item notes must be under 2000 characters.');
-    }
-    if (item.evidence !== undefined && (!hasNonemptyStringFields(item.evidence, ['source', 'observedAt'])
-      || !('value' in (item.evidence as object)))) throw new ButlerError('Report item evidence needs source, observedAt, and value.');
-    return { key, status: item.status as ButlerWorkerReportItem['status'],
-      ...(item.note === undefined ? {} : { note: item.note as string }),
-      ...(item.evidence === undefined ? {} : { evidence: item.evidence as ButlerWorkerReportItem['evidence'] }) };
-  });
+  return value.map((entry) => validateWorkerReportItem(entry, keys));
+}
+
+function validateWorkerReportItem(entry: unknown, keys: Set<string>): ButlerWorkerReportItem {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new ButlerError('Each report item must be an object.');
+  const item = entry as Record<string, unknown>;
+  const key = typeof item.key === 'string' ? item.key.trim() : '';
+  if (!hasValidReportItemHeader(key, item.status, keys)) {
+    throw new ButlerError('Report items need unique keys and a supported status.');
+  }
+  keys.add(key);
+  if (item.note !== undefined && (typeof item.note !== 'string' || item.note.length > 2000)) {
+    throw new ButlerError('Report item notes must be under 2000 characters.');
+  }
+  if (item.evidence !== undefined && !hasValidReportItemEvidence(item.evidence)) {
+    throw new ButlerError('Report item evidence needs source, observedAt, and value.');
+  }
+  return { key, status: item.status as ButlerWorkerReportItem['status'],
+    ...(item.note === undefined ? {} : { note: item.note as string }),
+    ...(item.evidence === undefined ? {} : { evidence: item.evidence as ButlerWorkerReportItem['evidence'] }) };
+}
+
+function hasValidReportItemHeader(key: string, status: unknown, keys: Set<string>) {
+  return Boolean(key) && key.length <= 120 && ['done', 'skipped', 'failed', 'waiting_external'].includes(String(status)) && !keys.has(key);
+}
+
+function hasValidReportItemEvidence(value: unknown) {
+  return hasNonemptyStringFields(value, ['source', 'observedAt']) && 'value' in (value as object);
+}
+
+function validateReportItemsForOutcome(header: ReturnType<typeof validateWorkerReportHeader>, items: ButlerWorkerReportItem[] | undefined) {
+  if (header.outcome === 'partial' && (!items?.some((item) => item.status === 'done') || items.every((item) => item.status === 'done'))) {
+    throw new ButlerError('A partial report needs at least one completed item and one non-done item.');
+  }
+  if (header.phase === 'checkpoint' && header.outcome === 'partial') throw new ButlerError('A partial outcome is only valid for a final report.');
+  if (header.outcome === 'succeeded' && items?.some((item) => ['failed', 'waiting_external'].includes(item.status))) {
+    throw new ButlerError('A succeeded report cannot contain failed or waiting_external items.');
+  }
 }
 
 function validateCriteriaResults(value: unknown): NonNullable<ButlerWorkerReport['criteriaResults']> | undefined {

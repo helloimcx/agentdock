@@ -893,15 +893,20 @@ function buildCoreReportSettlement(delegation: ButlerDelegation, operation: Butl
   const status = coreReportStatus(report.outcome, operation.kind, canContinueWatch, retryCheck);
   const backoffSeconds = calculateCheckBackoff(delegation.checkIntervalSeconds, retryCheck ? checkFailureCount : unchangedCount);
   const settledReport = preserveCheckpointReferences(report, delegation.checkpoint?.externalRefs);
-  const allItems = mergeCoreReportItems(delegation, settledReport.items || []);
-  const acceptedItemKeys = delegation.acceptedItemKeys || [];
   return {
     status, summary: report.summary, report: settledReport,
     reportVersion: (delegation.reportVersion || 0) + 1,
-    ...(allItems.length ? { pendingItems: allItems.filter((item) => !acceptedItemKeys.includes(item.key)) } : {}),
+    ...coreReportItemPatch(delegation, settledReport),
     error: report.outcome === 'failed' ? report.summary : undefined,
     ...coreReportSchedule(report.outcome, canContinueWatch, retryCheck, checkFailureCount, unchangedCount, backoffSeconds),
   };
+}
+
+function coreReportItemPatch(delegation: ButlerDelegation, report: NonNullable<ButlerOperation['report']>) {
+  const allItems = mergeCoreReportItems(delegation, report.items || []);
+  if (!allItems.length) return {};
+  const acceptedItemKeys = new Set(delegation.acceptedItemKeys || []);
+  return { pendingItems: allItems.filter((item) => !acceptedItemKeys.has(item.key)) };
 }
 
 function coreReportStatus(outcome: string, kind: string, canContinueWatch: boolean, retryCheck: boolean): ButlerDelegation['status'] {
