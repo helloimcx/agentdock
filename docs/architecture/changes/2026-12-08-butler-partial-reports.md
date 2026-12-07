@@ -35,5 +35,5 @@ All contract additions are optional and remain inside existing Butler Task/Deleg
 - Focused Butler service and CLI tests: `[PASS]` 65 tests, 0 failures.
 - Typecheck and BDD typecheck: `[PASS]`.
 - `pnpm lint:arch`: `[PASS]` 12 architecture specifications, 0 failures.
-- Control Plane `pnpm verify`: `[PASS]` on `e411053a740fba01eb1452a901cfd958b83f2256` (log SHA-256 `b20ffc3abf32755d49314839c9000ff17fc805a451ef1b12bc60b4b727e5d64a`). The record-only follow-up commit will be reverified before publication.
+- Control Plane `pnpm verify`: `[PASS]` on final commit `10b1a952a6e12729f0fa3098ef02f7f7fa53507e` (log SHA-256 `522a2c58544231db28a477634a8a4793ad4922624143edb5f4f3e4859ac9a512`). The final record-only commit is reverified before publication.
 - Archify workflow validation, delivery, strict check and browser-check: `[PASS]` in `docs/architecture/butler-orchestration.review-5/`. A sandboxed Chrome pipe EOF was resolved by running the local browser check with process permission. `visual-check` passed in `docs/architecture/butler-orchestration.visual-check.issue300-final2/`; light/dark 2048×1320 captures were visually inspected and published to the stable PNG paths.
