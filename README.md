@@ -30,7 +30,7 @@ flowchart LR
   butler -->|Core: run-scoped noninteractive worker| acp
   butler -->|Pending approval: ID · reason · 5m reminder| sqlite
   butler -->|Legacy Channel: bot mentions / callbacks| channels
-  butler -->|Task, report, checkpoint, next check and lease| sqlite
+  butler -->|Task, item report, pending items and acceptance| sqlite
   kernel --> sqlite[(SQLite)]
   kernel --> acp[ACP session runtime]
   kernel --> scheduler[Scheduler / Automation]
@@ -83,6 +83,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 - [管家任务协调](docs/architecture/butler-orchestration.md)
 
 ## New
+
+### 2026-12-08
+
+- **Butler 支持分项部分完成报告（#300）**：worker 可按 key 汇报完成、跳过、失败或等待外部条件的项目；管理端按报告版本接受已完成项，未结项留存并可 followup，`lac butler info` 显示接受进度和结构化完成条件。
 
 ### 2026-11-16
 

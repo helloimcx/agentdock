@@ -11,15 +11,17 @@ const developmentBot = 'lark:cli-development:ou-development';
 const managerBot = 'lark:cli-manager:ou-manager';
 type CapturedRequest = { method?: string; url?: string; body?: unknown };
 
-async function withCore(action: (baseUrl: string, requests: CapturedRequest[]) => Promise<void>, error?: string) {
+async function withCore(action: (baseUrl: string, requests: CapturedRequest[]) => Promise<void>, error?: string,
+  responseData?: (request: CapturedRequest) => unknown) {
   const requests: CapturedRequest[] = [];
   const server = createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     requests.push({ method: req.method, url: req.url, ...(raw ? { body: JSON.parse(raw) } : {}) });
-    const data = req.url?.includes('/workspaces') ? { workspaces: [{ id: 'research', name: 'Research' }] }
+    const data = responseData?.({ method: req.method, url: req.url, ...(raw ? { body: JSON.parse(raw) } : {}) })
+      ?? (req.url?.includes('/workspaces') ? { workspaces: [{ id: 'research', name: 'Research' }] }
       : req.method === 'GET' && req.url?.includes('/butler/tasks?') ? { tasks: [] }
-      : { id: taskId, ownerThreadId: owner, status: 'queued', delegations: [] };
+      : { id: taskId, ownerThreadId: owner, status: 'queued', delegations: [] });
     res.writeHead(error ? 409 : 200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(error ? { ok: false, error } : { ok: true, data }));
   });
@@ -47,7 +49,8 @@ test('butler create keeps the source owner separate from bot assignments and pre
       { key: 'build', botId: developmentBot, title: 'Build prototype', prompt: 'Use research findings', dependsOn: ['research'] },
     ];
     const args = ['butler', 'create', '--title', 'Build a prototype', '--assignments', JSON.stringify(assignments),
-      '--request-id', 'butler-create:ec183636-9102-4e68-9815-97e3450fba38', '--completion-criteria', 'Prototype and report', '--json'];
+      '--request-id', 'butler-create:ec183636-9102-4e68-9815-97e3450fba38', '--completion-criteria', 'Prototype and report',
+      '--criteria-items', '[{"key":"prototype","text":"Prototype reviewed"}]', '--json'];
     for (let i = 0; i < 2; i++) {
       const result = await invoke(args, baseUrl, { LOCAL_AI_THREAD_ID: owner, LOCAL_AI_WORKSPACE_ID: 'butler' });
       assert.equal(result.code, 0, result.stderr);
@@ -56,7 +59,8 @@ test('butler create keeps the source owner separate from bot assignments and pre
     assert.equal(requests[0].method, 'POST');
     assert.equal(requests[0].url, '/api/local/v1/butler/tasks');
     assert.deepEqual(requests[0].body, { ownerThreadId: owner, title: 'Build a prototype', assignments,
-      requestId: args[args.indexOf('--request-id') + 1], completionCriteria: 'Prototype and report' });
+      requestId: args[args.indexOf('--request-id') + 1], completionCriteria: 'Prototype and report',
+      completionCriteriaItems: [{ key: 'prototype', text: 'Prototype reviewed' }] });
     assert.deepEqual(requests[1].body, requests[0].body);
   });
 });
@@ -79,6 +83,7 @@ test('butler task operations send scoped owner context and exact delegation iden
     const commands = [
       ['list'], ['info', taskId],
       ['followup', taskId, '--delegation', delegationId, '--message', 'Prioritize Feishu', '--request-id', 'request:8ae4f494-56f3-4d37-9576-79d827f6d756'],
+      ['accept', taskId, '--delegation', delegationId, '--report-version', '3', '--items', 'E01,E02'],
       ['cancel', taskId], ['complete', taskId, '--summary', 'Prototype reviewed'],
     ];
     for (const args of commands) {
@@ -88,9 +93,46 @@ test('butler task operations send scoped owner context and exact delegation iden
     assert.equal(requests[0].url, `/api/local/v1/butler/tasks?owner_thread_id=${encodeURIComponent(owner)}`);
     assert.equal(requests[1].url, `/api/local/v1/butler/tasks/${encodeURIComponent(taskId)}?owner_thread_id=${encodeURIComponent(owner)}`);
     assert.deepEqual(requests[2].body, { ownerThreadId: owner, delegationId, content: 'Prioritize Feishu', requestId: 'request:8ae4f494-56f3-4d37-9576-79d827f6d756' });
-    assert.deepEqual(requests[3].body, { ownerThreadId: owner });
-    assert.deepEqual(requests[4].body, { ownerThreadId: owner, summary: 'Prototype reviewed' });
+    assert.deepEqual(requests[3].body, { ownerThreadId: owner, delegationId, reportVersion: 3, itemKeys: ['E01', 'E02'] });
+    assert.deepEqual(requests[4].body, { ownerThreadId: owner });
+    assert.deepEqual(requests[5].body, { ownerThreadId: owner, summary: 'Prototype reviewed' });
   });
+});
+
+test('butler report and agent accept carry structured item and criteria data', async () => {
+  await withCore(async (baseUrl, requests) => {
+    const runContext = {
+      LOCAL_AI_THREAD_ID: owner,
+      AGENTDOCK_SANDBOX_RUN_ID: 'run:agentdock::98df2f10-3eeb-45d9-bd43-571bbce6cd52:1792231500000',
+      AGENTDOCK_BUTLER_CONTEXT_TOKEN: 'capability:butler:4a128f1f',
+    };
+    const items = [{ key: 'E30', status: 'waiting_external', note: 'Source quota limit.' }];
+    const criteriaResults = [{ key: 'complete-set', status: 'waiting_external', note: 'E30 is pending.' }];
+    const report = await invoke(['butler', 'report', '--outcome', 'partial', '--summary', '29 of 30 ready',
+      '--request-id', 'butler-report:2c86f0ef', '--items', JSON.stringify(items),
+      '--criteria-results', JSON.stringify(criteriaResults), '--json'], baseUrl, runContext);
+    const accept = await invoke(['butler', 'accept', taskId, '--delegation', delegationId, '--report-version', '4',
+      '--items', 'E01,E02', '--json'], baseUrl, runContext);
+    assert.equal(report.code, 0, report.stderr);
+    assert.equal(accept.code, 0, accept.stderr);
+    assert.deepEqual(requests[0].body, { action: 'report', report: { schemaVersion: 1, phase: 'final',
+      requestId: 'butler-report:2c86f0ef', outcome: 'partial', summary: '29 of 30 ready', items, criteriaResults } });
+    assert.deepEqual(requests[1].body, { action: 'accept', taskId, delegationId, reportVersion: 4, itemKeys: ['E01', 'E02'] });
+  });
+});
+
+test('butler info summarizes accepted and pending item counts with criterion checks', async () => {
+  const items = Array.from({ length: 30 }, (_, index) => ({ key: `E${String(index + 1).padStart(2, '0')}`, status: 'done' }));
+  const task = { id: taskId, ownerThreadId: owner, title: 'Prepare episode set', status: 'reviewing',
+    completionCriteriaItems: [{ key: 'all-files', text: 'All episode files exist.' }], delegations: [{ title: 'Fetch subtitles',
+      acceptedItemKeys: items.slice(0, 29).map((item) => item.key), pendingItems: [{ key: 'E30', status: 'waiting_external', note: 'Daily quota limit.' }],
+      report: { items, criteriaResults: [{ key: 'all-files', status: 'waiting_external', note: 'E30 is still pending.' }] } }] };
+  await withCore(async (baseUrl) => {
+    const result = await invoke(['butler', 'info', taskId], baseUrl, { LOCAL_AI_THREAD_ID: owner });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /完成 29 \/ 待补 1（原因：Daily quota limit\.）/);
+    assert.match(result.stdout, /\[…\] All episode files exist\. — E30 is still pending\./);
+  }, undefined, (request) => request.url?.includes(encodeURIComponent(taskId)) ? task : undefined);
 });
 
 test('butler setup and bot discovery do not require an owner', async () => {

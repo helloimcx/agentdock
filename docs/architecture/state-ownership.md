@@ -10,7 +10,7 @@ Phase 0 establishes where core product state belongs so renderer, Electron, Loca
 | Runtime installation intent | Local AI Core | Reserved contract shape | Display action state when implemented | No installer ownership |
 | Workspace registry | Local AI Core | `packages/contracts` | List, select, edit via APIs | No workspace ownership |
 | Task lifecycle | Local AI Core | `packages/contracts` | Display and request actions | No task ownership |
-| Butler goal and delegation lifecycle | Local AI Core SQLite | `packages/contracts/src/butler.ts` | Display progress, queue follow-ups, request cancellation and acceptance | No orchestration ownership |
+| Butler goal, itemized reports and delegation lifecycle | Local AI Core SQLite | `packages/contracts/src/butler.ts` | Display progress, retain pending items, queue follow-ups, request cancellation and versioned acceptance | No orchestration ownership |
 | Run lifecycle | Local AI Core | `packages/contracts` | Display run status and request interrupts | No run ownership |
 | Thread messages | Local AI Core | `packages/contracts` | Display and send messages | No routing ownership |
 | Permission requests | Local AI Core | `packages/contracts` | Render pending request and submit chosen outcome | No permission ownership |

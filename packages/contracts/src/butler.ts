@@ -120,6 +120,7 @@ export interface ButlerTaskCreateInput {
   title: string;
   requestId: string;
   completionCriteria?: string;
+  completionCriteriaItems?: Array<{ key: string; text: string }>;
   assignments: ButlerAssignmentInput[];
 }
 
@@ -183,14 +184,25 @@ export interface ButlerDelegation extends ButlerAssignmentInput {
   checkFailureCount?: number;
   stateVersion?: number;
   acceptedReportVersion?: number;
+  acceptedItemKeys?: string[];
+  pendingItems?: ButlerWorkerReportItem[];
+}
+
+export interface ButlerWorkerReportItem {
+  key: string;
+  status: 'done' | 'skipped' | 'failed' | 'waiting_external';
+  evidence?: { source: string; observedAt: string; value: unknown };
+  note?: string;
 }
 
 export interface ButlerWorkerReport {
   schemaVersion: 1;
   phase?: 'checkpoint' | 'final';
   requestId: string;
-  outcome: 'succeeded' | 'waiting_external' | 'needs_input' | 'failed';
+  outcome: 'succeeded' | 'partial' | 'waiting_external' | 'needs_input' | 'failed';
   summary: string;
+  items?: ButlerWorkerReportItem[];
+  criteriaResults?: Array<{ key: string; status: 'met' | 'not_met' | 'waiting_external'; note?: string }>;
   externalRefs?: Array<{ kind: string; system: string; id: string }>;
   progress?: { percent?: number; message?: string };
   evidence?: Array<{ source: string; observedAt: string; value: unknown }>;
@@ -211,6 +223,7 @@ export interface ButlerTask {
   updatedAt: string;
   delegations: ButlerDelegation[];
   completionCriteria?: string;
+  completionCriteriaItems?: Array<{ key: string; text: string }>;
   summary?: string;
   error?: string;
   cancellationRequested?: boolean;

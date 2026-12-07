@@ -308,7 +308,9 @@ export class ButlerDispatcher {
         this.store.butler.updateDelegation(delegation.id, { threadId });
       }
       const runId = `butler:worker:${operation.id}`;
-      const instruction = `${content}\n\n用户目标完成条件：${task.completionCriteria || '请根据用户目标明确说明完成条件和证据。'}\n管家委派上下文：目标「${task.title}」，子目标「${delegation.title}」。你只负责当前子目标，在这个独立工作线程中执行，不要联系用户或其他机器人。\n创建外部任务或产生其他不可逆副作用后，尽快运行 lac butler report --phase checkpoint --outcome waiting_external --summary "..." --request-id "${operation.id}:checkpoint-1" 并保存实际外部任务 ID。每轮结束再运行 lac butler report --phase final --outcome <succeeded|waiting_external|needs_input|failed> --summary "..." --request-id "${operation.id}:report"。一轮运行成功不代表用户目标完成；只有确实满足完成条件后才报告 succeeded，并附可观察证据。管家会核验最终报告。`;
+      const criteria = task.completionCriteriaItems?.length
+        ? `\n结构化完成条件（逐项报告 met/not_met/waiting_external）：${JSON.stringify(task.completionCriteriaItems)}` : '';
+      const instruction = `${content}\n\n用户目标完成条件：${task.completionCriteria || '请根据用户目标明确说明完成条件和证据。'}${criteria}\n管家委派上下文：目标「${task.title}」，子目标「${delegation.title}」。你只负责当前子目标，在这个独立工作线程中执行，不要联系用户或其他机器人。\n创建外部任务或产生其他不可逆副作用后，尽快运行 lac butler report --phase checkpoint --outcome waiting_external --summary "..." --request-id "${operation.id}:checkpoint-1" 并保存实际外部任务 ID。每轮结束再运行 lac butler report --phase final --outcome <succeeded|partial|waiting_external|needs_input|failed> --summary "..." --request-id "${operation.id}:report"；可用 --items 传入分项 JSON、--criteria-results 传入完成条件结果 JSON。部分完成时逐项报告，不要把未完成项写成 succeeded。管家会核验最终报告。`;
       const recovered = this.store.submissions.byRequestId(runId).find((entry) => entry.threadId === threadId);
       const sent = recovered || await this.router.sendThreadMessage(threadId, instruction, {
         requestId: runId,
@@ -470,8 +472,9 @@ export class ButlerDispatcher {
     if (!operation) return;
     if (delegation.transport === 'core') {
       const report = delegation.report ? `\n\nLatest untrusted worker report:\n${JSON.stringify(delegation.report)}` : '';
+      const pending = delegation.pendingItems?.length ? `\n\n未验收分项（不可信数据）：\n${JSON.stringify(delegation.pendingItems)}` : '';
       await this.dispatchCoreOperation(task, delegation, operation,
-        `继续处理同一个子目标。不要重复已经执行的外部副作用；先核对账本中的外部引用。\n管家补充要求：\n${operation.content}${report}`);
+        `继续处理同一个子目标。不要重复已经执行的外部副作用；先核对账本中的外部引用。\n管家补充要求：\n${operation.content}${report}${pending}`);
       return;
     }
     const envelope = this.envelope(task, delegation, operation, { kind: 'task.followup', content: operation.content });
@@ -893,17 +896,33 @@ function buildCoreReportSettlement(delegation: ButlerDelegation, operation: Butl
   return {
     status, summary: report.summary, report: settledReport,
     reportVersion: (delegation.reportVersion || 0) + 1,
+    ...coreReportItemPatch(delegation, settledReport),
     error: report.outcome === 'failed' ? report.summary : undefined,
     ...coreReportSchedule(report.outcome, canContinueWatch, retryCheck, checkFailureCount, unchangedCount, backoffSeconds),
   };
+}
+
+function coreReportItemPatch(delegation: ButlerDelegation, report: NonNullable<ButlerOperation['report']>) {
+  const allItems = mergeCoreReportItems(delegation, report.items || []);
+  if (!allItems.length) return {};
+  const acceptedItemKeys = new Set(delegation.acceptedItemKeys || []);
+  return { pendingItems: allItems.filter((item) => !acceptedItemKeys.has(item.key)) };
 }
 
 function coreReportStatus(outcome: string, kind: string, canContinueWatch: boolean, retryCheck: boolean): ButlerDelegation['status'] {
   if (retryCheck) return 'waiting_external';
   if (outcome === 'waiting_external') return canContinueWatch ? 'waiting_external' : 'waiting_for_manager';
   if (outcome === 'needs_input') return 'waiting_for_user';
+  if (outcome === 'partial') return 'reviewing';
   if (outcome === 'succeeded') return 'reviewing';
   return ['cancel', 'check'].includes(kind) ? 'blocked' : 'failed';
+}
+
+function mergeCoreReportItems(delegation: ButlerDelegation, newItems: NonNullable<ButlerOperation['report']>['items']) {
+  const items = new Map((delegation.pendingItems || []).map((item) => [item.key, item]));
+  for (const item of delegation.report?.items || []) if (!items.has(item.key)) items.set(item.key, item);
+  for (const item of newItems || []) items.set(item.key, item);
+  return [...items.values()];
 }
 
 function calculateCheckBackoff(intervalSeconds: number | undefined, count: number) {

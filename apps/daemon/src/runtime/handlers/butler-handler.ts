@@ -50,8 +50,12 @@ export function registerButlerHandlers(map: Map<string, RouteHandler>, service: 
   map.set('butler.tasks.create', async (_route, req, res) => {
     const input = validateBody<ButlerTaskCreateInput>(await readJsonBody(req, BODY_LIMIT), {
       ...OWNER_SCHEMA, title: { kind: 'string', required: true }, requestId: { kind: 'string', required: true },
-      completionCriteria: 'string', assignments: { kind: 'array', required: true, elementKind: 'object' },
+      completionCriteria: 'string', completionCriteriaItems: { kind: 'array', elementKind: 'object' },
+      assignments: { kind: 'array', required: true, elementKind: 'object' },
     });
+    for (const criterion of input.completionCriteriaItems || []) validateBody(criterion, {
+      key: { kind: 'string', required: true }, text: { kind: 'string', required: true },
+    }, 'Completion criterion');
     for (const assignment of input.assignments) {
       validateBody(assignment, {
         key: { kind: 'string', required: true }, botId: { kind: 'string', required: true },
