@@ -5,7 +5,12 @@
     "title": "管家 LAC 委派与持续跟踪",
     "locale": "zh-CN",
     "quality_profile": "showcase",
-    "output": "docs/architecture/butler-orchestration.html"
+    "output": "docs/architecture/butler-orchestration.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock",
+      "provider": "github",
+      "revision": "e5cd5a1e910ee70ae2ddad558d029ffb0fe7ea28"
+    }
   },
   "lanes": [
     {
@@ -38,7 +43,8 @@
       "col": 0,
       "type": "frontend",
       "label": "用户交代目标",
-      "sublabel": "通过管家 Channel"
+      "sublabel": "通过管家 Channel",
+      "sources": [{ "path": "apps/daemon/src/runtime/handlers/butler-handler.ts", "line": 50, "end_line": 66 }]
     },
     {
       "id": "butler",
@@ -46,7 +52,8 @@
       "col": 1,
       "type": "backend",
       "label": "管家 Agent",
-      "sublabel": "选择 Bot 与完成条件"
+      "sublabel": "选择 Bot 与完成条件",
+      "sources": [{ "path": "apps/daemon/src/butler/butler-service.ts", "line": 287, "end_line": 326 }]
     },
     {
       "id": "ledger",
@@ -54,8 +61,9 @@
       "col": 2,
       "type": "database",
       "label": "Core Butler 账本",
-      "sublabel": "Task · Operation · checkpoint",
-      "width": 172
+      "sublabel": "Task · item report · pending_items",
+      "width": 172,
+      "sources": [{ "path": "apps/daemon/src/acp/store/butler-store.ts", "line": 184, "end_line": 215 }]
     },
     {
       "id": "dispatch",
@@ -64,7 +72,8 @@
       "type": "security",
       "label": "授权与内部派发",
       "sublabel": "Core worker: bypassPermissions per run",
-      "width": 192
+      "width": 192,
+      "sources": [{ "path": "apps/daemon/src/butler/butler-dispatcher.ts", "line": 298, "end_line": 326 }]
     },
     {
       "id": "worker",
@@ -73,16 +82,18 @@
       "type": "backend",
       "label": "工作区 Agent",
       "sublabel": "任意命令 · 结束关闭权限会话",
-      "width": 140
+      "width": 140,
+      "sources": [{ "path": "apps/daemon/src/butler/butler-dispatcher.ts", "line": 310, "end_line": 326 }]
     },
     {
       "id": "report",
       "lane": "execution",
       "col": 4,
       "type": "messagebus",
-      "label": "Worker 回报与检查点",
-      "sublabel": "校验委派与 run",
-      "width": 172
+      "label": "Worker 分项报告与检查点",
+      "sublabel": "partial · items · criteria results",
+      "width": 172,
+      "sources": [{ "path": "apps/daemon/src/butler/butler-service.ts", "line": 486, "end_line": 502 }]
     },
     {
       "id": "review",
@@ -90,8 +101,9 @@
       "col": 4,
       "type": "backend",
       "label": "唤醒管家原会话",
-      "sublabel": "核验 / 追问 / 异常",
-      "yOffset": 50
+      "sublabel": "验收 · 补做",
+      "yOffset": 50,
+      "sources": [{ "path": "apps/daemon/src/butler/butler-service.ts", "line": 287, "end_line": 326 }]
     },
     {
       "id": "notify",
@@ -99,7 +111,8 @@
       "col": 5,
       "type": "frontend",
       "label": "管家会话通知",
-      "sublabel": "结论 · 审批提醒"
+      "sublabel": "结论 · 审批提醒",
+      "sources": [{ "path": "apps/daemon/src/butler/butler-notifications.ts", "line": 15, "end_line": 21 }]
     },
     {
       "id": "watch",
@@ -108,7 +121,8 @@
       "type": "database",
       "label": "持久只读检查计划",
       "sublabel": "外部任务 ID · nextCheckAt · budget",
-      "width": 148
+      "width": 148,
+      "sources": [{ "path": "apps/daemon/src/butler/butler-service.ts", "line": 328, "end_line": 345 }]
     },
     {
       "id": "check",
@@ -116,7 +130,8 @@
       "col": 2,
       "type": "backend",
       "label": "到期检查",
-      "sublabel": "按登记的只读计划"
+      "sublabel": "按登记的只读计划",
+      "sources": [{ "path": "apps/daemon/src/butler/butler-dispatcher.ts", "line": 348, "end_line": 360 }]
     }
   ],
   "edges": [
@@ -160,7 +175,7 @@
       "id": "result",
       "from": "worker",
       "to": "report",
-      "label": "lac butler report · phase=final",
+      "label": "lac butler report · items / criteria",
       "role": "main"
     },
     {
@@ -174,14 +189,14 @@
       "id": "deliver",
       "from": "review",
       "to": "notify",
-      "label": "核验证据后通知",
+      "label": "完整验收后通知",
       "role": "main"
     },
     {
       "id": "continue",
       "from": "review",
       "to": "ledger",
-      "label": "继续处理 / 调整计划",
+      "label": "accept keys / followup pending_items",
       "role": "return"
     },
     {
@@ -263,6 +278,13 @@
       "items": [
         "Core transport 的 worker 提交以 bypassPermissions 执行，可运行任意命令；该模式不是只读 allowlist 或 OS 沙箱。运行结束即关闭 ACP 会话，普通用户 turn 不继承该权限；旧 Channel worker 保持交互审批。",
         "终态 run 仅过期该 thread/run 尚待处理的 agent approval，并在失败诊断保留脱敏审批 ID 与命令摘要。task info 仅在当前审批可操作时返回 blockedReason=pending_approval；待批五分钟后向 owner 会话排队一次提醒，发送前重新确认状态。"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "逐项验收保留未完成工作",
+      "items": [
+        "partial 报告保存 keyed items 和 criteriaResults；管理端按精确 reportVersion 接受 done/skipped keys，pending_items 保留其余项。Followup 可以更新待办证据，但不能重写已接受项。"
       ]
     }
   ]
