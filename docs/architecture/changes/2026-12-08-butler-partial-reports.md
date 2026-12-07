@@ -1,6 +1,6 @@
 # Butler itemized partial reports and acceptance (#300)
 
-Date: 2026-12-08. Base revision: `95a09fdb856a9f72840449b9854b00db12210f95`. Implementation revision: `e5cd5a1e910ee70ae2ddad558d029ffb0fe7ea28`.
+Date: 2026-12-08. Base revision: `95a09fdb856a9f72840449b9854b00db12210f95`. Implementation revision: `7461ca336eacdb97403690ff7404f15229f65058`.
 
 ## Architecture delta
 
@@ -36,4 +36,4 @@ All contract additions are optional and remain inside existing Butler Task/Deleg
 - Typecheck and BDD typecheck: `[PASS]`.
 - `pnpm lint:arch`: `[PASS]` 12 architecture specifications, 0 failures.
 - Control Plane `pnpm verify` on the final committed HEAD: `[PENDING]`.
-- Archify workflow validation, delivery, strict check and browser-check: `[PASS]` in `docs/architecture/butler-orchestration.review-4/`. A sandboxed Chrome pipe EOF was resolved by running the local browser check with process permission. `visual-check` passed in `docs/architecture/butler-orchestration.visual-check.issue300-final/`; light/dark 2048×1320 captures were visually inspected and published to the stable PNG paths.
+- Archify workflow validation, delivery, strict check and browser-check: `[PASS]` in `docs/architecture/butler-orchestration.review-5/`. A sandboxed Chrome pipe EOF was resolved by running the local browser check with process permission. `visual-check` passed in `docs/architecture/butler-orchestration.visual-check.issue300-final2/`; light/dark 2048×1320 captures were visually inspected and published to the stable PNG paths.
