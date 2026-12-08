@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/momo/code/agentdock/.git-worktrees/issue-299-handler-20261209/docs/architecture/butler-orchestration.workflow.json",
+    "sha256": "62c8e31ea17979138025d6ba8d7f23fd9a8eece26d43b8c25a543c7b8051bbe3",
+    "bytes": 8319
+  },
+  "artifact": {
+    "path": "/Users/momo/code/agentdock/.git-worktrees/issue-299-handler-20261209/docs/architecture/butler-orchestration.html",
+    "sha256": "9ae23e9ba44dd51ef3db7cd1492112e971d01080b5347092d4bb4c39c7b53e32",
+    "bytes": 831868
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/momo/code/agentdock/.git-worktrees/issue-299-handler-20261209/docs/architecture/butler-orchestration.finalize.json",
+    "summaryReceipt": "/Users/momo/code/agentdock/.git-worktrees/issue-299-handler-20261209/docs/architecture/butler-orchestration.finalize-summary.json",
+    "browserCheckReceipt": "/Users/momo/code/agentdock/.git-worktrees/issue-299-handler-20261209/docs/architecture/butler-orchestration.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.3.5",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.5",
+    "severity": "normal",
+    "summary": "Fixes the macOS Chrome disk leak in visual-check, speeds up Architecture routing ~28%, adds Thai locale, and ships Light-DOM Explainer and layout updates.",
+    "checkedAt": "2026-12-08T19:27:42.470Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.3.5. A previous check at 2026-12-08T19:27:42.470Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.5. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2129,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

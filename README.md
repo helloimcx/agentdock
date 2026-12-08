@@ -30,7 +30,7 @@ flowchart LR
   butler -->|Core: run-scoped noninteractive worker| acp
   butler -->|Pending approval: ID · reason · 5m reminder| sqlite
   butler -->|Legacy Channel: bot mentions / callbacks| channels
-  butler -->|Task, report, checkpoint, next check and lease| sqlite
+  butler -->|Task, report.progress, checkpoint observedAt, approvals, next check and lease| sqlite
   kernel --> sqlite[(SQLite)]
   kernel --> acp[ACP session runtime]
   kernel --> scheduler[Scheduler / Automation]
@@ -83,6 +83,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 - [管家任务协调](docs/architecture/butler-orchestration.md)
 
 ## New
+
+### 2026-12-09
+
+- **补全 Butler 执行观测与外部任务 watch 更新（#299）**：`lac butler info` 返回最新结构化 worker 进度、带 Core 观测时间的 checkpoint 摘要和当前 run 的审批详情；`waiting_external` 状态下可更新只读检查说明与间隔，同时保留检查预算和截止时间。
 
 ### 2026-11-16
 

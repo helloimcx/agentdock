@@ -16,7 +16,7 @@ export function observeDelegation(store: LocalCoreAcpStore, delegation: ButlerDe
   const permissions = snapshot.permissions.filter((entry) => entry.runId === delegation.runId && entry.actionable);
   const approvalIds = permissions.map((entry) => entry.approvalId);
   const blockedReason = approvalIds.length ? 'pending_approval' : undefined;
-  const metrics = extractObservationMetrics(snapshot, delegation.runId, permissions);
+  const metrics = extractObservationMetrics(store, snapshot, delegation.runId, permissions, delegation.threadId);
 
   const terminal = terminalResult(store, submission, approvalIds, blockedReason);
   if (terminal) return { ...terminal, ...metrics };
@@ -27,9 +27,11 @@ export function observeDelegation(store: LocalCoreAcpStore, delegation: ButlerDe
 }
 
 function extractObservationMetrics(
+  store: LocalCoreAcpStore,
   snapshot: ThreadExecutionSnapshot,
   runId: string,
   permissions: ThreadExecutionSnapshot['permissions'],
+  threadId: string,
 ) {
   const run = snapshot.runs.find((entry) => entry.id === runId);
   const latestMessage = snapshot.thread.messages.filter((m) => m.role === 'assistant').at(-1);
@@ -40,11 +42,14 @@ function extractObservationMetrics(
   if (typeof lastWorkerMessage === 'string' && lastWorkerMessage.length > 500) {
     lastWorkerMessage = `${lastWorkerMessage.slice(0, 497)}...`;
   }
-  const approvals: ButlerApprovalDetail[] = permissions.map((entry) => ({
-    id: entry.approvalId,
-    title: entry.title,
-    status: entry.status,
-  }));
+  const approvals: ButlerApprovalDetail[] = permissions.map((entry) => {
+    const approval = store.getApprovalRequest(entry.approvalId);
+    if (!approval || approval.threadId !== threadId || approval.runId !== runId) {
+      return { id: entry.approvalId, title: entry.title, status: entry.status };
+    }
+    return { id: entry.approvalId, kind: approval.kind, riskLevel: approval.riskLevel,
+      title: approval.title, status: approval.status, createdAt: approval.createdAt };
+  });
   return {
     approvals,
     ...(lastHeartbeatAt ? { lastHeartbeatAt } : {}),

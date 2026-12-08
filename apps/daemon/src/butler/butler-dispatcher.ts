@@ -63,7 +63,7 @@ export class ButlerDispatcher {
           ...(current.runId !== delegation.runId ? { runId: current.runId, runIds: current.runIds,
             status: observed.status || 'running', summary: observed.summary, error: observed.error,
             blockedReason: observed.blockedReason,
-            resultDeliveryState: 'pending', resultMessageId: undefined, lastProgressSignature: undefined } : {}),
+            resultDeliveryState: 'pending', resultMessageId: undefined, lastProgressSignature: undefined, lastProgress: undefined } : {}),
           approvalIds: observed.approvalIds || current.approvalIds,
           approvals: observed.approvals || current.approvals,
           blockedReason: observed.blockedReason,
@@ -118,7 +118,7 @@ export class ButlerDispatcher {
     const observed = observeDelegation(this.store, delegation);
     return this.store.butler.updateDelegation(delegation.id, { runId: delegation.runId, runIds: delegation.runIds,
       approvalIds: observed.approvalIds || [], approvals: observed.approvals, blockedReason: observed.blockedReason, status: observed.status || 'running', summary: undefined, error: observed.error,
-      resultDeliveryState: 'pending', resultMessageId: undefined, lastProgressSignature: undefined });
+      resultDeliveryState: 'pending', resultMessageId: undefined, lastProgressSignature: undefined, lastProgress: undefined });
   }
 
   private async deliverWorkerObservation(taskId: string, delegation: ButlerDelegation, original: ButlerDelegation) {
@@ -321,6 +321,7 @@ export class ButlerDispatcher {
         runIds: [...new Set([...delegation.runIds, sent.runId])], operationId: operation.id,
         status: 'running', deliveryState: 'sent', summary: undefined, error: undefined,
         approvalIds: [], nextCheckAt: undefined, checkLeaseUntil: undefined, resultDeliveryState: 'pending',
+        lastProgress: undefined,
         pendingFollowups: this.store.butler.operations(delegation.id).filter((item) => item.status === 'pending').map((item) => item.content) });
     } catch (error) {
       const detail = messageOf(error);
@@ -700,7 +701,7 @@ export class ButlerDispatcher {
     this.store.butler.updateDelegation(delegation.id, { threadId, runId,
       runIds: [...new Set([...delegation.runIds, runId])], operationId: operation.id,
       status: 'running', summary: undefined, error: undefined, approvalIds: [],
-      resultDeliveryState: 'pending', resultMessageId: undefined, lastProgressSignature: undefined,
+      resultDeliveryState: 'pending', resultMessageId: undefined, lastProgressSignature: undefined, lastProgress: undefined,
       ...(operation.kind === 'submit' ? { deliveryState: 'sent' as const } : {}),
       pendingFollowups: this.store.butler.operations(delegation.id).filter((item) => item.status === 'pending').map((item) => item.content),
     });
