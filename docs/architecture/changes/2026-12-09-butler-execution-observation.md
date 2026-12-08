@@ -31,4 +31,5 @@ All response additions are optional. Existing persisted tasks and older clients 
 - Archify `finalize workflow`: validate, delivery, strict check, and browser check passed. Archify workflow comparison is `[N/A]`; the active compare command supports Architecture specs, not Workflow specs.
 - Archify `visual-check`: automated light/dark capture, containment, readability, Viewer Chrome, theme-state, and capture checks passed. The 2048×1320 light/dark captures were inspected and installed as the stable workflow images.
 - `tests/integration/butler-service.test.ts`: 52/52 passed; `tsc -p tsconfig.json --noEmit` passed; `node scripts/lint-architecture.mjs` passed all 12 typed specs.
-- Full Control Plane `pnpm verify`: `[PENDING]`.
+- Control Plane `pnpm verify`: passed on the complete implementation/docs/ledger tree at `799ed6ffa9713d77b96c20b3ca8f8c73a90b7e11` (log SHA-256 `4f0021352798a0e91862655acc2101a2c846b94467783a58fcac2596d27169d6`). The follow-up commit changes only this verification record; handler protocol requires and will retain a fresh final-HEAD verification receipt before report.
+- Open-Issue ledger: 81 separate rows; `check_ledger.py --expect 81` passed.
