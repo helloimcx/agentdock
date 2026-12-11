@@ -1,10 +1,11 @@
 # Handler Issues Ledger
 
-Refreshed: 2026-12-05T14:19:44.000+08:00 (Asia/Shanghai)
+Refreshed: 2026-12-12T03:08:00+08:00 (Asia/Shanghai)
 
 ## 快照表
 | # | Issue | State |
 |---:|---|---|
+| 332 | [&#91;❓needs-human&#93; outbox 918d7ad UNKNOWN 未决：PR #266 的 Changes requested 评论未发布（execution 65cd54d 卡 RUNNING），需人工 reconcile](https://github.com/helloimcx/agentdock/issues/332) | Open |
 | 326 | [为飞书 Bot 实例配置默认 Agent，已有会话沿用创建时的运行时](https://github.com/helloimcx/agentdock/issues/326) | Open |
 | 322 | [&#91;P1&#93;&#91;Hermes/ACP&#93; Hermes 遇到 400/402 等非重试客户端错误时静默中止：渠道无错误提示且 runs 误标 completed](https://github.com/helloimcx/agentdock/issues/322) | Open |
 | 314 | [&#91;P2&#93;&#91;Observability&#93; DreamCoder：Run Event Graph 只读因果导航与证据回溯](https://github.com/helloimcx/agentdock/issues/314) | Open |
@@ -22,6 +23,7 @@ Refreshed: 2026-12-05T14:19:44.000+08:00 (Asia/Shanghai)
 | 282 | [&#91;P2&#93;&#91;Reliability&#93; Super-agent：独立 Progress Watchdog（停滞检测、有限恢复、人工升级）](https://github.com/helloimcx/agentdock/issues/282) | Open |
 | 281 | [&#91;P2&#93;&#91;Runtime&#93; Super-agent：Async Job Handle 与完成事件唤醒（长任务不占用 ACP Run）](https://github.com/helloimcx/agentdock/issues/281) | Open |
 | 280 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：持久化 Event Subscription + Worker Fast Path（绕过重复 Router 决策）](https://github.com/helloimcx/agentdock/issues/280) | Open |
+| 279 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：以 Task 为中心建立跨 ACP / Butler / Automation 的统一关联视图](https://github.com/helloimcx/agentdock/issues/279) | Open |
 | 275 | [&#91;Inspiration&#93; 个人信息每日简报工作流：多源聚合 → AI 策展 → 定时投递渠道](https://github.com/helloimcx/agentdock/issues/275) | Open; PR #306 repair active; keep Issue open until merge |
 | 267 | [&#91;Inspiration&#93; Declarative pre-execution policy gateway for unattended runs: one action choke point, deny-before-allow CEL rules, audit-before-execute (CopilotKit/OpenBot)](https://github.com/helloimcx/agentdock/issues/267) | Open |
 | 265 | [&#91;Inspiration&#93; Structured read-only platform-data access for managed agents: login-wall reads, video subtitles, Chinese platforms behind one stable CLI (Panniantong/Agent-Reach)](https://github.com/helloimcx/agentdock/issues/265) | Open |
@@ -49,7 +51,7 @@ Refreshed: 2026-12-05T14:19:44.000+08:00 (Asia/Shanghai)
 | 240 | [&#91;Bug&#93; Distinguish zero spend from missing usage or pricing data](https://github.com/helloimcx/agentdock/issues/240) | Open |
 | 239 | [&#91;Bug&#93; Make runtime-probe and plugin-health status scopes explicit](https://github.com/helloimcx/agentdock/issues/239) | Open |
 | 238 | [&#91;Bug&#93; Reconcile stale running and waiting agent tasks](https://github.com/helloimcx/agentdock/issues/238) | Open |
-| 237 | [&#91;Bug&#93; Prevent deleting providers that are still referenced by workspaces](https://github.com/helloimcx/agentdock/issues/237) | Open; PR #266 aa0adf3 verified; CP report cancelled STALE_INPUT; re-claim updated version next run |
+| 237 | [&#91;Bug&#93; Prevent deleting providers that are still referenced by workspaces](https://github.com/helloimcx/agentdock/issues/237) | Open |
 | 231 | [&#91;Inspiration&#93; Workspace code-graph: managed agents query the project structure (explain/path/communities) instead of grep+read](https://github.com/helloimcx/agentdock/issues/231) | Open |
 | 229 | [Investigate provider request timeouts during scheduled automation runs](https://github.com/helloimcx/agentdock/issues/229) | Open |
 | 219 | [&#91;Inspiration&#93; Reference coding: agents reuse indexed OSS solutions before writing, via local autoindex search](https://github.com/helloimcx/agentdock/issues/219) | Open |
