@@ -17,6 +17,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   else if (input.method === 'session/new') send({ jsonrpc: '2.0', id: input.id, result: { sessionId: 'hermes-error-session' } });
   else if (input.method === 'session/prompt') {
     process.stderr.write('ERROR Non-retryable client error: Error code: 402 api_key=sk-fixture-secret\\n');
+    process.stderr.write('WARN Retryable client error: Error code: 429 provider temporarily unavailable\\n');
     await new Promise((resolve) => setTimeout(resolve, 40));
     send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: input.params.sessionId, update: {
       sessionUpdate: 'tool_call', id: 'call-1', title: 'Read', rawInput: { path: 'notes.md' }
@@ -82,6 +83,8 @@ test('Hermes non-retryable provider errors fail tool-active turns with prior his
     assert.match(bridgeReplies.join('\n'), /HTTP 402/i);
     assert.doesNotMatch(JSON.stringify({ failureReply, bridgeReplies, logs }), /sk-fixture-secret/);
     assert.doesNotMatch(JSON.stringify({ failureReply, bridgeReplies }), /Non-retryable client error/);
+    assert.ok(logs.some((line) => line.includes('Retryable client error: Error code: 429')));
+    assert.ok(logs.every((line) => !line.includes('Non-retryable client error: Error code: 402')));
   } finally {
     await backend.close();
     store.close();

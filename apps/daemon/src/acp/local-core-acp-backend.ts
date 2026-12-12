@@ -111,7 +111,7 @@ export class LocalCoreAcpBackend {
         const behavior = resolveAgentAcpBehavior(session.currentTurn?.agentType || session.agentType);
         if (!behavior.classifyDiagnosticOutput) return { suppress: false };
         const diagnostic = behavior.classifyDiagnosticOutput(line);
-        if (!diagnostic) return { suppress: true };
+        if (!diagnostic) return { suppress: false };
         return {
           suppress: true,
           error: new LocalCoreError(diagnostic.code, diagnostic.message, {
