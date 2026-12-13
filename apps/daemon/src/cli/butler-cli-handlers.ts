@@ -34,6 +34,14 @@ function requiredValue(flags: ParsedFlags, name: string): string {
   return value;
 }
 
+function assignmentPriority(value: unknown): { priority?: number } {
+  if (value === undefined) return {};
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100) {
+    throw new Error('--assignments priority must be an integer between 0 and 100.');
+  }
+  return { priority: value };
+}
+
 function parseAssignments(raw: string): ButlerAssignmentInput[] {
   let value: unknown;
   try { value = JSON.parse(raw); }
@@ -50,11 +58,8 @@ function parseAssignments(raw: string): ButlerAssignmentInput[] {
     if (entry.dependsOn !== undefined && (!Array.isArray(entry.dependsOn) || !entry.dependsOn.every(key => typeof key === 'string' && key.trim()))) {
       throw new Error('--assignments dependsOn must be an array of assignment keys.');
     }
-    if (entry.priority !== undefined && (!Number.isInteger(entry.priority) || Number(entry.priority) < 0 || Number(entry.priority) > 100)) {
-      throw new Error('--assignments priority must be an integer between 0 and 100.');
-    }
     return { key: entry.key as string, botId: entry.botId as string, title: entry.title as string,
-      prompt: entry.prompt as string, ...(entry.priority === undefined ? {} : { priority: entry.priority as number }),
+      prompt: entry.prompt as string, ...assignmentPriority(entry.priority),
       ...(entry.dependsOn === undefined ? {} : { dependsOn: entry.dependsOn as string[] }) };
   });
 }
