@@ -31,4 +31,5 @@ All new contract fields are optional. Existing requests default to priority 0. P
 - `tests/integration/butler-service.test.ts`: 53/53 passed.
 - `tests/electron/lac-cli-butler.test.ts`: 12/12 passed.
 - `pnpm lint:arch`: 12 typed specifications passed; one initial sublabel-width failure was repaired before export.
-- `pnpm verify`: `[PENDING]`.
+- Archify workflow delivery: validation, delivery, provenance check, automated browser check, and light/dark capture passed for the current workflow artifact.
+- Control Plane full `pnpm verify`: `[PASS]` on the final committed source.
