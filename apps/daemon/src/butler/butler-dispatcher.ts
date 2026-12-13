@@ -243,19 +243,21 @@ export class ButlerDispatcher {
   }
 
   private async dispatchReady(task: ButlerTask) {
-    for (const original of task.delegations) {
+    for (const original of [...task.delegations].sort((left, right) => (right.priority || 0) - (left.priority || 0))) {
       const currentTask = this.store.butler.get(task.id)!;
       if (currentTask.cancellationRequested) return;
       const delegation = currentTask.delegations.find((item) => item.id === original.id)!;
       const queueState = evaluateDelegationQueueState(currentTask, delegation, this.store);
       if (queueState.failed) {
-        this.store.butler.updateDelegation(delegation.id, { status: 'failed', queueReason: undefined, error: 'A required bot task did not complete.' });
+        this.store.butler.updateDelegation(delegation.id, { status: 'failed', queueReason: undefined, blockingDelegationId: undefined,
+          queuePosition: undefined, queuedSince: undefined, error: 'A required bot task did not complete.' });
         continue;
       }
       if (!queueState.ready) {
         if (delegation.status === 'queued' && (delegation.queueReason !== queueState.queueReason || (queueState.blockedReason && delegation.blockedReason !== queueState.blockedReason))) {
           this.store.butler.updateDelegation(delegation.id, {
             queueReason: queueState.queueReason,
+            queuedSince: delegation.queuedSince || new Date().toISOString(),
             ...(queueState.blockedReason ? { blockedReason: queueState.blockedReason } : {}),
           });
         }
@@ -267,10 +269,13 @@ export class ButlerDispatcher {
 
   private async dispatchDelegationExecution(task: ButlerTask, delegation: ButlerDelegation) {
     if (delegation.status === 'queued' && delegation.deliveryState === 'pending') {
-      if (delegation.queueReason || delegation.blockedReason === 'workspace_busy') {
+      if (delegation.queueReason || delegation.blockedReason === 'workspace_busy' || delegation.queuedSince) {
         this.store.butler.updateDelegation(delegation.id, {
           queueReason: undefined,
           blockedReason: delegation.blockedReason === 'workspace_busy' ? undefined : delegation.blockedReason,
+          blockingDelegationId: undefined,
+          queuePosition: undefined,
+          queuedSince: undefined,
         });
       }
       const dependencies = (delegation.dependsOn || []).map((key) => task.delegations.find((item) => item.key === key)!);

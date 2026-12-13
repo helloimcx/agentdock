@@ -1708,3 +1708,42 @@ test('issue #298: saturation of workspace concurrency sets queueReason and block
   } finally { f.close(); }
 });
 
+test('issue #298: queued work exposes blocker, position and age, and dispatches higher priority first', async () => {
+  const f = fixture();
+  try {
+    f.endpoints.find((bot) => bot.id === BOTS.development.id)!.workspaceId = BOTS.research.workspaceId;
+    const profile = await f.service.configure({
+      transport: 'core', managerBotId: BOTS.manager.id,
+      trackingPolicy: { defaultCheckIntervalSeconds: 60, checkBudget: 5, deadlineSeconds: 3600, maxWorkspaceConcurrency: 1 },
+      managedBots: [{ botId: BOTS.research.id }, { botId: BOTS.development.id }],
+    });
+    const holderTask = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:holder',
+      title: 'Current workspace task', assignments: [{ key: 'holder', botId: BOTS.research.id, title: 'Holder', prompt: 'Hold the slot.' }] });
+    const holder = holderTask.delegations[0]!;
+    const backgroundTask = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:background',
+      title: 'Background work', assignments: [{ key: 'background', botId: BOTS.research.id,
+        title: 'Background', prompt: 'Low priority.', priority: 1 }] });
+    const interactiveTask = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:interactive',
+      title: 'Interactive work', assignments: [{ key: 'interactive', botId: BOTS.development.id,
+        title: 'Interactive', prompt: 'High priority.', priority: 10 }] });
+
+    const background = f.service.get(backgroundTask.id, profile.threadId).delegations[0]!;
+    const interactive = f.service.get(interactiveTask.id, profile.threadId).delegations[0]!;
+    assert.equal(background.status, 'queued');
+    assert.equal(interactive.status, 'queued');
+    assert.equal(background.queueReason, 'workspace_busy');
+    assert.equal(background.blockingDelegationId, holder.id);
+    assert.equal(interactive.blockingDelegationId, holder.id);
+    assert.equal(interactive.queuePosition, 1);
+    assert.equal(background.queuePosition, 2);
+    assert.ok(background.queuedSince);
+    assert.ok(interactive.queuedSince);
+
+    finish(f, holder.runId!);
+    await f.service.reconcile();
+    const after = f.service.get(interactiveTask.id, profile.threadId);
+    assert.ok(after.delegations.find((entry) => entry.key === 'interactive')?.runId);
+    assert.equal(f.service.get(backgroundTask.id, profile.threadId).delegations[0]?.status, 'queued');
+  } finally { f.close(); }
+});
+

@@ -206,7 +206,8 @@ export class ButlerStore {
           targetBot, deliveryContext: { platform: 'lark', botChatId: deliveryChatId || '' }, title: assignment.title,
           prompt: assignment.prompt, dependsOn: assignment.dependsOn, id: delegationId, taskId: task.id, operationId,
           status: 'queued', deliveryState: 'pending', resultDeliveryState: 'pending', runIds: [], approvalIds: [], updatedAt: now,
-          pendingFollowups: [], transport, executionBinding: resolved.executionBinding };
+          pendingFollowups: [], transport, executionBinding: resolved.executionBinding,
+          ...(assignment.priority === undefined ? {} : { priority: assignment.priority }), queuedSince: now };
         this.db.prepare('INSERT INTO butler_delegations(id,task_id,data,next_check_at,state_version,check_lease_until) VALUES(?,?,?,?,?,?)')
           .run(delegation.id, task.id, JSON.stringify(delegation), null, 0, null);
         const operation: ButlerOperation = { id: operationId, delegationId, requestId: `butler:dispatch:${delegationId}`,
@@ -248,7 +249,8 @@ export class ButlerStore {
           targetBot, deliveryContext: { platform: 'lark', botChatId: deliveryChatId || '' }, title: assignment.title,
           prompt: assignment.prompt, dependsOn: assignment.dependsOn, id: delegationId, taskId, operationId,
           status: 'queued', deliveryState: 'pending', resultDeliveryState: 'pending', runIds: [], approvalIds: [], updatedAt: now,
-          pendingFollowups: [], transport: resolved.transport || task.transport, executionBinding: resolved.executionBinding };
+          pendingFollowups: [], transport: resolved.transport || task.transport, executionBinding: resolved.executionBinding,
+          ...(assignment.priority === undefined ? {} : { priority: assignment.priority }), queuedSince: now };
         this.db.prepare('INSERT INTO butler_delegations(id,task_id,data,next_check_at,state_version,check_lease_until) VALUES(?,?,?,?,?,?)')
           .run(delegation.id, taskId, JSON.stringify(delegation), null, 0, null);
         const operation: ButlerOperation = { id: operationId, delegationId, requestId: `butler:dispatch:${delegationId}`,

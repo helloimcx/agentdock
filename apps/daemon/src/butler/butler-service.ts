@@ -5,7 +5,7 @@ import { ButlerNotifications } from './butler-notifications.js';
 import { validateTask } from './butler-validation.js';
 import type { ButlerChannelTransport, ButlerRouter, ButlerServiceOptions } from './butler-types.js';
 import { ButlerError } from './butler-error.js';
-import { childHasOutstandingExecution } from './butler-observation.js';
+import { childHasOutstandingExecution, isExecutionSubmission } from './butler-observation.js';
 import { extractChannelInstanceId } from '../channel/shared/channel-keys.js';
 import { canonicalSubmissionJson, SubmissionConflictError } from '../acp/store/submission-store.js';
 import { butlerOwnerPrincipalForBinding, ButlerTaskClosedError, type ButlerAgentCapability } from '../acp/store/butler-store.js';
@@ -164,7 +164,11 @@ export class ButlerService {
     }
   }
 
-  list(ownerThreadId: string): ButlerTask[] { this.requireOwner(ownerThreadId); return this.store.butler.list(ownerThreadId); }
+  list(ownerThreadId: string): ButlerTask[] {
+    this.requireOwner(ownerThreadId);
+    const allTasks = this.store.butler.list();
+    return allTasks.filter((task) => task.ownerThreadId === ownerThreadId).map((task) => this.withQueueMetadata(task, allTasks));
+  }
 
   listOrphanedTasks(managerThreadId: string): ButlerTask[] {
     this.requireOwner(managerThreadId);
@@ -188,14 +192,14 @@ export class ButlerService {
     const task = this.store.butler.get(id);
     if (!task) throw new ButlerError('Butler task not found.', 404);
     if (task.ownerThreadId !== ownerThreadId) throw new ButlerError('Butler task belongs to another owner.', 403);
-    return task;
+    return this.withQueueMetadata(task);
   }
 
   async create(input: ButlerTaskCreateInput): Promise<ButlerTask> {
     this.requireOwner(input.ownerThreadId);
     validateTask(input);
     const prior = this.store.butler.findByRequest(input);
-    if (prior) return prior;
+    if (prior) return this.withQueueMetadata(prior);
     const profile = this.profile();
     if (!profile) throw new ButlerError('Configure a Butler bot and its managed bots first.', 409);
     const ownerPrincipal = this.ownerPrincipal(input.ownerThreadId);
@@ -216,7 +220,7 @@ export class ButlerService {
       throw new ButlerError('Add between 1 and 32 delegations without exceeding 32 total bot tasks.');
     }
     const prior = this.store.butler.findDelegationRequest(taskId, input.requestId, input.assignments);
-    if (prior) return prior;
+    if (prior) return this.withQueueMetadata(prior);
     assertTaskOpenForDelegation(task);
     const combined = [...task.delegations.map(({ key, botId, title, prompt, dependsOn }) => ({ key, botId, title, prompt, dependsOn })), ...input.assignments];
     validateTask({ ownerThreadId: input.ownerThreadId, title: task.title, requestId: input.requestId, assignments: combined });
@@ -526,13 +530,41 @@ export class ButlerService {
       if (['completed', 'cancelled', 'failed'].includes(task.status)) return false;
       return task.delegations.some((delegation) => delegation.status !== 'waiting_external'
         || !delegation.nextCheckAt || dueChecks.has(delegation.id));
-    });
+    }).sort((left, right) => pendingPriority(right) - pendingPriority(left));
     for (const task of tasks) {
       try { await this.dispatcher.reconcile(task); } catch (error) { this.options.onError?.(error); }
     }
     for (const task of this.store.butler.list()) this.notifications.recordApprovalReminders(task);
     await this.notifications.flush();
   }
+
+  private withQueueMetadata(task: ButlerTask, allTasks = this.store.butler.list()): ButlerTask {
+    const delegations = allTasks.flatMap((entry) => entry.delegations);
+    const ownerDelegations = allTasks.filter((entry) => entry.ownerThreadId === task.ownerThreadId)
+      .flatMap((entry) => entry.delegations);
+    const queued = delegations
+      .filter((entry) => entry.status === 'queued' && entry.queueReason === 'workspace_busy' && entry.deliveryState === 'pending')
+      .sort((left, right) => (right.priority || 0) - (left.priority || 0)
+        || (left.queuedSince || '').localeCompare(right.queuedSince || ''));
+    const activeSubmissions = [...this.store.submissions.listActive(), ...this.store.submissions.listPending()]
+      .filter(isExecutionSubmission);
+    return { ...task, delegations: task.delegations.map((delegation) => {
+      if (delegation.status !== 'queued') return delegation;
+      const waitingForWorkspace = delegation.queueReason === 'workspace_busy';
+      const queuePosition = waitingForWorkspace ? queued.findIndex((entry) => entry.id === delegation.id) + 1 : undefined;
+      const blockingDelegation = waitingForWorkspace
+        ? activeSubmissions.flatMap((submission) => ownerDelegations.filter((candidate) => candidate.id !== delegation.id
+          && candidate.threadId === submission.threadId && candidate.workspaceId === delegation.workspaceId))[0]
+        : undefined;
+      return { ...delegation, blockingDelegationId: blockingDelegation?.id,
+        queuePosition: queuePosition || undefined, queuedSince: delegation.queuedSince || delegation.updatedAt };
+    }) };
+  }
+}
+
+function pendingPriority(task: ButlerTask): number {
+  return Math.max(0, ...task.delegations.filter((entry) => entry.status === 'queued' && entry.deliveryState === 'pending')
+    .map((entry) => entry.priority || 0));
 }
 
 function requiredText(value: unknown, name: string): string {
