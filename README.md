@@ -30,6 +30,7 @@ flowchart LR
   butler -->|Core: run-scoped noninteractive worker| acp
   butler -->|Pending approval: ID · reason · 5m reminder| sqlite
   butler -->|Legacy Channel: bot mentions / callbacks| channels
+  butler -->|Priority queue · blocker / position / queued time| sqlite
   butler -->|Task, report, checkpoint, next check and lease| sqlite
   kernel --> sqlite[(SQLite)]
   kernel --> acp[ACP session runtime]
@@ -84,6 +85,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 
 ## New
 
+### 2026-12-14
+
+- **Butler 队列可见与优先级（#298）**：`lac butler info` 显示排队原因、阻塞委派、队列位置和排队时间；`lac butler delegate --priority <0-100>` 可让高优先级待执行任务先使用空出的工作区槽位，不会打断正在运行的任务。
+
 ### 2026-11-16
 
 - **调度器 CLI 支持一次性任务（#263）**：`lac scheduler add` 新增 `--at "<iso-timestamp>"`（与 `--cron` 互斥、二选一），可创建只触发一次的提醒任务；触发成功后自动停用，不再像"用 cron 模拟一次性"那样在明年同日静默重放。`lac scheduler edit <id>` 现可在 cron 与一次性之间互相切换（`--cron` / `--at`）。`--at` 必须是带时区偏移或 `Z` 的未来 ISO 时间，文本输出以 UTC 显示一次性任务并标记 `(once)`。
@@ -93,7 +98,7 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 - **管家多 Agent 长周期执行管道与验收闭环修复（#297, #299, #298）**：
   - **人工裁决验收通道（#297）**：`lac butler complete` 新增 `--manual/--force` 与 `--reason` 选项，支持现场确认成果后手动裁决结案，并将 reviewing 委派级联晋升为 completed，终态锁定防止后台回退。
   - **全链路执行观测透出（#299）**：`lac butler info` 完整透出 worker 动态心跳 (`lastHeartbeatAt`)、最新消息片段 (`lastWorkerMessage`)、细粒度阻断原因 (`blockedReason`) 与结构化待审批详情 (`approvals`)，并在跨进程通道协议中打通。
-  - **工作区有界并发调度（#298）**：解除工作区单槽位串行二元锁，过滤非执行类交互并放开有界并发（默认最高 4），长耗时任务不再卡死后续委派，排队委派显式追踪 `queueReason`（`waiting_dependency:<keys>`、`waiting_thread`、`workspace_busy`）。
+  - **工作区有界并发调度（#298）**：解除工作区单槽位串行二元锁，过滤非执行类交互并放开有界并发（默认最高 4），排队委派显式追踪 `queueReason`（`waiting_dependency:<keys>`、`waiting_thread`、`workspace_busy`）。
 
 ### 2026-11-12
 

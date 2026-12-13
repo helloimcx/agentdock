@@ -5265,7 +5265,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
         <!-- Edge paths -->
-        <path data-edge-from="ledger" data-edge-to="dispatch" data-edge-label="先登记，再提交" data-edge-key="0" data-edge-id="admit" data-composition-routing="workflow-v2-auto" data-edge-role="main" data-composition-points="402.4,188;402.4,346" d="M 402.4 188 L 402.4 346" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="ledger" data-edge-to="dispatch" data-edge-label="并发槽位 · priority · queue metadata" data-edge-key="0" data-edge-id="admit" data-composition-routing="workflow-v2-auto" data-edge-role="main" data-composition-points="402.4,188;402.4,346" d="M 402.4 188 L 402.4 346" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="worker" data-edge-to="ledger" data-edge-label="Side effect ID · phase=checkpoint" data-edge-key="1" data-edge-id="checkpoint" data-edge-role="async" data-composition-points="658.4,346;658.4,68;402.4,68;402.4,136" d="M 658.4 346 L 658.4 76 Q 658.4 68 650.4 68 L 410.4 68 Q 402.4 68 402.4 76 L 402.4 136" class="a-default" data-animate="edge" style="--step:9" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="review" data-edge-to="ledger" data-edge-label="继续处理 / 调整计划" data-edge-key="2" data-edge-id="continue" data-composition-routing="workflow-v2-auto" data-edge-role="return" data-composition-points="842.4,186;842.4,36;378.4,36;378.4,136" d="M 842.4 186 L 842.4 44 Q 842.4 36 834.4 36 L 386.4 36 Q 378.4 36 378.4 44 L 378.4 136" class="a-default" data-animate="edge" style="--step:10" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="butler" data-edge-to="ledger" data-edge-label="lac butler create / delegate" data-edge-key="3" data-edge-id="delegate" data-composition-routing="workflow-v2-auto" data-edge-role="main" data-composition-points="242.4,136;242.4,120;291.4,120;291.4,162;316.4,162" d="M 242.4 136 L 242.4 128 Q 242.4 120 250.4 120 L 283.4 120 Q 291.4 120 291.4 128 L 291.4 154 Q 291.4 162 299.4 162 L 316.4 162" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.4" marker-end="url(#arrowhead)"/>
@@ -5304,8 +5304,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <text data-detail="context" x="242.4" y="174" class="t-muted" font-size="7.3" text-anchor="middle">选择 Bot 与完成条件</text>
         </g>
 
-        <g id="node-ledger" data-node-id="ledger" data-node-label="Core Butler 账本" tabindex="0" role="button" aria-label="聚焦Core Butler 账本，Task · Operation · checkpoint, 管家协调与用户交付" aria-pressed="false" data-node-kind="database" data-node-sublabel="Task · Operation · checkpoint" data-node-context="管家协调与用户交付">
-          <title>Core Butler 账本 · Task · Operation · checkpoint · 管家协调与用户交付</title>
+        <g id="node-ledger" data-node-id="ledger" data-node-label="Core Butler 账本" tabindex="0" role="button" aria-label="聚焦Core Butler 账本，Priority · workspace slots, 管家协调与用户交付" aria-pressed="false" data-node-kind="database" data-node-sublabel="Priority · workspace slots" data-node-context="管家协调与用户交付">
+          <title>Core Butler 账本 · Priority · workspace slots · 管家协调与用户交付</title>
           <rect x="316.4" y="136" width="172" height="52" rx="8" class="c-mask"/>
           <rect x="316.4" y="136" width="172" height="52" rx="8" class="c-database" data-animate="node" style="--step:2" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(322.4 142) scale(0.6875)">
@@ -5313,7 +5313,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="402.4" y="157" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Core Butler 账本</text>
-          <text data-detail="context" x="402.4" y="174" class="t-muted" font-size="8" text-anchor="middle">Task · Operation · checkpoint</text>
+          <text data-detail="context" x="402.4" y="174" class="t-muted" font-size="8" text-anchor="middle">Priority · workspace slots</text>
         </g>
 
         <g id="node-review" data-node-id="review" data-node-label="唤醒管家原会话" tabindex="0" role="button" aria-label="聚焦唤醒管家原会话，核验 / 追问 / 异常, 管家协调与用户交付" aria-pressed="false" data-node-kind="backend" data-node-sublabel="核验 / 追问 / 异常" data-node-context="管家协调与用户交付">
@@ -5402,9 +5402,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
 
         <!-- Edge labels -->
-        <g data-detail="context" data-edge-from="ledger" data-edge-to="dispatch" data-edge-label="先登记，再提交" data-edge-key="0" data-edge-id="admit">
-          <rect x="363.79999999999995" y="257" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="402.4" y="267" class="t-muted" font-size="8" text-anchor="middle">先登记，再提交</text>
+        <g data-detail="context" data-edge-from="ledger" data-edge-to="dispatch" data-edge-label="并发槽位 · priority · queue metadata" data-edge-key="0" data-edge-id="admit">
+          <rect x="311" y="257" width="182.79999999999998" height="14" rx="3" class="c-mask"/>
+          <text x="402.4" y="267" class="t-muted" font-size="8" text-anchor="middle">并发槽位 · priority · queue metadata</text>
         </g>
         <g data-detail="context" data-edge-from="worker" data-edge-to="ledger" data-edge-label="Side effect ID · phase=checkpoint" data-edge-key="1" data-edge-id="checkpoint">
           <rect x="446.2" y="48" width="168.4" height="14" rx="3" class="c-mask"/>
@@ -5691,6 +5691,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <ul>
           <li>Core transport 的 worker 提交以 bypassPermissions 执行，可运行任意命令；该模式不是只读 allowlist 或 OS 沙箱。运行结束即关闭 ACP 会话，普通用户 turn 不继承该权限；旧 Channel worker 保持交互审批。</li>
           <li>终态 run 仅过期该 thread/run 尚待处理的 agent approval，并在失败诊断保留脱敏审批 ID 与命令摘要。task info 仅在当前审批可操作时返回 blockedReason=pending_approval；待批五分钟后向 owner 会话排队一次提醒，发送前重新确认状态。</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot violet"></div>
+          <h3>队列状态与优先级可见</h3>
+        </div>
+        <ul>
+          <li>排队项显示原因、阻塞委派、位置和进入时间。priority 0–100 只调整尚未派发的顺序，不抢占正在运行的任务。</li>
         </ul>
       </div>
     </div>
