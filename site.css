@@ -1,0 +1,144 @@
+/* 白色画布上的蓝色等高线环绕一段可切换的任务记录。 */
+:root {
+  color-scheme:light;
+  --paper:#fff; --ink:#1d1d1f; --secondary:#535862; --blue:#0066cc; --link:#0071e3;
+  --line:#e2e6ec; --mist:#f5f5f7; --ice:#eaf3ff; --done:#16724f;
+  --text:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,Menlo,monospace;
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p,figure {margin:0}
+body {color:var(--ink);background:var(--paper);font:16px/1.6 var(--text);-webkit-font-smoothing:antialiased}
+a {color:inherit;text-decoration:none}
+button {font:inherit;color:inherit;cursor:pointer}
+a:hover,button:hover {color:var(--blue)}
+:focus-visible {outline:3px solid var(--blue);outline-offset:4px}
+.wrap {width:min(1120px,90%);margin:auto}
+header,nav,.brand,.actions,.bar,.identity,.tabs,.task,footer,.platforms {display:flex;align-items:center}
+header,footer,.bar {justify-content:space-between}
+header {min-height:76px}
+.brand {gap:8px;font-size:22px;font-weight:700;letter-spacing:-.8px}
+.brand img {width:37px}
+nav {gap:33px;font-size:14px;font-weight:500}
+nav a {padding:10px 0}
+nav .github {display:flex;align-items:center;gap:7px}
+.github svg {width:18px;fill:currentColor}
+.hero {position:relative;isolation:isolate;overflow:hidden;text-align:center;padding:72px 0 80px}
+canvas {position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+h1 {font-size:clamp(42px,5.2vw,78px);font-weight:650;line-height:1.2;letter-spacing:-.035em;text-wrap:balance}
+h1 strong {color:var(--blue);font-weight:inherit;white-space:nowrap}
+.lead {margin:22px auto 0;font-size:clamp(17px,1.5vw,21px);line-height:1.64;color:var(--secondary);text-wrap:balance}
+.actions {justify-content:center;gap:25px;margin:30px 0 58px}
+.cta,.more {display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:500;min-height:48px}
+.cta {padding:0 23px;border-radius:30px;background:var(--link);color:var(--paper)}
+.cta:hover {color:var(--paper);background:var(--blue)}
+.more {color:var(--blue)}
+.more:hover {text-decoration:underline}
+.demo {width:min(820px,89%);margin:auto;text-align:left;scroll-margin-top:36px;background:var(--paper);border:1px solid #d3dbe6;border-radius:21px;box-shadow:0 28px 62px -18px #1e477839;overflow:hidden}
+.bar {padding:13px 22px;border-bottom:1px solid var(--line);gap:14px}
+.identity {gap:8px;font-weight:600;font-size:15px}
+.identity img {width:27px}
+.tabs {gap:2px;background:var(--mist);padding:3px;border-radius:10px}
+.tabs button {border:1px solid transparent;font-size:13px;background:none;border-radius:8px;padding:5px 14px;white-space:nowrap}
+.tabs [aria-pressed=true] {background:var(--paper);border-color:var(--line);color:var(--blue);font-weight:600}
+.conversation {padding:26px 46px 30px}
+.request {width:fit-content;max-width:90%;margin-left:auto;background:var(--ice);padding:11px 18px;border-radius:16px 16px 4px 16px;font-size:15px}
+.reply {display:flex;gap:13px;margin-top:20px}
+.avatar {width:32px;height:32px;flex:none}
+.answer {flex:1;min-width:0}
+.answer h2 {font-size:15px;line-height:30px;font-weight:600}
+.answer small {color:var(--secondary);font-size:12px;margin-left:8px;font-weight:400}
+.tasks {margin:9px 0 15px;border:1px solid var(--line);border-radius:12px}
+.task {padding:12px 16px;font-size:14px;gap:12px}
+.task + .task {border-top:1px solid var(--line)}
+.agent {display:flex;align-items:center;gap:9px;min-width:145px;font-weight:600}
+.icon {line-height:24px;width:24px;background:var(--mist);border-radius:6px;color:var(--ink);text-align:center;font-family:var(--mono)}
+.task:nth-child(2) .icon {background:#fff0e8;color:#aa4820}
+.task:nth-child(3) .icon {background:var(--ice);color:var(--blue)}
+.job {color:var(--secondary)}
+.status {margin-left:auto;color:var(--done);font-size:12px;white-space:nowrap}
+.result {font-size:15px}
+.story {max-width:960px;padding:100px 0 108px}
+.story h2,.download h2 {font-size:clamp(32px,3.5vw,50px);line-height:1.25;letter-spacing:-.04em;font-weight:650}
+.story h2 {margin-bottom:38px}
+details {border-top:1px solid var(--line);padding:21px 0}
+details:last-child {border-bottom:1px solid var(--line)}
+summary {cursor:pointer;list-style:none;font-size:21px;font-weight:550;display:flex;justify-content:space-between;align-items:center}
+summary::-webkit-details-marker {display:none}
+summary:after {content:"+";font-size:26px;color:var(--blue);font-weight:400}
+details[open] summary:after {content:"−"}
+details p {max-width:650px;margin:12px 40px 6px 0;color:var(--secondary);font-size:17px}
+.download {background:var(--mist);text-align:center;padding:84px 20px}
+.download img {width:76px;margin-bottom:12px}
+.platforms {justify-content:center;gap:15px;flex-wrap:wrap;margin:30px 0 16px}
+.download .more {font-size:14px}
+footer {font-size:13px;color:var(--secondary);padding:26px 0;gap:14px;flex-wrap:wrap}
+@media(max-width:760px) {
+  header {min-height:65px}
+  nav {gap:16px;font-size:13px}
+  .brand {font-size:19px;gap:4px}
+  .brand img {width:31px}
+  .hero {padding:52px 0 50px}
+  h1 {font-size:clamp(34px,7.7vw,53px)}
+  h1 strong {display:block}
+  .lead {padding:0 7%;font-size:16px;margin-top:18px}
+  .lead br {display:none}
+  .actions {margin:24px 0 40px;gap:15px;flex-wrap:wrap}
+  .cta,.more {font-size:15px}
+  .demo {width:92%;border-radius:16px}
+  .bar {padding:12px;flex-wrap:wrap;gap:9px}
+  .identity {font-size:14px}
+  .tabs {width:100%}
+  .tabs button {flex:1;padding:7px 3px;font-size:13px}
+  .conversation {padding:17px 14px 22px}
+  .request,.result {font-size:14px}
+  .reply {margin-top:12px;gap:6px}
+  .avatar {display:none}
+  .task {display:grid;grid-template-columns:1fr auto;gap:4px;padding:10px 12px}
+  .agent {min-width:0}
+  .job {grid-column:1/-1;font-size:13px}
+  .status {grid-column:2;grid-row:1}
+  .story {padding:65px 0}
+  summary {font-size:18px}
+  details p {font-size:15px}
+  .download {padding:55px 15px}
+}
+@media(max-width:525px) {nav a:first-child,.github svg {display:none}nav {gap:13px}}
+#devices {scroll-margin-top:24px}
+#devices > p {max-width:780px}
+.mesh {margin:24px 0 8px;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.mesh .bar {background:var(--paper)}
+.mesh .bar span {font-size:13px;color:var(--secondary)}
+.network {padding:24px 5% 22px;text-align:center;background:radial-gradient(#dbe5f2 .8px,transparent 1px) 0 0/15px 15px,#f7faff}
+.hub {display:inline-flex;align-items:center;gap:8px;background:var(--paper);padding:8px 16px;border:1px solid #b4d4f9;border-radius:13px;font-size:15px;font-weight:600}
+.hub img {width:28px}
+.routes,.nodes {display:grid;grid-template-columns:repeat(3,1fr)}
+.routes {height:54px}
+.routes i {position:relative;color:#b7c8db}
+.routes i:before,.routes i:after {content:"";position:absolute}
+.routes i:before {top:0;left:50%;height:100%;border-left:2px solid currentColor}
+.routes i:first-child:before,.routes i:last-child:before {top:45%;height:55%;width:100%;border-top:2px solid currentColor;border-radius:14px 0 0}
+.routes i:last-child:before {left:auto;right:calc(50% - 2px);transform:scaleX(-1)}
+.routes i:after {left:calc(50% - 3px);bottom:-3px;width:8px;height:8px;background:currentColor;border-radius:50%}
+.routes i.selected {color:var(--link);z-index:1}
+.routes {position:relative}
+.routes:before {content:"";position:absolute;left:50%;top:0;height:47%;border-left:2px solid var(--link);z-index:2}
+.nodes button {display:grid;justify-items:center;gap:5px;padding:16px 4px 13px;margin:0 6%;background:var(--paper);border:1px solid var(--line);border-radius:14px;font-weight:600;font-size:15px}
+.nodes button[aria-pressed=true] {border-color:var(--link);box-shadow:0 0 0 2px #0071e321;color:var(--blue)}
+.nodes button:hover {border-color:var(--blue)}
+.nodes small {font-size:13px;font-weight:400;color:var(--secondary)}
+.nodes svg {width:54px;height:46px;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.mesh-report {padding:20px 30px;display:grid;grid-template-columns:1fr 1fr;gap:14px 24px;font-size:15px}
+.mesh-report span {display:block;color:var(--secondary);font-size:13px;margin-bottom:3px}
+.receipt {grid-column:1/-1;border-top:1px solid var(--line);padding-top:14px}
+.receipt span {color:var(--done);font-weight:600}
+@media(max-width:650px) {
+  #devices > p {margin-right:0}
+  .network {padding:19px 5px}
+  .nodes button {font-size:13px;margin:0 3px;padding:14px 0 10px}
+  .nodes small {font-size:11px}
+  .nodes svg {width:42px;height:36px}
+  .mesh-report {grid-template-columns:1fr;padding:17px;gap:12px;font-size:14px}
+  .mesh .bar {gap:4px}
+  .mesh .bar span {font-size:12px}
+}

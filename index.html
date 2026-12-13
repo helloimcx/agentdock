@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentDock · 多 Agent 协作平台</title>
+<meta name="description" content="让你的 AI Agent 组队工作。切换协作场景和执行设备，了解管家如何分派任务、跟踪进度并汇总结果。下载 macOS 或 Windows 桌面版。">
+<link rel="icon" href="agentdock.svg">
+<link rel="canonical" href="https://helloimcx.github.io/agentdock/">
+<meta property="og:title" content="AgentDock · 让你的 AI Agent 组队工作">
+<meta property="og:description" content="把任务交给管家，在不同工作区和设备上协作，回到飞书查看结果。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://helloimcx.github.io/agentdock/">
+<link rel="stylesheet" href="./site.css">
+<script src="./site.js" defer></script>
+</head>
+<body id="top">
+<header class="wrap">
+  <a class="brand" href="#top"><img src="agentdock.svg" alt="">AgentDock</a>
+  <nav aria-label="主导航">
+    <a href="#demo">场景演示</a><a href="https://github.com/helloimcx/agentdock#readme">文档</a>
+    <a class="github" href="https://github.com/helloimcx/agentdock"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.81.06 1.23.83 1.23.83.72 1.23 1.88.88 2.34.67.07-.52.28-.88.51-1.08-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.21-.35-1.02.08-2.12 0 0 .67-.21 2.2.82A7.7 7.7 0 0 1 8 3.84c.68 0 1.36.09 2 .27 1.53-1.03 2.2-.82 2.2-.82.43 1.1.16 1.91.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.88 3.76-3.66 3.96.29.25.54.74.54 1.49v2.19c0 .22.15.47.55.39A8 8 0 0 0 8 0Z"/></svg>GitHub</a>
+    <a href="#get">下载</a>
+  </nav>
+</header>
+<main>
+  <section class="hero">
+    <canvas aria-hidden="true"></canvas>
+    <h1>让你的 AI Agent <strong>组队工作</strong></h1>
+    <p class="lead">在飞书里说出目标，AgentDock 管家就能把任务分给不同的 Agent。<br>它跟进进度、汇总结果，需要你做决定时再来找你。</p>
+    <div class="actions">
+      <a class="cta" href="#get"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载 AgentDock</a>
+      <a class="more" href="#demo">看它如何协作 ›</a>
+    </div>
+    <figure id="demo" class="demo" aria-label="多 Agent 协作示例">
+      <div class="bar">
+        <div class="identity"><img src="agentdock.svg" alt="">管家协作示例</div>
+        <div class="tabs" role="group" aria-label="切换任务场景">
+          <button aria-pressed="true">版本发布</button>
+          <button aria-pressed="false">用户反馈</button>
+          <button aria-pressed="false">每周简报</button>
+        </div>
+      </div>
+      <div class="conversation" aria-live="polite">
+        <p class="request">帮我看看今天能不能发版，把风险和更新说明一起给我。</p>
+        <div class="reply">
+          <img class="avatar" src="agentdock.svg" alt="">
+          <div class="answer">
+            <h2>AgentDock 管家 <small>飞书</small></h2>
+            <div class="tasks">
+              <div class="task"><span class="agent"><span class="icon" aria-hidden="true">⌘</span>Codex</span><span class="job">核对代码变更与测试结果</span><span class="status">✓ 已完成</span></div>
+              <div class="task"><span class="agent"><span class="icon" aria-hidden="true">✳</span>Claude Code</span><span class="job">检查兼容性与升级风险</span><span class="status">✓ 已完成</span></div>
+              <div class="task"><span class="agent"><span class="icon" aria-hidden="true">π</span>Pi</span><span class="job">整理面向用户的更新说明</span><span class="status">✓ 已完成</span></div>
+            </div>
+            <p class="result">建议暂缓发布。Windows 升级测试还有一项失败，更新说明已整理好。</p>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </section>
+  <section class="wrap story">
+    <h2>你来定目标，管家来跟进。</h2>
+    <details open><summary>让每个 Agent 在自己的项目里工作</summary><p>把负责不同项目的 Agent 接给管家。比如准备发版时，让工程项目里的 Codex 检查测试，让文档项目里的 Pi 整理更新说明。你可以回到各自的会话查看细节。</p></details>
+    <details open id="devices">
+      <summary>让任务在合适的设备上执行</summary>
+      <p>用 Mesh 把 Mac、Windows、Linux 和 Android 设备连起来。为每个工作区选好执行设备，Agent 就能使用那台设备上的文件和工具。共享哪些目录、是否允许执行命令，都由你决定。</p>
+      <figure class="mesh" aria-label="设备协作示例">
+        <figcaption class="bar"><strong>设备协作示例</strong><span>选择设备，查看任务</span></figcaption>
+        <div class="network">
+          <div class="hub"><img src="agentdock.svg" alt="">AgentDock 管家</div>
+          <div class="routes" aria-hidden="true"><i></i><i class="selected"></i><i></i></div>
+          <div class="nodes" role="group" aria-label="选择示例设备">
+            <button aria-pressed="false">
+              <svg viewBox="0 0 60 48" aria-hidden="true"><rect x="7" y="5" width="46" height="31" rx="3"/><path d="M2 37h56l-4 5H6zM24 37h12M13 30l10-9 6 5 10-12 8 7"/><circle cx="19" cy="14" r="2"/></svg>
+              Mac<small>设计资料</small>
+            </button>
+            <button aria-pressed="true">
+              <svg viewBox="0 0 60 48" aria-hidden="true"><rect x="4" y="4" width="52" height="33" rx="4"/><path d="M21 44h18m-12-7-2 7m8-7 2 7M4 31h52M19 13l6 5-6 5m11 0h10"/></svg>
+              Windows<small>升级测试</small>
+            </button>
+            <button aria-pressed="false">
+              <svg viewBox="0 0 60 48" aria-hidden="true"><rect x="18" y="2" width="24" height="44" rx="5"/><path d="M27 6h6m-6 36h6M24 22l4 4 8-9"/></svg>
+              Android<small>真机验收</small>
+            </button>
+          </div>
+        </div>
+        <div class="mesh-report" aria-live="polite" aria-atomic="true">
+          <div><span>工作区任务</span><div id="assignment">桌面端 · 从旧版本升级并检查启动</div></div>
+          <div><span>设备授权</span><div id="access">共享安装包目录，已允许执行命令</div></div>
+          <div class="receipt"><span>↳ 管家收到的结果</span><div id="outcome">升级后首次启动失败。测试机已返回错误日志，建议先排查再发版。</div></div>
+        </div>
+      </figure>
+    </details>
+    <details><summary>把进度和结果送回你常用的对话</summary><p>在飞书里把任务交给管家，长任务可以持续跟进。遇到需要审批的操作时，你能看到原因并决定是否继续。每周简报一类的固定工作，还可以配置定时投递。</p></details>
+  </section>
+  <section class="download" id="get">
+    <img src="agentdock.svg" alt="">
+    <h2>开始组建你的 Agent 团队</h2>
+    <div class="platforms">
+      <a class="cta" href="https://github.com/helloimcx/agentdock/releases/download/v0.1.98/AgentDock-0.1.98-arm64.dmg">下载 macOS 版 · Apple 芯片</a>
+      <a class="cta" href="https://github.com/helloimcx/agentdock/releases/download/v0.1.98/AgentDock-0.1.98-x64.exe">下载 Windows 版 · x64</a>
+    </div>
+    <a class="more" href="https://github.com/helloimcx/agentdock/releases">v0.1.98 · 查看所有版本 ›</a>
+  </section>
+</main>
+<footer class="wrap"><a href="#top">AgentDock ↑</a><a href="https://github.com/helloimcx/agentdock/blob/main/LICENSE.md">PolyForm Noncommercial 1.0.0</a></footer>
+</body>
+</html>
