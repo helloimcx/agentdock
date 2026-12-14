@@ -551,7 +551,10 @@ export class ButlerService {
     return { ...task, delegations: task.delegations.map((delegation) => {
       if (delegation.status !== 'queued') return delegation;
       const waitingForWorkspace = delegation.queueReason === 'workspace_busy';
-      const queuePosition = waitingForWorkspace ? queued.findIndex((entry) => entry.id === delegation.id) + 1 : undefined;
+      const queuePosition = waitingForWorkspace
+        ? queued.filter((entry) => entry.workspaceId === delegation.workspaceId)
+          .findIndex((entry) => entry.id === delegation.id) + 1
+        : undefined;
       const blockingDelegation = waitingForWorkspace
         ? activeSubmissions.flatMap((submission) => ownerDelegations.filter((candidate) => candidate.id !== delegation.id
           && candidate.threadId === submission.threadId && candidate.workspaceId === delegation.workspaceId))[0]

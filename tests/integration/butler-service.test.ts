@@ -1747,3 +1747,30 @@ test('issue #298: queued work exposes blocker, position and age, and dispatches 
   } finally { f.close(); }
 });
 
+test('issue #298 review: queue position ignores pending work in other workspaces', async () => {
+  const f = fixture();
+  try {
+    const profile = await f.service.configure({
+      transport: 'core', managerBotId: BOTS.manager.id,
+      trackingPolicy: { defaultCheckIntervalSeconds: 60, checkBudget: 5, deadlineSeconds: 3600, maxWorkspaceConcurrency: 1 },
+      managedBots: [{ botId: BOTS.research.id }, { botId: BOTS.development.id }],
+    });
+    const researchHolder = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:research-holder',
+      title: 'Research holder', assignments: [{ key: 'holder', botId: BOTS.research.id, title: 'Holder', prompt: 'Hold research slot.' }] });
+    const researchQueue = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:research-queue',
+      title: 'Research queue', assignments: [{ key: 'queued', botId: BOTS.research.id, title: 'Queued', prompt: 'Wait for research.', priority: 1 }] });
+    const developmentHolder = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:development-holder',
+      title: 'Development holder', assignments: [{ key: 'holder', botId: BOTS.development.id, title: 'Holder', prompt: 'Hold development slot.' }] });
+    const developmentQueue = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:development-queue',
+      title: 'Development queue', assignments: [{ key: 'queued', botId: BOTS.development.id, title: 'Queued', prompt: 'Wait for development.', priority: 10 }] });
+
+    const researchQueued = f.service.get(researchQueue.id, profile.threadId).delegations[0]!;
+    const developmentQueued = f.service.get(developmentQueue.id, profile.threadId).delegations[0]!;
+    assert.equal(researchQueued.queuePosition, 1);
+    assert.equal(developmentQueued.queueReason, 'workspace_busy');
+    assert.equal(developmentQueued.queuePosition, 1);
+    assert.ok(researchHolder.delegations[0]?.runId);
+    assert.ok(developmentHolder.delegations[0]?.runId);
+  } finally { f.close(); }
+});
+
