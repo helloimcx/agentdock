@@ -192,7 +192,8 @@ export class ButlerStore {
     const now = new Date().toISOString();
     const transport = resolvedAssignments[0]?.transport || 'channel';
     const task: ButlerTask = { id: `butler-task:${randomUUID()}`, ownerThreadId: input.ownerThreadId, title: input.title,
-      completionCriteria: input.completionCriteria, status: 'queued', createdAt: now, updatedAt: now, delegations: [], transport,
+      completionCriteria: input.completionCriteria, completionCriteriaItems: input.completionCriteriaItems,
+      status: 'queued', createdAt: now, updatedAt: now, delegations: [], transport,
       ...(transport === 'core' ? { completionPolicy: 'butler' as const } : {}), trackingPolicy };
     this.db.exec('BEGIN IMMEDIATE');
     try {

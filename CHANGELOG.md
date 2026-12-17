@@ -6,6 +6,10 @@
 
 - [AgentDock 官网](https://helloimcx.github.io/agentdock/)提供管家协作和跨设备执行的交互示例，以及 macOS 和 Windows 安装包下载。
 
+### 2026-12-08
+
+- **Butler 支持分项部分完成报告（#300）**：worker 可按 key 汇报完成、跳过、失败或等待外部条件的项目；管理端按报告版本接受已完成项，未结项留存并可 followup，`lac butler info` 显示接受进度和结构化完成条件。
+
 ### 2026-11-16
 
 - **调度器 CLI 支持一次性任务（#263）**：`lac scheduler add` 新增 `--at "<iso-timestamp>"`（与 `--cron` 互斥、二选一），可创建只触发一次的提醒任务；触发成功后自动停用，不再像"用 cron 模拟一次性"那样在明年同日静默重放。`lac scheduler edit <id>` 现可在 cron 与一次性之间互相切换（`--cron` / `--at`）。`--at` 必须是带时区偏移或 `Z` 的未来 ISO 时间，文本输出以 UTC 显示一次性任务并标记 `(once)`。

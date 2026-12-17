@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/momo/code/agentdock/.git-worktrees/issue-300-handler-20261208/docs/architecture/butler-orchestration.workflow.json",
+    "sha256": "ff3befffe8dda4292cf89d7351f3d2690adbbfcec9d09f582bb195e04885429b",
+    "bytes": 8428
+  },
+  "artifact": {
+    "path": "/Users/momo/code/agentdock/.git-worktrees/issue-300-handler-20261208/docs/architecture/butler-orchestration.html",
+    "sha256": "dbe5f404de7d892ed4b39755b7772939fd7e298d38dd17c5b8d0f6a78a776090",
+    "bytes": 832540
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/momo/code/agentdock/.git-worktrees/issue-300-handler-20261208/docs/architecture/butler-orchestration.review-5/butler-orchestration.finalize.json",
+    "summaryReceipt": "/Users/momo/code/agentdock/.git-worktrees/issue-300-handler-20261208/docs/architecture/butler-orchestration.review-5/butler-orchestration.finalize-summary.json",
+    "browserCheckReceipt": "/Users/momo/code/agentdock/.git-worktrees/issue-300-handler-20261208/docs/architecture/butler-orchestration.review-5/butler-orchestration.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.3.5",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.5",
+    "severity": "normal",
+    "summary": "Fixes the macOS Chrome disk leak in visual-check, speeds up Architecture routing ~28%, adds Thai locale, and ships Light-DOM Explainer and layout updates.",
+    "checkedAt": "2026-12-06T19:18:47.891Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.3.5. A previous check at 2026-12-06T19:18:47.891Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.5. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1730,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}
