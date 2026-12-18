@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LocalAiCoreServer } from '../../apps/daemon/src/runtime/server.js';
@@ -37,7 +37,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: input.params.sessionId, update: {
         sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Verified fixture result for ' + process.env.LOCAL_AI_WORKSPACE_ID
           + '; Butler capability=' + (process.env.AGENTDOCK_BUTLER_CONTEXT_TOKEN
-            ? createHash('sha256').update(process.env.AGENTDOCK_BUTLER_CONTEXT_TOKEN).digest('hex').slice(0, 12) : 'none') }
+            ? createHash('sha256').update(process.env.AGENTDOCK_BUTLER_CONTEXT_TOKEN).digest('hex').slice(0, 12) : 'none')
+          + '; Butler callback=' + (process.env.AGENTDOCK_BUTLER_CALLBACK_TOKEN || 'none') }
       } } });
       send({ jsonrpc: '2.0', id: input.id, result: { stopReason: 'end_turn' } });
     }
@@ -45,7 +46,8 @@ for await (const line of createInterface({ input: process.stdin })) {
     const outcome = input.result?.outcome?.outcome || 'missing';
     send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'controlled-session', update: {
       sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Permission=' + outcome + '; launchMode=' + permissionMode
-        + '; workspace=' + process.env.LOCAL_AI_WORKSPACE_ID }
+        + '; workspace=' + process.env.LOCAL_AI_WORKSPACE_ID
+        + '; Butler callback=' + (process.env.AGENTDOCK_BUTLER_CALLBACK_TOKEN || 'none') }
     } } });
     send({ jsonrpc: '2.0', id: pendingPromptId, result: { stopReason: 'end_turn' } });
     pendingPromptId = undefined;
@@ -172,6 +174,40 @@ test('real Butler HTTP and CLI delegate through ACP processes, persist facts, sc
     const coreRunContent = store.getThread(coreDelegation.threadId!, []).messages
       .filter((message) => message.role === 'assistant').map((message) => message.content).join('\n');
     assert.match(coreRunContent, /Permission=selected; launchMode=bypassPermissions/);
+    const callbackToken = coreRunContent.match(/Butler callback=([A-Za-z0-9_-]+)/)?.[1];
+    assert.ok(callbackToken, 'Core worker runs receive a device callback capability');
+    await service.reconcile();
+    const lateReport = await request('POST', '/butler/report', {
+      taskId: 'butler-task:forged-owner:00000000-0000-4000-8000-000000000000',
+      delegationId: 'butler-delegation:forged-owner:00000000-0000-4000-8000-000000000000',
+      report: { schemaVersion: 1, phase: 'final', requestId: 'callback:report:issue-301', outcome: 'succeeded', summary: 'Device-side process finished.' },
+    }, { 'x-agentdock-butler-callback': callbackToken });
+    assert.equal(lateReport.status, 200, JSON.stringify(lateReport.payload));
+    assert.equal(lateReport.payload.data.task.id, coreTaskId, 'caller-supplied IDs cannot redirect the callback');
+    assert.equal(lateReport.payload.data.delegation.id, coreDelegation.id);
+    assert.equal(lateReport.payload.data.delegation.status, 'reviewing');
+    assert.equal((await request('POST', '/butler/report', {
+      report: { schemaVersion: 1, phase: 'final', requestId: 'callback:report:issue-301', outcome: 'succeeded', summary: 'Device-side process finished.' },
+    }, { 'x-agentdock-butler-callback': callbackToken })).status, 200, 'exact retries are idempotent');
+    assert.equal((await request('POST', '/butler/report', {
+      report: { schemaVersion: 1, phase: 'checkpoint', requestId: 'callback:checkpoint:after-final', outcome: 'waiting_external', summary: 'Too late' },
+    }, { 'x-agentdock-butler-callback': callbackToken })).status, 409, 'a final callback freezes later checkpoints');
+    assert.equal((await request('POST', '/butler/report', { report: { schemaVersion: 1 } }, {
+      'x-agentdock-butler-callback': 'forged',
+    })).status, 403, 'unknown callback capabilities cannot submit reports');
+    const callbackHash = createHash('sha256').update(callbackToken).digest('hex');
+    const capabilityExpires = (store as any).db.prepare('SELECT expires_at FROM butler_report_capabilities WHERE token_hash=?').get(callbackHash).expires_at as string;
+    (store as any).db.prepare('UPDATE butler_report_capabilities SET expires_at=? WHERE token_hash=?')
+      .run(new Date(Date.now() - 1000).toISOString(), callbackHash);
+    assert.equal((await request('POST', '/butler/report', {
+      report: { schemaVersion: 1, phase: 'final', requestId: 'callback:report:issue-301-late', outcome: 'failed', summary: 'Late retry' },
+    }, { 'x-agentdock-butler-callback': callbackToken })).status, 403, 'expired callback capabilities cannot report');
+    (store as any).db.prepare('UPDATE butler_report_capabilities SET expires_at=? WHERE token_hash=?').run(capabilityExpires, callbackHash);
+    store.butler.updateDelegation(coreDelegation.id, { operationId: 'butler-operation:replacement' });
+    assert.equal((await request('POST', '/butler/report', {
+      report: { schemaVersion: 1, phase: 'final', requestId: 'callback:report:stale-op', outcome: 'failed', summary: 'Stale operation' },
+    }, { 'x-agentdock-butler-callback': callbackToken })).status, 403, 'a superseded operation callback is rejected');
+    store.butler.updateDelegation(coreDelegation.id, { operationId: coreDelegation.operationId });
     assert.ok(!store.listRunApprovals(coreDelegation.threadId!, coreDelegation.runId!).some((approval) => approval.status === 'pending'));
     assert.notEqual(store.getThreadRow(coreDelegation.threadId!)?.agent_mode, 'bypassPermissions',
       'the worker launch mode must not persist to the worker thread');

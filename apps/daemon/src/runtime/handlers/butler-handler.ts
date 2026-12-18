@@ -14,6 +14,11 @@ function ownerFromUrl(url: URL): string {
 }
 
 export function registerButlerHandlers(map: Map<string, RouteHandler>, service: ButlerService): void {
+  map.set('butler.report.callback', async (_route, req, res) => {
+    const capability = String(req.headers['x-agentdock-butler-callback'] || '').trim();
+    if (!capability) throw new RequestValidationError('A Core-issued Butler report capability is required.');
+    json(res, 200, await service.runWorkerReportCallback(await readJsonBody(req, BODY_LIMIT), capability));
+  });
   map.set('butler.bots.list', async (_route, _req, res) => {
     json(res, 200, { bots: await service.listBots() });
   });

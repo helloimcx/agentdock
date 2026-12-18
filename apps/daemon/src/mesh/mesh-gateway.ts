@@ -212,15 +212,16 @@ export class MeshGateway {
   }
 
   dispatch(input: MeshExecutionInput) {
+    const { deviceReportCallback, ...persistedInput } = input;
     if (input.operationId) {
       const existing = this.store.getOperation(input.operationId);
-      if (existing) return this.store.createExecutionOnce(input).execution;
+      if (existing) return this.store.createExecutionOnce(persistedInput).execution;
     }
     const session = this.sessions.get(input.nodeId);
     if (!session || session.socket.readyState !== WebSocket.OPEN) throw new MeshError('Device is offline.', 409);
     if (!session.node.capabilities.includes(input.capability)) throw new MeshError('Device capability is not authorized or available.', 403);
     if (this.pending.size >= 256) throw new MeshError('Mesh request capacity reached.', 429);
-    const { execution: request, created } = this.store.createExecutionOnce(input, session.features.has('execution-receipts-v1'));
+    const { execution: request, created } = this.store.createExecutionOnce(persistedInput, session.features.has('execution-receipts-v1'));
     if (!created) return request;
     const timer = setTimeout(() => {
       this.sendCancel(request.id, input.nodeId);
@@ -228,7 +229,10 @@ export class MeshGateway {
     }, input.timeoutMs ?? 30_000);
     timer.unref();
     this.pending.set(request.id, { nodeId: input.nodeId, timer });
-    this.send(session.socket, { version: 1, type: 'execute', request });
+    this.send(session.socket, { version: 1, type: 'execute', request: {
+      ...request,
+      ...(deviceReportCallback ? { deviceReportCallback } : {}),
+    } });
     return request;
   }
 

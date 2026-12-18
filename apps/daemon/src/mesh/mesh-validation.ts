@@ -75,8 +75,24 @@ export function executionInput(value: unknown): MeshExecutionInput {
   if (JSON.stringify(args).length > maxArgsLength) {
     throw new MeshError(cap === 'filesystem.write' ? 'Arguments exceed 2 MiB.' : 'Arguments exceed 64 KiB.');
   }
+  const callback = input.deviceReportCallback === undefined ? undefined : deviceReportCallback(input.deviceReportCallback);
   return {
     nodeId: text(input.nodeId, 100), capability: cap, args, timeoutMs: Number(timeoutMs),
+    ...(callback ? { deviceReportCallback: callback } : {}),
     operationId: operationId(input.operationId),
   };
+}
+
+function deviceReportCallback(value: unknown): { coreApiBase: string; token: string } {
+  const input = record(value);
+  const coreApiBase = text(input.coreApiBase, 2048).replace(/\/+$/, '');
+  const token = text(input.token, 128);
+  let url: URL;
+  try { url = new URL(coreApiBase); }
+  catch { throw new MeshError('Butler callback Core API base is invalid.'); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash
+    || !url.pathname.endsWith('/api/local/v1') || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    throw new MeshError('Butler callback context is invalid.');
+  }
+  return { coreApiBase: url.toString().replace(/\/+$/, ''), token };
 }

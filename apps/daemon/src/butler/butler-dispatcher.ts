@@ -308,7 +308,7 @@ export class ButlerDispatcher {
         this.store.butler.updateDelegation(delegation.id, { threadId });
       }
       const runId = `butler:worker:${operation.id}`;
-      const instruction = `${content}\n\n用户目标完成条件：${task.completionCriteria || '请根据用户目标明确说明完成条件和证据。'}\n管家委派上下文：目标「${task.title}」，子目标「${delegation.title}」。你只负责当前子目标，在这个独立工作线程中执行，不要联系用户或其他机器人。\n创建外部任务或产生其他不可逆副作用后，尽快运行 lac butler report --phase checkpoint --outcome waiting_external --summary "..." --request-id "${operation.id}:checkpoint-1" 并保存实际外部任务 ID。每轮结束再运行 lac butler report --phase final --outcome <succeeded|waiting_external|needs_input|failed> --summary "..." --request-id "${operation.id}:report"。一轮运行成功不代表用户目标完成；只有确实满足完成条件后才报告 succeeded，并附可观察证据。管家会核验最终报告。`;
+      const instruction = `${content}\n\n用户目标完成条件：${task.completionCriteria || '请根据用户目标明确说明完成条件和证据。'}\n管家委派上下文：目标「${task.title}」，子目标「${delegation.title}」。你只负责当前子目标，在这个独立工作线程中执行，不要联系用户或其他机器人。\n创建外部任务或产生其他不可逆副作用后，尽快运行 lac butler report --phase checkpoint --outcome waiting_external --summary "..." --request-id "${operation.id}:checkpoint-1" 并保存实际外部任务 ID。每轮结束再运行 lac butler report --phase final --outcome <succeeded|waiting_external|needs_input|failed> --summary "..." --request-id "${operation.id}:report"。如果设备端后台进程会在本轮结束后继续运行，不要让 Agent run 空转等待；子进程继承的 AGENTDOCK_BUTLER_CALLBACK_TOKEN 可在有效期内 POST 回报，格式见 Butler Skill。回调仅能报告这个 operation，不是业务验收。一轮运行成功不代表用户目标完成；只有确实满足完成条件后才报告 succeeded，并附可观察证据。管家会核验最终报告。`;
       const recovered = this.store.submissions.byRequestId(runId).find((entry) => entry.threadId === threadId);
       const sent = recovered || await this.router.sendThreadMessage(threadId, instruction, {
         requestId: runId,
@@ -459,6 +459,15 @@ export class ButlerDispatcher {
       approvalIds: [],
       blockedReason: settlement.status === 'waiting_external' ? 'waiting_external' : undefined,
     });
+  }
+
+  settleWorkerCallbackReport(taskId: string, delegationId: string, operationId: string) {
+    const task = this.store.butler.get(taskId);
+    const delegation = task?.delegations.find((entry) => entry.id === delegationId && entry.operationId === operationId);
+    const operation = this.store.butler.operations(delegationId).find((entry) => entry.id === operationId);
+    if (!delegation || !operation?.report) return false;
+    this.settleReportedCoreRun(delegation, operation, operation.report);
+    return true;
   }
 
   private async dispatchFollowupIfReady(task: ButlerTask, delegation: ButlerDelegation) {

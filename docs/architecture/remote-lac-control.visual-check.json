@@ -5,10 +5,12 @@
   "evidenceKind": "automated-browser",
   "status": "pass",
   "visualReview": "pending",
+  "provenance": "current",
+  "deliveryReceiptId": "b0f06041-af32-4b69-991b-52d6cc100af6",
   "artifact": {
-    "path": "/Users/momo/.codex/worktrees/remote-lac-routing/agentdock/docs/architecture/remote-lac-control.html",
-    "sha256": "9532bb59d4c56ba436f34119041534bf2536053466cc158e87bc38f3b4d0ec21",
-    "bytes": 707516
+    "path": "/Users/momo/code/agentdock/.git-worktrees/issue-301-handler-20261207/docs/architecture/remote-lac-control.html",
+    "sha256": "23c24d7f470f15647e71a6a3495aed4cdaaaa0219f2735613dae807df566713c",
+    "bytes": 816853
   },
   "state": {
     "detail": "read",
@@ -21,6 +23,7 @@
   "diagnostics": [],
   "containment": {
     "status": "pass",
+    "policy": "fit-or-reader-declared-readable-vertical-scroll",
     "viewports": [
       {
         "width": 1440,
@@ -32,23 +35,60 @@
         "scrollHeight": 900,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
+        "pageComposition": {
+          "bodyPaddingPx": 12,
+          "headerPx": 52,
+          "diagramChromePx": 78,
+          "svgPx": 717,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 472,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 257,
+            "spaceAboveNodesPx": 47,
+            "spaceBelowNodesPx": 168
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 51,
+        "viewerChromeReserve": 54,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
@@ -63,23 +103,60 @@
         "scrollHeight": 1000,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
-        "readerWidth": 1491,
-        "diagramWidth": 1461,
+        "readerWidth": 1495,
+        "diagramWidth": 1465,
+        "pageComposition": {
+          "bodyPaddingPx": 64,
+          "headerPx": 60,
+          "diagramChromePx": 84,
+          "svgPx": 780,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 514,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 280,
+            "spaceAboveNodesPx": 51,
+            "spaceBelowNodesPx": 183
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 51,
+        "viewerChromeReserve": 54,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
@@ -94,23 +171,60 @@
         "scrollHeight": 1080,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
-        "readerWidth": 1641,
-        "diagramWidth": 1611,
+        "readerWidth": 1645,
+        "diagramWidth": 1615,
+        "pageComposition": {
+          "bodyPaddingPx": 64,
+          "headerPx": 60,
+          "diagramChromePx": 84,
+          "svgPx": 860,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 567,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 308,
+            "spaceAboveNodesPx": 57,
+            "spaceBelowNodesPx": 202
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 51,
+        "viewerChromeReserve": 54,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
@@ -125,26 +239,110 @@
         "scrollHeight": 1320,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
+        "pageComposition": {
+          "bodyPaddingPx": 64,
+          "headerPx": 68,
+          "diagramChromePx": 94,
+          "svgPx": 996,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 656,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 357,
+            "spaceAboveNodesPx": 66,
+            "spaceBelowNodesPx": 234
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 41,
+        "viewerChromeReserve": 44,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
+      }
+    ]
+  },
+  "themeStates": {
+    "status": "pass",
+    "viewports": [
+      {
+        "width": 1440,
+        "height": 900,
+        "requestedTheme": "light",
+        "resolvedTheme": "light",
+        "ok": true
+      },
+      {
+        "width": 1600,
+        "height": 1000,
+        "requestedTheme": "light",
+        "resolvedTheme": "light",
+        "ok": true
+      },
+      {
+        "width": 1920,
+        "height": 1080,
+        "requestedTheme": "light",
+        "resolvedTheme": "light",
+        "ok": true
+      },
+      {
+        "width": 2048,
+        "height": 1320,
+        "requestedTheme": "light",
+        "resolvedTheme": "light",
+        "ok": true
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "requestedTheme": "dark",
+        "resolvedTheme": "dark",
+        "ok": true
+      },
+      {
+        "width": 2048,
+        "height": 1320,
+        "requestedTheme": "dark",
+        "resolvedTheme": "dark",
+        "ok": true
       }
     ]
   },
@@ -162,23 +360,60 @@
         "scrollHeight": 900,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
+        "pageComposition": {
+          "bodyPaddingPx": 12,
+          "headerPx": 52,
+          "diagramChromePx": 78,
+          "svgPx": 717,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 472,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 257,
+            "spaceAboveNodesPx": 47,
+            "spaceBelowNodesPx": 168
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 51,
+        "viewerChromeReserve": 54,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
@@ -193,23 +428,60 @@
         "scrollHeight": 1000,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
-        "readerWidth": 1491,
-        "diagramWidth": 1461,
+        "readerWidth": 1495,
+        "diagramWidth": 1465,
+        "pageComposition": {
+          "bodyPaddingPx": 64,
+          "headerPx": 60,
+          "diagramChromePx": 84,
+          "svgPx": 780,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 514,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 280,
+            "spaceAboveNodesPx": 51,
+            "spaceBelowNodesPx": 183
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 51,
+        "viewerChromeReserve": 54,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
@@ -224,23 +496,60 @@
         "scrollHeight": 1080,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
-        "readerWidth": 1641,
-        "diagramWidth": 1611,
+        "readerWidth": 1645,
+        "diagramWidth": 1615,
+        "pageComposition": {
+          "bodyPaddingPx": 64,
+          "headerPx": 60,
+          "diagramChromePx": 84,
+          "svgPx": 860,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 567,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 308,
+            "spaceAboveNodesPx": 57,
+            "spaceBelowNodesPx": 202
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 51,
+        "viewerChromeReserve": 54,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
@@ -255,23 +564,60 @@
         "scrollHeight": 1320,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
+        "pageComposition": {
+          "bodyPaddingPx": 64,
+          "headerPx": 68,
+          "diagramChromePx": 94,
+          "svgPx": 996,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 656,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 357,
+            "spaceAboveNodesPx": 66,
+            "spaceBelowNodesPx": 234
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 41,
+        "viewerChromeReserve": 44,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
@@ -291,23 +637,60 @@
         "scrollHeight": 900,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
+        "pageComposition": {
+          "bodyPaddingPx": 12,
+          "headerPx": 52,
+          "diagramChromePx": 78,
+          "svgPx": 717,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 472,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 257,
+            "spaceAboveNodesPx": 47,
+            "spaceBelowNodesPx": 168
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 51,
+        "viewerChromeReserve": 54,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
@@ -322,23 +705,60 @@
         "scrollHeight": 1000,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
-        "readerWidth": 1491,
-        "diagramWidth": 1461,
+        "readerWidth": 1495,
+        "diagramWidth": 1465,
+        "pageComposition": {
+          "bodyPaddingPx": 64,
+          "headerPx": 60,
+          "diagramChromePx": 84,
+          "svgPx": 780,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 514,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 280,
+            "spaceAboveNodesPx": 51,
+            "spaceBelowNodesPx": 183
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 51,
+        "viewerChromeReserve": 54,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
@@ -353,23 +773,60 @@
         "scrollHeight": 1080,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
-        "readerWidth": 1641,
-        "diagramWidth": 1611,
+        "readerWidth": 1645,
+        "diagramWidth": 1615,
+        "pageComposition": {
+          "bodyPaddingPx": 64,
+          "headerPx": 60,
+          "diagramChromePx": 84,
+          "svgPx": 860,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 567,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 308,
+            "spaceAboveNodesPx": 57,
+            "spaceBelowNodesPx": 202
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 51,
+        "viewerChromeReserve": 54,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
@@ -384,23 +841,60 @@
         "scrollHeight": 1320,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
+        "pageComposition": {
+          "bodyPaddingPx": 64,
+          "headerPx": 68,
+          "diagramChromePx": 94,
+          "svgPx": 996,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 656,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 357,
+            "spaceAboveNodesPx": 66,
+            "spaceBelowNodesPx": 234
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 41,
+        "viewerChromeReserve": 44,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light"
@@ -420,23 +914,60 @@
         "scrollHeight": 900,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
+        "pageComposition": {
+          "bodyPaddingPx": 12,
+          "headerPx": 52,
+          "diagramChromePx": 78,
+          "svgPx": 717,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 472,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 257,
+            "spaceAboveNodesPx": 47,
+            "spaceBelowNodesPx": 168
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 51,
+        "viewerChromeReserve": 54,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light",
@@ -452,23 +983,60 @@
         "scrollHeight": 900,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
+        "pageComposition": {
+          "bodyPaddingPx": 12,
+          "headerPx": 52,
+          "diagramChromePx": 78,
+          "svgPx": 717,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 472,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 257,
+            "spaceAboveNodesPx": 47,
+            "spaceBelowNodesPx": 168
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 51,
+        "viewerChromeReserve": 54,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "dark",
@@ -484,23 +1052,60 @@
         "scrollHeight": 1320,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
+        "pageComposition": {
+          "bodyPaddingPx": 64,
+          "headerPx": 68,
+          "diagramChromePx": 94,
+          "svgPx": 996,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 656,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 357,
+            "spaceAboveNodesPx": 66,
+            "spaceBelowNodesPx": 234
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 41,
+        "viewerChromeReserve": 44,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "light",
@@ -516,23 +1121,60 @@
         "scrollHeight": 1320,
         "overflowX": false,
         "overflowY": false,
+        "verticalScrollAccepted": false,
+        "overflowDisposition": "contained",
+        "readerLayout": "adaptive",
+        "readerOverflow": null,
+        "readerFit": null,
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
+        "pageComposition": {
+          "bodyPaddingPx": 64,
+          "headerPx": 68,
+          "diagramChromePx": 94,
+          "svgPx": 996,
+          "cardsPx": 0,
+          "viewBoxHeight": 516
+        },
         "viewBoxWidth": 969,
+        "workflowLanes": [
+          {
+            "frameId": "lane-0",
+            "heightPx": 656,
+            "nodeCount": 6,
+            "nodeIds": [
+              "invoke",
+              "route",
+              "dispatch",
+              "remote_run",
+              "core",
+              "return"
+            ],
+            "nodeSpanPx": 357,
+            "spaceAboveNodesPx": 66,
+            "spaceBelowNodesPx": 234
+          }
+        ],
         "minimumProjectedNodeTextPx": 6.3,
+        "minimumProjectedNonEdgeTextPx": 6.3,
+        "minimumProjectedEdgeTextPx": 8,
         "minimumProjectedNodeText": "会话上下文与 allowlist",
         "minimumProjectedNodeTextDetail": "context",
+        "minimumProjectedNodeTextOwner": {
+          "kind": "node",
+          "id": "dispatch"
+        },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
         "hasLegend": true,
         "hasNavigationDock": true,
         "legendDockIntersectionArea": 0,
         "dockStageIntersectionArea": 0,
-        "dockStageGap": 10.21875,
+        "dockStageGap": 10,
         "requiredDockStageGap": 10,
         "viewerChromeStageOk": true,
-        "viewerChromeReserve": 41,
+        "viewerChromeReserve": 44,
         "viewerChromeActive": true,
         "viewerChromeOk": true,
         "resolvedTheme": "dark",
@@ -543,6 +1185,33 @@
   },
   "sidecars": {
     "receipt": "remote-lac-control.visual-check.json",
-    "contactSheet": "remote-lac-control.visual-check.html"
+    "contactSheet": "remote-lac-control.visual-check.html",
+    "files": [
+      {
+        "sha256": "6b7ab0b8f4e7a4c6de9871f3f6b8d9ada464d225896fa24088ec0d2f59fcf726",
+        "bytes": 1952,
+        "file": "remote-lac-control.visual-check.html"
+      },
+      {
+        "sha256": "eaa40d48633703117603f5fcf7940c60c8ab91607246cdb7bb7df4e2b4b9b3e3",
+        "bytes": 104497,
+        "file": "remote-lac-control.visual-check.1440x900.light.png"
+      },
+      {
+        "sha256": "1e1853e521a4ec78c4cffac46b4f4c9105f300cb3cce900d9ee4e116b338efa7",
+        "bytes": 114725,
+        "file": "remote-lac-control.visual-check.1440x900.dark.png"
+      },
+      {
+        "sha256": "4b212c97c302cf8b3deeb2af08af56390b53ba6399a7ad310990c619b8995a5a",
+        "bytes": 170249,
+        "file": "remote-lac-control.visual-check.2048x1320.light.png"
+      },
+      {
+        "sha256": "543d0193e18f6469c4b29a6981b71009428f379e12182104cbed52ecacd6de73",
+        "bytes": 185798,
+        "file": "remote-lac-control.visual-check.2048x1320.dark.png"
+      }
+    ]
   }
 }

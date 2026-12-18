@@ -62,7 +62,7 @@
       "yOffset": -125,
       "type": "cloud",
       "label": "远程设备 Shell",
-      "sublabel": "普通设备命令"
+      "sublabel": "设备 Shell · 子进程 callback env"
     },
     {
       "id": "return",
@@ -98,7 +98,7 @@
     {
       "from": "route",
       "to": "remote_run",
-      "label": "其他命令"
+      "label": "非 lac 命令 · 按需注入 callback"
     },
     {
       "from": "core",
@@ -109,6 +109,12 @@
       "from": "remote_run",
       "to": "return",
       "label": "Mesh 执行结果"
+    },
+    {
+      "from": "remote_run",
+      "to": "core",
+      "label": "POST /butler/report · operation token",
+      "role": "async"
     }
   ]
 }

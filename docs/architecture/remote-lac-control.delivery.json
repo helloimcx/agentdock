@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "b0f06041-af32-4b69-991b-52d6cc100af6",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/Users/momo/code/agentdock/.git-worktrees/issue-301-handler-20261207/docs/architecture/remote-lac-control.workflow.json",
+  "output": "/Users/momo/code/agentdock/.git-worktrees/issue-301-handler-20261207/docs/architecture/remote-lac-control.html",
+  "specification": {
+    "sha256": "b63298c5cf0a23b8fa83ac320ff99ae0d8d6ea321e97a280c36b0cd5767221ac",
+    "bytes": 2449
+  },
+  "artifact": {
+    "sha256": "23c24d7f470f15647e71a6a3495aed4cdaaaa0219f2735613dae807df566713c",
+    "bytes": 816853
+  }
+}

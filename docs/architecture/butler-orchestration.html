@@ -5274,7 +5274,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <path data-edge-from="dispatch" data-edge-to="worker" data-edge-label="WorkspaceRouter" data-edge-key="6" data-edge-id="execute" data-composition-routing="workflow-v2-auto" data-edge-role="main" data-composition-points="498.4,372;588.4,372" d="M 498.4 372 L 588.4 372" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="check" data-edge-to="dispatch" data-edge-label="查询已有任务，不重复创建" data-edge-key="7" data-edge-id="query" data-composition-routing="workflow-v2-auto" data-edge-role="return" data-composition-points="402.4,556;402.4,398" d="M 402.4 556 L 402.4 398" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="origin" data-edge-to="butler" data-edge-label="用户指令" data-edge-key="8" data-edge-id="request" data-composition-routing="workflow-v2-auto" data-edge-role="main" data-composition-points="140,162;196.4,162" d="M 140 162 L 196.4 162" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="worker" data-edge-to="report" data-edge-label="lac butler report · phase=final" data-edge-key="9" data-edge-id="result" data-composition-routing="workflow-v2-auto" data-edge-role="main" data-composition-points="682.4,346;682.4,330;818.4,330;818.4,346" d="M 682.4 346 L 682.4 338 Q 682.4 330 690.4 330 L 810.4 330 Q 818.4 330 818.4 338 L 818.4 346" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="worker" data-edge-to="report" data-edge-label="lac report · run HMAC / POST callback token" data-edge-key="9" data-edge-id="result" data-composition-routing="workflow-v2-auto" data-edge-role="main" data-composition-points="658.4,398;658.4,468;740.4,468;740.4,372;756.4,372" d="M 658.4 398 L 658.4 460 Q 658.4 468 666.4 468 L 732.4 468 Q 740.4 468 740.4 460 L 740.4 380 Q 740.4 372 748.4 372 L 756.4 372" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="report" data-edge-to="watch" data-edge-label="按已登记计划续查" data-edge-key="10" data-edge-id="waiting" data-composition-routing="workflow-v2-auto" data-edge-role="branch" data-composition-points="842.4,398;842.4,556" d="M 842.4 398 L 842.4 556" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="report" data-edge-to="review" data-edge-label="首轮 / 完成 / 异常" data-edge-key="11" data-edge-id="wake" data-composition-routing="workflow-v2-auto" data-edge-role="async" data-composition-points="842.4,346;842.4,238" d="M 842.4 346 L 842.4 238" class="a-default" data-animate="edge" style="--step:5" stroke-width="1.4" marker-end="url(#arrowhead)"/>
 
@@ -5364,8 +5364,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <text data-detail="context" x="658.4" y="384" class="t-muted" font-size="8" text-anchor="middle">任意命令 · 结束关闭权限会话</text>
         </g>
 
-        <g id="node-report" data-node-id="report" data-node-label="Worker 回报与检查点" tabindex="0" role="button" aria-label="聚焦Worker 回报与检查点，校验委派与 run, Core 内部委派与单轮执行" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="校验委派与 run" data-node-context="Core 内部委派与单轮执行">
-          <title>Worker 回报与检查点 · 校验委派与 run · Core 内部委派与单轮执行</title>
+        <g id="node-report" data-node-id="report" data-node-label="Worker 回报与检查点" tabindex="0" role="button" aria-label="聚焦Worker 回报与检查点，run HMAC 或 operation callback, Core 内部委派与单轮执行" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="run HMAC 或 operation callback" data-node-context="Core 内部委派与单轮执行">
+          <title>Worker 回报与检查点 · run HMAC 或 operation callback · Core 内部委派与单轮执行</title>
           <rect x="756.4" y="346" width="172" height="52" rx="8" class="c-mask"/>
           <rect x="756.4" y="346" width="172" height="52" rx="8" class="c-messagebus" data-animate="node" style="--step:5" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(762.4 352) scale(0.6875)">
@@ -5375,7 +5375,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="842.4" y="367" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Worker 回报与检查点</text>
-          <text data-detail="context" x="842.4" y="384" class="t-muted" font-size="8" text-anchor="middle">校验委派与 run</text>
+          <text data-detail="context" x="842.4" y="384" class="t-muted" font-size="8" text-anchor="middle">run HMAC 或 operation callback</text>
         </g>
 
         <g id="node-check" data-node-id="check" data-node-label="到期检查" tabindex="0" role="button" aria-label="聚焦到期检查，按登记的只读计划, 跨重启的持续跟踪" aria-pressed="false" data-node-kind="backend" data-node-sublabel="按登记的只读计划" data-node-context="跨重启的持续跟踪">
@@ -5438,9 +5438,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="144" y="142" width="48.4" height="14" rx="3" class="c-mask"/>
           <text x="168.2" y="152" class="t-muted" font-size="8" text-anchor="middle">用户指令</text>
         </g>
-        <g data-detail="context" data-edge-from="worker" data-edge-to="report" data-edge-label="lac butler report · phase=final" data-edge-key="9" data-edge-id="result">
-          <rect x="671" y="310" width="158.79999999999998" height="14" rx="3" class="c-mask"/>
-          <text x="750.4" y="320" class="t-muted" font-size="8" text-anchor="middle">lac butler report · phase=final</text>
+        <g data-detail="context" data-edge-from="worker" data-edge-to="report" data-edge-label="lac report · run HMAC / POST callback token" data-edge-key="9" data-edge-id="result">
+          <rect x="591.1999999999999" y="448" width="216.4" height="14" rx="3" class="c-mask"/>
+          <text x="699.4" y="458" class="t-muted" font-size="8" text-anchor="middle">lac report · run HMAC / POST callback token</text>
         </g>
         <g data-detail="context" data-edge-from="report" data-edge-to="watch" data-edge-label="按已登记计划续查" data-edge-key="10" data-edge-id="waiting">
           <rect x="799" y="467" width="86.8" height="14" rx="3" class="c-mask"/>
@@ -5691,6 +5691,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <ul>
           <li>Core transport 的 worker 提交以 bypassPermissions 执行，可运行任意命令；该模式不是只读 allowlist 或 OS 沙箱。运行结束即关闭 ACP 会话，普通用户 turn 不继承该权限；旧 Channel worker 保持交互审批。</li>
           <li>终态 run 仅过期该 thread/run 尚待处理的 agent approval，并在失败诊断保留脱敏审批 ID 与命令摘要。task info 仅在当前审批可操作时返回 blockedReason=pending_approval；待批五分钟后向 owner 会话排队一次提醒，发送前重新确认状态。</li>
+          <li>设备回调 token 只授权当前 operation 的结构化 report；SQLite 仅存 SHA-256，过期不晚于 task tracking deadline，任务取消/关闭或 operation 被替换后立即拒绝。报告仍由 Butler 核验，不直接验收任务。</li>
         </ul>
       </div>
     </div>

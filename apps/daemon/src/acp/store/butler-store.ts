@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ButlerBotInboundMessage, ButlerDelegation, ButlerExecutionBinding, ButlerManagedBot, ButlerProfile, ButlerTask, ButlerTaskCreateInput, ButlerTrackingPolicy, ButlerWorkerReport, ChannelRoute } from '@cc/superai-contracts';
 import { canonicalSubmissionJson, SubmissionConflictError } from './submission-store.js';
@@ -84,6 +84,9 @@ export class ButlerStore {
       CREATE TABLE IF NOT EXISTS butler_operations (id TEXT PRIMARY KEY, delegation_id TEXT NOT NULL, request_id TEXT NOT NULL,
         data TEXT NOT NULL, UNIQUE(delegation_id, request_id));
       CREATE TABLE IF NOT EXISTS butler_notifications (id TEXT PRIMARY KEY, owner_thread_id TEXT NOT NULL, data TEXT NOT NULL, task_id TEXT);
+      CREATE TABLE IF NOT EXISTS butler_report_capabilities (token_hash TEXT PRIMARY KEY, task_id TEXT NOT NULL,
+        delegation_id TEXT NOT NULL, operation_id TEXT NOT NULL, thread_id TEXT NOT NULL, expires_at TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS idx_butler_report_capabilities_operation ON butler_report_capabilities(operation_id);
       CREATE TABLE IF NOT EXISTS butler_bot_inbox (message_id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
     this.ensureDelegationColumns();
     this.ensureOwnershipColumns();
@@ -112,6 +115,60 @@ export class ButlerStore {
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_butler_tasks_owner_principal ON butler_tasks(owner_principal)');
   }
   profile(): ButlerProfile | null { return readJson<ButlerProfile>(this.db.prepare('SELECT data FROM butler_profile WHERE id=1').get()) ?? null; }
+  isWorkerExecution(threadId: string, runId: string): boolean {
+    return this.workerExecutionContext(threadId, runId) !== undefined;
+  }
+  private workerExecutionContext(threadId: string, runId: string) {
+    const submission = this.db.prepare('SELECT thread_id, status FROM thread_submissions WHERE run_id = ?')
+      .get(runId) as { thread_id: string; status: string } | undefined;
+    if (!submission || submission.thread_id !== threadId || !['pending', 'dispatching', 'running'].includes(submission.status)) return undefined;
+    const scope = this.agentScope(threadId);
+    if (scope?.role !== 'worker' || !scope.taskId || !scope.delegationId) return undefined;
+    const task = this.get(scope.taskId);
+    if (!task) return undefined;
+    const delegation = task.delegations.find((entry) => entry.id === scope.delegationId
+      && entry.threadId === threadId && entry.transport === 'core' && entry.runId === runId);
+    if (!delegation) return undefined;
+    const operation = this.operations(delegation.id).find((entry) => entry.runId === runId);
+    return operation ? { task, delegation, operation } : undefined;
+  }
+  issueWorkerReportCapability(threadId: string, runId: string): string | undefined {
+    const context = this.workerExecutionContext(threadId, runId);
+    if (!context) return undefined;
+    const { task, delegation, operation } = context;
+    const fallbackDeadline = Date.now() + (task.trackingPolicy?.deadlineSeconds ?? 7 * 24 * 60 * 60) * 1000;
+    const expiresAt = delegation.checkDeadlineAt || new Date(fallbackDeadline).toISOString();
+    if (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now()) return undefined;
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    this.db.prepare('INSERT INTO butler_report_capabilities(token_hash,task_id,delegation_id,operation_id,thread_id,expires_at) VALUES(?,?,?,?,?,?)')
+      .run(tokenHash, task.id, delegation.id, operation.id, threadId, expiresAt);
+    return token;
+  }
+  workerReportCapability(token: string): { taskId: string; delegationId: string; operationId: string; threadId: string; runId: string } | undefined {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return undefined;
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const row = this.db.prepare('SELECT task_id,delegation_id,operation_id,thread_id,expires_at FROM butler_report_capabilities WHERE token_hash=?')
+      .get(tokenHash) as { task_id: string; delegation_id: string; operation_id: string; thread_id: string; expires_at: string } | undefined;
+    if (!row || Date.parse(row.expires_at) <= Date.now()) return undefined;
+    const task = this.get(row.task_id);
+    const delegation = task?.delegations.find((entry) => entry.id === row.delegation_id);
+    const operation = delegation && this.operations(delegation.id).find((entry) => entry.id === row.operation_id);
+    const current = this.currentWorkerReportCapability(task, delegation, operation, row);
+    if (!current) return undefined;
+    return { taskId: row.task_id, delegationId: row.delegation_id, operationId: row.operation_id, threadId: row.thread_id, runId: current.operation.runId! };
+  }
+  private currentWorkerReportCapability(
+    task: ButlerTask | undefined,
+    delegation: ButlerDelegation | undefined,
+    operation: ButlerOperation | undefined,
+    row: { operation_id: string; thread_id: string },
+  ): { task: ButlerTask; delegation: ButlerDelegation; operation: ButlerOperation } | undefined {
+    if (!task || task.cancellationRequested || ['completed', 'cancelled', 'failed'].includes(task.status)
+      || !delegation || delegation.status === 'cancelled' || delegation.operationId !== row.operation_id
+      || delegation.threadId !== row.thread_id || delegation.transport !== 'core' || !operation?.runId) return undefined;
+    return { task, delegation, operation };
+  }
   issueAgentCapability(threadId: string, runId: string): string | undefined {
     const scope = this.agentScope(threadId);
     if (!scope || !threadId || !runId) return undefined;

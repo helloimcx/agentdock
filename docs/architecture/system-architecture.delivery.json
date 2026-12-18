@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "750239d6-3258-4bd1-9293-cb76767bb588",
+  "receiptId": "a860b417-5b15-447e-8f11-4846208b9517",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
-  "input": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.json",
-  "output": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
+  "input": "/Users/momo/code/agentdock/.git-worktrees/issue-301-handler-20261207/docs/architecture/system-architecture.json",
+  "output": "/Users/momo/code/agentdock/.git-worktrees/issue-301-handler-20261207/docs/architecture/system-architecture.html",
   "specification": {
-    "sha256": "c054e1abb7cede4e32113518887a65083f9d87ad911caeffe1c5b4996ed81f62",
-    "bytes": 11352
+    "sha256": "789b583ecd44292cf3daf7716cce65d24b3042b8510b9f3ea86deb53338f3e58",
+    "bytes": 11332
   },
   "artifact": {
-    "sha256": "6ac532f3bde74bb1b35a85cddca732783f80046bef3a5d3fe9d4f0cba25f3e9d",
-    "bytes": 851574
+    "sha256": "7ef8bc7014f7d4b1d2ccb524d0fe14a27c19943792d2fd5ada7ffe1e121942cc",
+    "bytes": 851560
   }
 }

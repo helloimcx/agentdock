@@ -5320,7 +5320,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
         <g data-graph-role="automatic-crossover" style="--step:15">
           <path data-graph-role="automatic-crossover-underlay" d="M 720 609 L 980 609" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="mesh_gateway" data-edge-to="device_nodes" data-edge-label="execute / cancel / receipt query" data-edge-key="15" data-edge-id="mesh-to-devices" data-composition-points="720,609;980,609" data-composition-crossover="halo" data-composition-independent="true" d="M 720 609 L 980 609" class="a-emphasis" data-animate="edge" style="--step:12" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-edge-from="mesh_gateway" data-edge-to="device_nodes" data-edge-label="execute / cancel / scoped callback context" data-edge-key="15" data-edge-id="mesh-to-devices" data-composition-points="720,609;980,609" data-composition-crossover="halo" data-composition-independent="true" d="M 720 609 L 980 609" class="a-emphasis" data-animate="edge" style="--step:12" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:16">
           <path data-graph-role="automatic-crossover-underlay" d="M 1070 634 L 1070 690" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
@@ -5511,15 +5511,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <text data-detail="context" x="870" y="169" class="t-muted" font-size="9" text-anchor="middle">One DB per Core</text>
         </g>
 
-        <g id="node-butler" data-node-id="butler" data-node-label="管家 Bot 协调服务" tabindex="0" role="button" aria-label="聚焦管家 Bot 协调服务，Run-scoped auth · approvals, AgentDock Daemon (本地服务进程 127.0.0.1:9831)" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Run-scoped auth · approvals" data-node-context="AgentDock Daemon (本地服务进程 127.0.0.1:9831)">
-          <title>管家 Bot 协调服务 · Run-scoped auth · approvals · AgentDock Daemon (本地服务进程 127.0.0.1:9831)</title>
+        <g id="node-butler" data-node-id="butler" data-node-label="管家 Bot 协调服务" tabindex="0" role="button" aria-label="聚焦管家 Bot 协调服务，Run + scoped auth, AgentDock Daemon (本地服务进程 127.0.0.1:9831)" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Run + scoped auth" data-node-context="AgentDock Daemon (本地服务进程 127.0.0.1:9831)">
+          <title>管家 Bot 协调服务 · Run + scoped auth · AgentDock Daemon (本地服务进程 127.0.0.1:9831)</title>
           <rect x="330" y="470" width="190" height="70" rx="8" class="c-mask"/>
           <rect x="330" y="470" width="190" height="70" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(336 476) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="425" y="503" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">管家 Bot 协调服务</text>
-        <text data-detail="context" x="425" y="519" class="t-muted" font-size="9" text-anchor="middle">Run-scoped auth · approvals</text>
+        <text data-detail="context" x="425" y="519" class="t-muted" font-size="9" text-anchor="middle">Run + scoped auth</text>
         </g>
 
         <!-- Connection labels -->
@@ -5583,9 +5583,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="751.4" y="572.9" width="197.2" height="14" rx="3" class="c-mask"/>
           <text x="850" y="582.9" class="t-edge-emphasis" font-size="8" text-anchor="middle">出站 WebSocket · result / saved receipt</text>
         </g>
-        <g data-detail="context" data-edge-from="mesh_gateway" data-edge-to="device_nodes" data-edge-label="execute / cancel / receipt query" data-edge-key="15" data-edge-id="mesh-to-devices">
-          <rect x="768.2" y="619" width="163.6" height="14" rx="3" class="c-mask"/>
-          <text x="850" y="629" class="t-edge-emphasis" font-size="8" text-anchor="middle">execute / cancel / receipt query</text>
+        <g data-detail="context" data-edge-from="mesh_gateway" data-edge-to="device_nodes" data-edge-label="execute / cancel / scoped callback context" data-edge-key="15" data-edge-id="mesh-to-devices">
+          <rect x="744.2" y="619" width="211.6" height="14" rx="3" class="c-mask"/>
+          <text x="850" y="629" class="t-edge-emphasis" font-size="8" text-anchor="middle">execute / cancel / scoped callback context</text>
         </g>
         <g data-detail="context" data-edge-from="device_nodes" data-edge-to="mesh_receipt_journal" data-edge-label="intent before effect · receipt before ack" data-edge-key="16" data-edge-id="device-to-receipt-journal">
           <rect x="857.2" y="655" width="206.79999999999998" height="14" rx="3" class="c-mask"/>

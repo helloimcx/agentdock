@@ -377,6 +377,31 @@ export class ButlerService {
     return this.runManagerAgentCommand(context.threadId, action, input);
   }
 
+  async runWorkerReportCallback(raw: unknown, capability: string): Promise<unknown> {
+    const scope = this.store.butler.workerReportCapability(capability);
+    if (!scope) throw new ButlerError('A valid, unexpired Butler report capability is required.', 403);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ButlerError('Report callback payload must be an object.');
+    const report = validateWorkerReport((raw as Record<string, unknown>).report);
+    const contextState = this.resolveWorkerReportContext(scope, scope.taskId, scope.delegationId, scope.operationId, false);
+    if (report.phase === 'checkpoint') {
+      if (contextState.operation.report) throw new ButlerError('The final report already closed this operation.', 409);
+      return this.recordWorkerCheckpoint(contextState, scope.taskId, scope.delegationId, report);
+    }
+    if (contextState.operation.report) return this.duplicateWorkerReport(contextState, report,
+      'This report requestId already has a different payload.');
+    const operation = { ...contextState.operation, report: { ...report, phase: 'final' as const } };
+    const submission = this.store.submissions.byRun(scope.runId);
+    if (submission && ['pending', 'dispatching', 'running'].includes(submission.status)) {
+      this.store.butler.updateOperation(operation);
+    } else {
+      this.store.butler.updateOperation(operation);
+      this.dispatcher.settleWorkerCallbackReport(scope.taskId, scope.delegationId, scope.operationId);
+      await this.reconcile();
+    }
+    return { task: this.store.butler.get(scope.taskId),
+      delegation: this.store.butler.get(scope.taskId)?.delegations.find((entry) => entry.id === scope.delegationId), report, accepted: true };
+  }
+
   private handleWorkerReport(context: ButlerAgentContext, caller: ReturnType<ButlerService['resolveAgentCaller']>, report: unknown) {
     if (caller.role !== 'worker') throw new ButlerError('Only a worker run can report on a delegation.', 403);
     return this.recordWorkerReport(context, caller.taskId, caller.delegationId, caller.operationId, report);
@@ -464,12 +489,13 @@ export class ButlerService {
     return this.recordFinalWorkerReport(contextState, taskId, delegationId, report);
   }
 
-  private resolveWorkerReportContext(context: ButlerAgentContext, taskId: string, delegationId: string, operationId: string) {
+  private resolveWorkerReportContext(context: ButlerAgentContext, taskId: string, delegationId: string, operationId: string, requireLive = true) {
     const task = this.store.butler.get(taskId);
     const delegation = task?.delegations.find((entry) => entry.id === delegationId);
     const operation = this.store.butler.operations(delegationId).find((entry) => entry.id === operationId);
     if (!task || !delegation || delegation.transport !== 'core' || !operation || operation.runId !== context.runId
-      || delegation.runId !== context.runId || delegation.threadId !== context.threadId) {
+      || delegation.runId !== context.runId || delegation.operationId !== operationId || delegation.threadId !== context.threadId
+      || (requireLive && !['pending', 'dispatching', 'running'].includes(this.store.submissions.byRun(context.runId)?.status || ''))) {
       throw new ButlerError('The active Butler operation changed before this report was recorded.', 409);
     }
     return { task, delegation, operation };

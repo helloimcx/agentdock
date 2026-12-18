@@ -104,13 +104,15 @@ interface MeshExecutionEnvelope {
   result?: MeshExecutionResult;
 }
 
-async function sendMeshShellRequest(options: MeshShellOptions, command: string): Promise<MeshExecutionResult> {
+async function sendMeshShellRequest(options: MeshShellOptions, command: string, env: NodeJS.ProcessEnv): Promise<MeshExecutionResult> {
   const url = `${options.coreUrl}/api/local/v1/mesh/shell/execute`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (options.shellToken) {
     headers.Authorization = `Bearer ${options.shellToken}`;
   }
 
+  const callbackToken = String(env.AGENTDOCK_BUTLER_CALLBACK_TOKEN || '').trim();
+  const coreApiBase = String(env.LOCAL_AI_CORE_BASE || `${options.coreUrl}/api/local/v1`).trim().replace(/\/+$/, '');
   const response = await fetch(url, {
     method: 'POST',
     headers,
@@ -121,6 +123,7 @@ async function sendMeshShellRequest(options: MeshShellOptions, command: string):
         program: 'sh',
         arguments: ['-c', command],
       },
+      ...(callbackToken ? { deviceReportCallback: { coreApiBase, token: callbackToken } } : {}),
       timeoutMs: options.timeoutMs,
     }),
     signal: AbortSignal.timeout(options.timeoutMs + 5_000),
@@ -206,7 +209,7 @@ export async function executeMeshShell(argv: string[], env: NodeJS.ProcessEnv = 
   }
 
   try {
-    const res = await sendMeshShellRequest(options, parsed.command);
+    const res = await sendMeshShellRequest(options, parsed.command, env);
     if (res.stdout) {
       process.stdout.write(res.stdout);
     }

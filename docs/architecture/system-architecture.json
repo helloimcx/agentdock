@@ -52,7 +52,7 @@
           "mesh_gateway",
           "device_nodes"
         ],
-        "note": "结构化 MCP 与独立 lac 命令走主机 allowlist；普通 Shell 命令仍发往绑定设备，回执能力恢复已保存结果但不重放"
+        "note": "结构化 MCP 与独立 lac 命令走主机 allowlist；普通 Shell 发往绑定设备并只在本次请求注入受信 callback context，设备回报后不保留 token 历史"
       },
       {
         "id": "butler-orchestration",
@@ -66,7 +66,7 @@
           "sqlite",
           "acp_engine"
         ],
-        "note": "Core transport 将单次授权的非交互 worker 提交给受管 Bot 绑定工作区；终态清理同 run 审批并持久提醒 manager。该运行可执行任意命令，不是只读权限或 OS 沙箱；旧 Channel transport 保留交互权限与兼容。"
+        "note": "Core worker 非交互运行并清理审批；设备后台以 operation token 回报，Core 持久化 token hash 与期限。worker 可执行任意命令，不是 OS 沙箱；旧 Channel 保留交互审批。"
       }
     ]
   },
@@ -284,7 +284,7 @@
       "id": "butler",
       "type": "backend",
       "label": "管家 Bot 协调服务",
-      "sublabel": "Run-scoped auth · approvals",
+      "sublabel": "Run + scoped auth",
       "pos": [
         330,
         470
@@ -439,7 +439,7 @@
       "id": "mesh-to-devices",
       "from": "mesh_gateway",
       "to": "device_nodes",
-      "label": "execute / cancel / receipt query",
+      "label": "execute / cancel / scoped callback context",
       "variant": "emphasis"
     },
     {

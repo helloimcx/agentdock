@@ -9,14 +9,15 @@ const delegationId = 'butler-delegation:b9e67674-f3c9-4e18-a7f6-521f8809d2f7';
 const researchBot = 'lark:cli-research:ou-research';
 const developmentBot = 'lark:cli-development:ou-development';
 const managerBot = 'lark:cli-manager:ou-manager';
-type CapturedRequest = { method?: string; url?: string; body?: unknown };
+type CapturedRequest = { method?: string; url?: string; body?: unknown; callback?: string };
 
 async function withCore(action: (baseUrl: string, requests: CapturedRequest[]) => Promise<void>, error?: string) {
   const requests: CapturedRequest[] = [];
   const server = createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
-    requests.push({ method: req.method, url: req.url, ...(raw ? { body: JSON.parse(raw) } : {}) });
+    requests.push({ method: req.method, url: req.url, callback: req.headers['x-agentdock-butler-callback'] as string | undefined,
+      ...(raw ? { body: JSON.parse(raw) } : {}) });
     const data = req.url?.includes('/workspaces') ? { workspaces: [{ id: 'research', name: 'Research' }] }
       : req.method === 'GET' && req.url?.includes('/butler/tasks?') ? { tasks: [] }
       : { id: taskId, ownerThreadId: owner, status: 'queued', delegations: [] };
@@ -138,6 +139,20 @@ test('an agent run without a Core-issued Butler capability cannot fall back to m
     assert.equal(result.code, 1);
     assert.match(result.stderr, /Core-issued Butler capability/i);
     assert.equal(requests.length, 0);
+  });
+});
+
+test('a device callback capability routes only structured reports without a live run context', async () => {
+  await withCore(async (baseUrl, requests) => {
+    const result = await invoke(['butler', 'report', '--phase', 'final', '--outcome', 'waiting_external',
+      '--summary', 'Download remains active', '--request-id', 'callback:report:device-301', '--json'], baseUrl,
+    { AGENTDOCK_BUTLER_CALLBACK_TOKEN: 'callback-token-from-core' });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(requests[0].method, 'POST');
+    assert.equal(requests[0].url, '/api/local/v1/butler/report');
+    assert.equal(requests[0].callback, 'callback-token-from-core');
+    assert.deepEqual(requests[0].body, { report: { schemaVersion: 1, phase: 'final', requestId: 'callback:report:device-301',
+      outcome: 'waiting_external', summary: 'Download remains active' } });
   });
 });
 

@@ -68,7 +68,7 @@ type EnsureSessionOptions = {
 const MESH_RUNTIME_RESERVED_ENV = new Set([
   'LOCAL_AI_CORE_BASE', 'LOCAL_AI_WORKSPACE_ID', 'LOCAL_AI_THREAD_ID', 'LOCAL_AI_WORKSPACE_PATH',
   'LOCAL_AI_PLATFORM', 'LOCAL_AI_PLATFORM_INSTANCE_ID', 'LOCAL_AI_CHAT_ID', 'LOCAL_AI_PLATFORM_USER_ID', 'LOCAL_AI_ROUTE_TYPE',
-  'AGENTDOCK_SANDBOX_RUN_ID', 'AGENTDOCK_BUTLER_CONTEXT_TOKEN', 'AGENTDOCK_LOCAL_CORE_URL', 'AGENTDOCK_MESH_NODE_ID', 'AGENTDOCK_MESH_SHELL_TOKEN',
+  'AGENTDOCK_SANDBOX_RUN_ID', 'AGENTDOCK_BUTLER_CONTEXT_TOKEN', 'AGENTDOCK_BUTLER_CALLBACK_TOKEN', 'AGENTDOCK_LOCAL_CORE_URL', 'AGENTDOCK_MESH_NODE_ID', 'AGENTDOCK_MESH_SHELL_TOKEN',
   'AGENTDOCK_MESH_ADMIN_TOKEN', 'AGENTDOCK_MESH_TIMEOUT_MS', 'AGENTDOCK_MESH_NODE_PLATFORM', 'AGENTDOCK_MESH_NODE_LABEL',
   'AGENTDOCK_MESH_CWD_DIR', 'TMPDIR', 'TMP', 'TEMP', 'PATH', 'SHELL', 'CLAUDE_CODE_SHELL',
 ]);
@@ -111,7 +111,7 @@ function applyPlatformBindingEnv(env: Record<string, string>, binding: NonNullab
 
 function filterRuntimeOverrides(runtimeEnv: Record<string, string>, isRemoteMesh: boolean): Record<string, string> {
   return isRemoteMesh ? filterMeshRuntimeEnv(runtimeEnv) : Object.fromEntries(
-    Object.entries(runtimeEnv).filter(([key]) => key !== 'AGENTDOCK_BUTLER_CONTEXT_TOKEN'),
+    Object.entries(runtimeEnv).filter(([key]) => key !== 'AGENTDOCK_BUTLER_CONTEXT_TOKEN' && key !== 'AGENTDOCK_BUTLER_CALLBACK_TOKEN'),
   );
 }
 
@@ -120,7 +120,7 @@ function bindMeshLacMcpContext(config: LocalCoreProjectConfig, runtimeEnv: Recor
   const contextKeys = [
     'LOCAL_AI_CORE_BASE', 'LOCAL_AI_WORKSPACE_ID', 'LOCAL_AI_THREAD_ID', 'LOCAL_AI_PLATFORM',
     'LOCAL_AI_PLATFORM_INSTANCE_ID', 'LOCAL_AI_CHAT_ID', 'LOCAL_AI_PLATFORM_USER_ID', 'LOCAL_AI_ROUTE_TYPE', 'AGENTDOCK_SANDBOX_RUN_ID',
-    'AGENTDOCK_BUTLER_CONTEXT_TOKEN',
+    'AGENTDOCK_BUTLER_CONTEXT_TOKEN', 'AGENTDOCK_BUTLER_CALLBACK_TOKEN',
   ];
   const contextEnv = Object.fromEntries(contextKeys.flatMap((key) => runtimeEnv[key] === undefined ? [] : [[key, runtimeEnv[key]]])) as Record<string, string>;
   return {
@@ -145,11 +145,12 @@ function resolveLaunchPermissionMode(store: LocalCoreAcpStore, threadId: string,
   return !mode || mode === 'default' ? '' : mode;
 }
 
-function buildRuntimeEnvKey(runtimeEnv: Record<string, string> = {}, butlerCapability = '') {
+function buildRuntimeEnvKey(runtimeEnv: Record<string, string> = {}, butlerCapability = '', callbackCapability = '') {
   return Object.keys(runtimeEnv)
     .sort()
     .map((key) => `${key}=${runtimeEnv[key]}`)
     .concat(butlerCapability ? [`AGENTDOCK_BUTLER_CONTEXT_TOKEN=${butlerCapability}`] : [])
+    .concat(callbackCapability ? [`AGENTDOCK_BUTLER_CALLBACK_TOKEN=${callbackCapability}`] : [])
     .join('\n');
 }
 
@@ -158,6 +159,9 @@ function buildAgentRuntimeEnv(store: LocalCoreAcpStore, threadId: string, existi
   localCoreBase: string | undefined, cliBinDir: string | undefined): Record<string, string> {
   const capability = runId && store.submissions.byRun(runId)?.threadId === threadId
     ? store.butler?.issueAgentCapability(threadId, runId)
+    : undefined;
+  const callbackCapability = runId && store.submissions.byRun(runId)?.threadId === threadId
+    ? store.butler?.issueWorkerReportCapability(threadId, runId)
     : undefined;
   const isRemoteMesh = config?.execution?.mode === 'mesh';
   const env = buildTrustedAgentEnv(store, threadId, existingPath, runId, localCoreBase, cliBinDir);
@@ -169,6 +173,7 @@ function buildAgentRuntimeEnv(store: LocalCoreAcpStore, threadId: string, existi
     ...(runId ? { AGENTDOCK_SANDBOX_RUN_ID: runId } : {}),
     LOCAL_AI_THREAD_ID: threadId,
     ...(capability ? { AGENTDOCK_BUTLER_CONTEXT_TOKEN: capability } : {}),
+    ...(callbackCapability ? { AGENTDOCK_BUTLER_CALLBACK_TOKEN: callbackCapability } : {}),
   };
 }
 
@@ -191,7 +196,8 @@ function resolveSessionLaunch(
     runtimeEnv,
     sessionConfig,
     configKey: buildLaunchConfigKey(sessionConfig),
-    runtimeEnvKey: buildRuntimeEnvKey(launchOptions.runtimeEnv, runtimeEnv.AGENTDOCK_BUTLER_CONTEXT_TOKEN),
+    runtimeEnvKey: buildRuntimeEnvKey(launchOptions.runtimeEnv, runtimeEnv.AGENTDOCK_BUTLER_CONTEXT_TOKEN,
+      runtimeEnv.AGENTDOCK_BUTLER_CALLBACK_TOKEN),
   };
 }
 

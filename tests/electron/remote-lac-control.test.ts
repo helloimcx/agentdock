@@ -123,7 +123,62 @@ test('executeMeshShell sends standalone lac commands to the host Core', async ()
   }
 });
 
-test('remote Butler workers can only send reports through the host Core using the trusted thread and run context', async () => {
+test('remote Mesh shell forwards device report context only with the current node shell call', async () => {
+  let captured: any;
+  const server = createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    captured = { url: req.url, body: raw ? JSON.parse(raw) : undefined };
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, data: { status: 'completed', result: { stdout: '', exitCode: 0 } } }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  const token = Buffer.alloc(32, 23).toString('base64url');
+  try {
+    const code = await executeMeshShell(['node', 'agentdock-mesh-shell.js', '-c', 'nohup python3 worker.py >/tmp/worker.log 2>&1 &'], {
+      AGENTDOCK_LOCAL_CORE_URL: `http://127.0.0.1:${port}`,
+      LOCAL_AI_CORE_BASE: `http://127.0.0.1:${port}/api/local/v1`,
+      AGENTDOCK_MESH_NODE_ID: 'node:fnos:device-1',
+      AGENTDOCK_MESH_SHELL_TOKEN: 'node-scoped-shell-token',
+      AGENTDOCK_BUTLER_CALLBACK_TOKEN: token,
+    });
+    assert.equal(code, 0);
+    assert.equal(captured.url, '/api/local/v1/mesh/shell/execute');
+    assert.equal(captured.body.deviceReportCallback.coreApiBase, `http://127.0.0.1:${port}/api/local/v1`);
+    assert.equal(captured.body.deviceReportCallback.token, token);
+    assert.equal(captured.body.args.arguments[1], 'nohup python3 worker.py >/tmp/worker.log 2>&1 &');
+  } finally { server.close(); }
+});
+
+test('remote Butler LAC posts callback reports through the host Core using a scoped operation capability', async () => {
+  let body: any;
+  const server = createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    body = raw ? JSON.parse(raw) : undefined;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, data: { status: 'completed', result: { stdout: '', exitCode: 0 } } }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  const token = Buffer.alloc(32, 23).toString('base64url');
+  try {
+    const code = await executeMeshShell(['node', 'agentdock-mesh-shell.js', '-c', 'nohup python3 worker.py >/tmp/worker.log 2>&1 &'], {
+      AGENTDOCK_LOCAL_CORE_URL: `http://127.0.0.1:${port}`,
+      LOCAL_AI_CORE_BASE: `http://127.0.0.1:${port}/api/local/v1`,
+      AGENTDOCK_MESH_NODE_ID: 'node:fnos:device-1',
+      AGENTDOCK_MESH_SHELL_TOKEN: 'node-scoped-shell-token',
+      AGENTDOCK_BUTLER_CALLBACK_TOKEN: token,
+    });
+    assert.equal(code, 0);
+    assert.equal(body.deviceReportCallback.coreApiBase, `http://127.0.0.1:${port}/api/local/v1`);
+    assert.equal(body.deviceReportCallback.token, token);
+    assert.equal(body.args.arguments[1], 'nohup python3 worker.py >/tmp/worker.log 2>&1 &');
+  } finally { server.close(); }
+});
+
+test('remote Butler workers can send device callback reports through the host Core with only the scoped callback capability', async () => {
   let received: { url?: string; headers: NodeJS.Dict<string | string[]>; body: any } | undefined;
   const server = createServer(async (req, res) => {
     let raw = '';
@@ -140,16 +195,17 @@ test('remote Butler workers can only send reports through the host Core using th
       AGENTDOCK_LOCAL_CORE_URL: `http://127.0.0.1:${port}`,
       AGENTDOCK_SANDBOX_RUN_ID: 'run:thread:fnos:acp-001:1792231500000',
       AGENTDOCK_BUTLER_CONTEXT_TOKEN: 'opaque-core-issued-capability',
+      AGENTDOCK_BUTLER_CALLBACK_TOKEN: 'opaque-device-callback-capability',
       LOCAL_AI_THREAD_ID: 'thread:fnos::f8ef0f59-d9af-4abc-923f-fb2a87f1b3dd',
       LOCAL_AI_WORKSPACE_ID: 'fnos',
     });
     assert.equal(code, 0);
-    assert.equal(received?.url, '/api/local/v1/butler/agent');
+    assert.equal(received?.url, '/api/local/v1/butler/report');
     assert.equal((received?.body as any)?.report?.phase, 'checkpoint');
-    assert.equal(received?.headers['x-agentdock-thread-id'], 'thread:fnos::f8ef0f59-d9af-4abc-923f-fb2a87f1b3dd');
-    assert.equal(received?.headers['x-agentdock-run-id'], 'run:thread:fnos:acp-001:1792231500000');
-    assert.equal(received?.headers['x-agentdock-butler-capability'], 'opaque-core-issued-capability');
-    assert.equal(received?.body.action, 'report');
+    assert.equal(received?.headers['x-agentdock-butler-callback'], 'opaque-device-callback-capability');
+    assert.equal(received?.headers['x-agentdock-thread-id'], undefined);
+    assert.equal(received?.headers['x-agentdock-run-id'], undefined);
+    assert.equal(received?.body.action, undefined);
     assert.equal(received?.body.report.externalRefs[0].id, 'DL-8021');
   } finally { server.close(); }
 });

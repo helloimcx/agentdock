@@ -17,7 +17,7 @@ const USAGE = [
   '  lac butler accept <task-id> --delegation <delegation-id> --report-version <version> [--json]',
   '  lac butler watch <task-id> --delegation <delegation-id> --instructions "<read-only check steps>" [--interval <seconds>] [--json]',
   '  lac butler report [--phase <checkpoint|final>] --outcome <succeeded|waiting_external|needs_input|failed> --summary "<result>" --request-id <stable-id> [--external-refs "<JSON array>"] [--evidence "<JSON array>"] [--check-after <seconds>] [--json]',
-  'Agent task commands use the current trusted thread and run context; setup uses the configured local Core.',
+  'Agent commands use the current trusted run; device callbacks can only report for their assigned Butler operation.',
   'Reuse the same request ID and exact payload when retrying create or followup.',
 ].join('\n');
 
@@ -78,7 +78,10 @@ export async function runButlerDomain(
   const context = resolveContext(flags, env);
   const runId = String(env.AGENTDOCK_SANDBOX_RUN_ID || '').trim();
   const capability = String(env.AGENTDOCK_BUTLER_CONTEXT_TOKEN || '').trim();
-  if (runId && context.threadId && !capability) throw new Error('This agent run has no Core-issued Butler capability.');
+  const callbackCapability = String(env.AGENTDOCK_BUTLER_CALLBACK_TOKEN || '').trim();
+  if (runId && context.threadId && !capability && !(action === 'report' && callbackCapability)) {
+    throw new Error('This agent run has no Core-issued Butler capability.');
+  }
   const result = await executeButlerCommand(action, taskId, flags, env, context.baseUrl, context.threadId, runId, capability);
   if (!result.handled) {
     io.stderr.write(`${USAGE}\n`);
@@ -91,7 +94,8 @@ export async function runButlerDomain(
 async function executeButlerCommand(action: string, taskId: string, flags: ParsedFlags, env: NodeJS.ProcessEnv,
   baseUrl: string, threadId: string, runId: string, capability: string): Promise<{ handled: boolean; payload?: unknown }> {
   const agent = runId && threadId ? { threadId, runId, capability } : undefined;
-  const agentResult = await executeAgentButlerCommand(action, taskId, flags, baseUrl, agent);
+  const callbackCapability = String(env.AGENTDOCK_BUTLER_CALLBACK_TOKEN || '').trim();
+  const agentResult = await executeAgentButlerCommand(action, taskId, flags, baseUrl, agent, callbackCapability);
   if (agentResult.handled) return agentResult;
   if (action === 'profile' || action === 'bots') return {
     handled: true, payload: await request(baseUrl, 'GET', action === 'profile' ? '/butler/profile' : '/butler/bots'),
@@ -113,13 +117,16 @@ async function executeButlerCommand(action: string, taskId: string, flags: Parse
 }
 
 async function executeAgentButlerCommand(action: string, taskId: string, flags: ParsedFlags, baseUrl: string,
-  agent: { threadId: string; runId: string; capability: string } | undefined): Promise<{ handled: boolean; payload?: unknown }> {
+  agent: { threadId: string; runId: string; capability: string } | undefined, callbackCapability: string): Promise<{ handled: boolean; payload?: unknown }> {
+  if (action === 'report' && callbackCapability) {
+    return { handled: true, payload: await postWorkerReport(flags, baseUrl, { 'x-agentdock-butler-callback': callbackCapability }, '/butler/report') };
+  }
   if (!agent) return { handled: false };
   const headers = agentContextHeaders(agent.threadId, agent.runId, agent.capability);
   if (action === 'profile' || action === 'bots') {
     return { handled: true, payload: await request(baseUrl, 'POST', '/butler/agent', { action }, headers) };
   }
-  if (action === 'report') return { handled: true, payload: await postWorkerReport(flags, baseUrl, headers) };
+  if (action === 'report') return { handled: true, payload: await postWorkerReport(flags, baseUrl, headers, '/butler/agent') };
   if (!AGENT_TASK_ACTIONS.has(action)) return { handled: false };
   const body = agentCommandInput(action, taskId, flags, agent.threadId);
   return { handled: true, payload: await request(baseUrl, 'POST', '/butler/agent', body, headers) };
@@ -158,7 +165,7 @@ async function appendButlerDelegation(taskId: string, flags: ParsedFlags, env: N
   });
 }
 
-async function postWorkerReport(flags: ParsedFlags, baseUrl: string, headers: Record<string, string>) {
+async function postWorkerReport(flags: ParsedFlags, baseUrl: string, headers: Record<string, string>, path: string) {
   const report = {
     schemaVersion: 1, phase: getFlag(flags, 'phase') || 'final', requestId: requiredValue(flags, 'request-id'),
     outcome: requiredValue(flags, 'outcome'), summary: requiredValue(flags, 'summary'),
@@ -167,7 +174,7 @@ async function postWorkerReport(flags: ParsedFlags, baseUrl: string, headers: Re
     ...(parseOptionalJson(flags, 'evidence') === undefined ? {} : { evidence: parseOptionalJson(flags, 'evidence') }),
     ...(getFlag(flags, 'check-after') ? { suggestedCheckAfterSeconds: Number(requiredValue(flags, 'check-after')) } : {}),
   };
-  return request(baseUrl, 'POST', '/butler/agent', { action: 'report', report }, headers);
+  return request(baseUrl, 'POST', path, path === '/butler/agent' ? { action: 'report', report } : { report }, headers);
 }
 
 function agentContextHeaders(threadId: string, runId: string, capability: string) {
