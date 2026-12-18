@@ -1,16 +1,17 @@
 # Handler Issues Ledger
 
-Refreshed: 2026-12-07T03:00+08:00 (Asia/Shanghai)
+Refreshed: 2026-12-18T09:30+08:00 (Asia/Shanghai)
 
 ## 快照表
 | # | Issue | State |
 |---:|---|---|
+| 332 | [&#91;❓needs-human&#93; outbox 918d7ad UNKNOWN 未决：PR #266 的 Changes requested 评论未发布（execution 65cd54d 卡 RUNNING），需人工 reconcile](https://github.com/helloimcx/agentdock/issues/332) | Open |
 | 326 | [为飞书 Bot 实例配置默认 Agent，已有会话沿用创建时的运行时](https://github.com/helloimcx/agentdock/issues/326) | Open |
 | 322 | [&#91;P1&#93;&#91;Hermes/ACP&#93; Hermes 遇到 400/402 等非重试客户端错误时静默中止：渠道无错误提示且 runs 误标 completed](https://github.com/helloimcx/agentdock/issues/322) | Open |
 | 314 | [&#91;P2&#93;&#91;Observability&#93; DreamCoder：Run Event Graph 只读因果导航与证据回溯](https://github.com/helloimcx/agentdock/issues/314) | Open |
 | 313 | [&#91;P2&#93;&#91;Product&#93; DreamCoder：Task Objectives 树与可追溯验收证据（目标不等于 Run 状态）](https://github.com/helloimcx/agentdock/issues/313) | Open |
 | 312 | [&#91;P1&#93;&#91;UX&#93; DreamCoder：跨 Workspace Agent Cockpit + attention-first minimap（先聚合状态，再做平铺工作台）](https://github.com/helloimcx/agentdock/issues/312) | Open |
-| 301 | [&#91;P2&#93;&#91;Butler&#93; 设备侧后台进程无法调用 lac：长外部等待只能靠活跃 run 空转维持，占设备+烧 token](https://github.com/helloimcx/agentdock/issues/301) | Open; handler execution 30e742a4 RUNNING |
+| 301 | [&#91;P2&#93;&#91;Butler&#93; 设备侧后台进程无法调用 lac：长外部等待只能靠活跃 run 空转维持，占设备+烧 token](https://github.com/helloimcx/agentdock/issues/301) | Open; repair execution ee1085e6 RUNNING (PR #329) |
 | 300 | [&#91;P2&#93;&#91;Butler&#93; 报告模型没有“部分完成”表达能力：29/30 成功也只能全等或全丢](https://github.com/helloimcx/agentdock/issues/300) | Open |
 | 299 | [&#91;P1&#93;&#91;Butler&#93; lac butler info 缺执行观测：无 run 心跳/最后 worker 消息，blockedReason 通道为空实现](https://github.com/helloimcx/agentdock/issues/299) | Open |
 | 298 | [&#91;P1&#93;&#91;Butler&#93; workspace 级串行：一个长任务饿死同 workspace 的所有后续 delegation，排队原因在 info 中不可见](https://github.com/helloimcx/agentdock/issues/298) | Open |
@@ -22,6 +23,7 @@ Refreshed: 2026-12-07T03:00+08:00 (Asia/Shanghai)
 | 282 | [&#91;P2&#93;&#91;Reliability&#93; Super-agent：独立 Progress Watchdog（停滞检测、有限恢复、人工升级）](https://github.com/helloimcx/agentdock/issues/282) | Open |
 | 281 | [&#91;P2&#93;&#91;Runtime&#93; Super-agent：Async Job Handle 与完成事件唤醒（长任务不占用 ACP Run）](https://github.com/helloimcx/agentdock/issues/281) | Open |
 | 280 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：持久化 Event Subscription + Worker Fast Path（绕过重复 Router 决策）](https://github.com/helloimcx/agentdock/issues/280) | Open |
+| 279 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：以 Task 为中心建立跨 ACP / Butler / Automation 的统一关联视图](https://github.com/helloimcx/agentdock/issues/279) | Open |
 | 275 | [&#91;Inspiration&#93; 个人信息每日简报工作流：多源聚合 → AI 策展 → 定时投递渠道](https://github.com/helloimcx/agentdock/issues/275) | Open |
 | 267 | [&#91;Inspiration&#93; Declarative pre-execution policy gateway for unattended runs: one action choke point, deny-before-allow CEL rules, audit-before-execute (CopilotKit/OpenBot)](https://github.com/helloimcx/agentdock/issues/267) | Open |
 | 265 | [&#91;Inspiration&#93; Structured read-only platform-data access for managed agents: login-wall reads, video subtitles, Chinese platforms behind one stable CLI (Panniantong/Agent-Reach)](https://github.com/helloimcx/agentdock/issues/265) | Open |
@@ -87,5 +89,5 @@ Refreshed: 2026-12-07T03:00+08:00 (Asia/Shanghai)
 | 64 | [&#91;Inspiration&#93; Self-refining automations: distill recurring run patterns into Skills/prompt updates with evidence](https://github.com/helloimcx/agentdock/issues/64) | Open |
 
 ## Current handler round
-- This isolated handler pass was assigned Issue #301 (execution `30e742a40a354fdea0f48cdf2185edbe`); the snapshot tracks GitHub issue state only, so an open Issue remains listed while its PR awaits review.
-- Snapshot contains 80 distinct GitHub Open Issues; each Issue has exactly one row.
+- This isolated handler pass was assigned repair item PR #329 for Issue #301 (execution `ee1085e67e6a4aa1a57cc02ae55bd9eb`, token 88, worker `momodeMac-Mini.local/handler`); the PR remains on `feature/issue-301-device-callback` while its base conflict is resolved.
+- Snapshot contains 82 distinct GitHub Open Issues; each Issue has exactly one row.
