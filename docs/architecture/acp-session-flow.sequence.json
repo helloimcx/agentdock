@@ -7,6 +7,12 @@
     "output": "docs/architecture/acp-session-flow.html",
     "animation": "trace",
     "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "c88dcb19b28f3549e5d78b62090d48d42258f2d7"
+    },
     "views": [
       {
         "id": "session-init",
@@ -38,7 +44,7 @@
           "acp_mgr",
           "client"
         ],
-        "note": "执行结果、工具和权限状态写入持久运行投影后广播；Run、submission 与 delivery 使用独立状态。"
+        "note": "正常 prompt 结果进入完成路径；识别到 Hermes 非重试 HTTP 400/402 时，Core 改走 failed 状态与脱敏错误回传。Run、submission 与 delivery 使用独立状态。"
       }
     ]
   },
@@ -47,31 +53,49 @@
       "id": "client",
       "type": "frontend",
       "label": "Client 终端",
-      "sublabel": "桌面 / 渠道"
+      "sublabel": "桌面 / 渠道",
+      "sources": [
+        { "path": "apps/daemon/src/runtime/handlers/thread-handler.ts", "line": 39, "end_line": 51 },
+        { "path": "apps/daemon/src/channel/lark/local-core-lark-gateway.ts", "line": 539, "end_line": 550 }
+      ]
     },
     {
       "id": "core_api",
       "type": "backend",
       "label": "Core API",
-      "sublabel": "HTTP & SSE"
+      "sublabel": "HTTP & SSE",
+      "sources": [
+        { "path": "apps/daemon/src/runtime/handlers/thread-handler.ts", "line": 39, "end_line": 51 }
+      ]
     },
     {
       "id": "acp_mgr",
       "type": "backend",
       "label": "ACP Runtime",
-      "sublabel": "会话管理治理"
+      "sublabel": "会话管理 · 结果治理",
+      "sources": [
+        { "path": "apps/daemon/src/acp/local-core-acp-backend.ts", "line": 108, "end_line": 128 },
+        { "path": "apps/daemon/src/acp/local-core-acp-backend.ts", "line": 766, "end_line": 814 }
+      ]
     },
     {
       "id": "sandbox",
       "type": "cloud",
       "label": "OpenSandbox",
-      "sublabel": "容器隔离服务"
+      "sublabel": "容器隔离服务",
+      "sources": [
+        { "path": "apps/daemon/src/sandbox/sandbox-manager.ts", "line": 16, "end_line": 40 }
+      ]
     },
     {
       "id": "agent_runtime",
       "type": "backend",
       "label": "Agent 引擎",
-      "sublabel": "Codex / Claude"
+      "sublabel": "Pi / Codex / Claude / Hermes",
+      "sources": [
+        { "path": "apps/daemon/src/acp/local-core-acp-transport.ts", "line": 77, "end_line": 88 },
+        { "path": "apps/daemon/src/agents/hermes/behavior.ts", "line": 13, "end_line": 46 }
+      ]
     }
   ],
   "segments": [
@@ -87,8 +111,8 @@
     },
     {
       "from": 430,
-      "to": 482,
-      "label": "产物登记与会话收尾"
+      "to": 540,
+      "label": "正常完成与诊断失败收尾"
     }
   ],
   "messages": [
@@ -159,15 +183,24 @@
       "from": "agent_runtime",
       "to": "acp_mgr",
       "y": 438,
-      "label": "RunFinished + 产物元数据",
+      "label": "session/prompt result · 正常完成路径",
       "variant": "return"
+    },
+    {
+      "from": "agent_runtime",
+      "to": "acp_mgr",
+      "y": 472,
+      "label": "Hermes stderr · 明确的非重试 HTTP 400/402",
+      "variant": "dashed",
+      "note": "仅 Hermes adapter 识别该诊断并抑制原始 stderr；命中时拒绝当前 prompt，其他 runtime 不变。"
     },
     {
       "from": "acp_mgr",
       "to": "client",
-      "y": 468,
-      "label": "SSE: run_completed (最终响应)",
-      "variant": "return"
+      "y": 520,
+      "label": "终态事件 + 正常回复 / 脱敏错误提示",
+      "variant": "return",
+      "note": "成功路径发出 run.completed；诊断失败路径记录 failed run/submission、发出 run.failed，向渠道与 UI 返回安全摘要，不转发供应商原始日志。"
     }
   ],
   "activations": [
@@ -192,13 +225,13 @@
     {
       "participant": "agent_runtime",
       "from": 314,
-      "to": 442,
+      "to": 482,
       "type": "backend"
     },
     {
       "participant": "acp_mgr",
       "from": 314,
-      "to": 472,
+      "to": 536,
       "type": "backend"
     }
   ],

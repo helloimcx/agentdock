@@ -35,6 +35,7 @@ flowchart LR
   butler -->|Task, report, checkpoint, next check and lease| sqlite
   kernel --> sqlite[(SQLite)]
   kernel --> acp[ACP session runtime]
+  agents -.->|Hermes stderr 400/402 → run.failed + safe reply| acp
   kernel --> scheduler[Scheduler / Automation]
   scheduler -->|Admit run · register outbox ownership before dispatch| acp
   acp --> agents[Local Pi / Codex / Claude / Hermes]
