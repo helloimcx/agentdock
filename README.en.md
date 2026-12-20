@@ -1,5 +1,7 @@
 # AgentDock
 
+[Website](https://helloimcx.github.io/agentdock/) · [Download](https://helloimcx.github.io/agentdock/#get) · [Changelog (中文)](CHANGELOG.md)
+
 **An agent execution workbench powered by a standalone Daemon, Agent Client Protocol (ACP), optional OpenSandbox and connected Mesh devices.**
 
 [中文 README](README.md) · [Public architecture](docs/architecture/public-overview.md) · [Session recovery case](docs/guides/agent-session-recovery.md) · [Runnable cloud sandbox demo](docs/demos/cloud-sandbox.md)
