@@ -1,7 +1,7 @@
 import { DeliveryOutboxService } from './delivery-outbox-service.js';
 import { channelPlatformKey, extractChannelInstanceId } from '../channel/shared/channel-keys.js';
 import type { DeliveryIntent } from '@cc/superai-contracts';
-import type { AutomationDefinition, AutomationEvaluation } from '@cc/superai-contracts';
+import type { AutomationDefinition, AutomationEvaluation, AutomationRun } from '@cc/superai-contracts';
 import type { ChannelRuntime } from '@cc/plugin-sdk';
 import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
 import type { RunFinalResult } from '../acp/store/submission-store.js';
@@ -57,6 +57,8 @@ export interface AutomationActionExecutionResult {
 
 interface AutomationCreatorService {
   create: (definition: any) => any;
+  emitRun?: (run: AutomationRun) => void;
+  reportDiagnostic?: (phase: string, error: unknown) => void;
 }
 
 export type AutomationActionExecutorOptions = {
@@ -67,6 +69,9 @@ export type AutomationActionExecutorOptions = {
   decisionLogService?: DecisionLogService;
   getAutomationService?: () => AutomationCreatorService;
 };
+
+type RecoveryDestination = NonNullable<ReturnType<LocalCoreAcpStore['deliveries']['destination']>>;
+type RecoveryDelivery = ReturnType<LocalCoreAcpStore['deliveries']['forRun']>;
 
 function extractChannelId(route: unknown): string | undefined {
   if (typeof route === 'object' && route && 'channelId' in route) {
@@ -198,10 +203,13 @@ async function dispatchAndWaitRun(
 ): Promise<{ runId: string; final: RunFinalResult }> {
   const sendResult = await options.workspaceRouter.sendThreadMessage(options.threadId, options.prompt, {
     ...(options.automationRunId ? { requestId: `automation:${options.automationRunId}` } : {}),
+    ...(options.automationRunId ? { submissionOwner: { kind: 'automation' as const, id: options.automationRunId } } : {}),
     permissionMode: AUTOMATION_RUN_PERMISSION_MODE,
     runtimeEnv: buildPlatformRuntimeEnv(options.platform, options.route),
     onRunAdmitted: options.onRunAdmitted,
   });
+  // Routers that only return the admitted ID still link before waiting.
+  options.onRunAdmitted(sendResult.runId);
   const run = await waitForRunCompletion({
     store: options.store,
     runId: sendResult.runId,
@@ -248,29 +256,54 @@ export class AutomationActionExecutor {
     this.decisionService = options.decisionLogService ?? new DecisionLogService(options.store);
   }
 
-  /** Reconcile saved final answers before generic interrupted-run cleanup. Never re-prompt an Agent. */
+  /** Restore saved execution links and final answers before interrupted-run cleanup; never re-prompt an Agent. */
   recoverCompletedExecutions(): void {
     for (const automation of this.options.store.listAutomations()) {
-      for (const run of this.options.store.listAutomationRuns(automation.id)) {
-        if (!['queued', 'running'].includes(run.status) || this.options.store.deliveries.forRun(run.id)) continue;
-        const destination = this.options.store.deliveries.destination(run.id);
-        if (!destination) continue; // Historical runs have no recoverable final-delivery intent.
-        const submissions = this.options.store.findSubmissionsByRequestId(`automation:${run.id}`);
-        if (submissions.length > 1) throw new Error(`Ambiguous submission binding for ${run.id}`);
-        const acpRunId = run.acpRunId || submissions[0]?.runId;
-        if (!acpRunId) continue;
-        const final = this.options.store.getRunFinalResult(acpRunId);
-        if (!final) continue;
-        this.options.store.deliveries.enqueue({
-          ownerKind: 'automation', ownerRunId: run.id, workspaceId: destination.workspaceId,
-          platform: destination.platform, route: destination.route,
-          threadId: final.threadId, acpRunId, sourceMessageId: final.messageId, content: final.content,
-        }, () => this.options.store.updateAutomationRun(run.id, {
-          status: 'succeeded', threadId: final.threadId, acpRunId,
-          finishedAt: new Date().toISOString(), deliveryStatus: 'pending',
-        }));
-      }
+      for (const run of this.options.store.listAutomationRuns(automation.id)) this.recoverAutomationExecution(automation, run);
     }
+  }
+
+  private recoverAutomationExecution(automation: AutomationDefinition, run: AutomationRun): void {
+    const target = this.resolveRecoveryTarget(automation, run);
+    if (!target) return;
+    const acpRunId = this.resolveOwnerBoundRunId(run, target.destination, target.delivery);
+    if (!acpRunId) return;
+    if (!run.acpRunId) {
+      const restored = this.options.store.updateAutomationRun(run.id, { threadId: target.destination.threadId, acpRunId });
+      this.options.getAutomationService?.().emitRun?.(restored);
+    }
+    if (target.delivery) return;
+    const final = this.options.store.getRunFinalResult(acpRunId);
+    if (!final || final.threadId !== target.destination.threadId) return;
+    this.options.store.deliveries.enqueue({
+      ownerKind: 'automation', ownerRunId: run.id, workspaceId: target.destination.workspaceId,
+      platform: target.destination.platform, route: target.destination.route,
+      threadId: final.threadId, acpRunId, sourceMessageId: final.messageId, content: final.content,
+    }, () => this.options.store.updateAutomationRun(run.id, {
+      status: 'succeeded', threadId: final.threadId, acpRunId,
+      finishedAt: new Date().toISOString(), deliveryStatus: 'pending',
+    }));
+  }
+
+  private resolveRecoveryTarget(automation: AutomationDefinition, run: AutomationRun): { destination: RecoveryDestination; delivery: RecoveryDelivery } | undefined {
+    if (!['queued', 'running'].includes(run.status)) return undefined;
+    const destination = this.options.store.deliveries.destination(run.id);
+    if (!destination || destination.workspaceId !== automation.workspaceId) return undefined;
+    const thread = this.options.store.getThreadRow(destination.threadId);
+    if (!thread || thread.workspace_id !== automation.workspaceId) return undefined;
+    const delivery = this.options.store.deliveries.forRun(run.id, 'automation');
+    if (delivery && (delivery.workspaceId !== automation.workspaceId || delivery.threadId !== destination.threadId)) return undefined;
+    return { destination, delivery };
+  }
+
+  private resolveOwnerBoundRunId(run: AutomationRun, destination: RecoveryDestination, delivery: RecoveryDelivery): string | undefined {
+    const submissions = this.options.store.submissions.byOwner({ kind: 'automation', id: run.id })
+      .filter((submission) => submission.threadId === destination.threadId && submission.operationKind === 'message');
+    if (submissions.length > 1) return undefined;
+    if (submissions[0] && submissions[0].requestId !== `automation:${run.id}`) return undefined;
+    const persistedRunIds = [run.acpRunId, submissions[0]?.runId, delivery?.acpRunId].filter((id): id is string => Boolean(id));
+    if (new Set(persistedRunIds).size > 1) return undefined;
+    return persistedRunIds[0];
   }
 
   async execute(
@@ -307,11 +340,8 @@ export class AutomationActionExecutor {
         route: automation.delivery.route,
         originKind: automation.originKind,
         timeoutMs,
-        onRunAdmitted: (runId) => {
-          if (bridge?.sessionKey) this.options.getChannelRuntime(automation.delivery.platform)?.markScheduledThreadRunOwned?.(bridge.sessionKey, runId);
-        },
+        onRunAdmitted: createRunAdmissionHandler(this.options, input, automation, bridge, threadId),
       });
-      if (input.automationRunId) this.options.store.updateAutomationRun(input.automationRunId, { threadId, acpRunId: runId });
       const replyText = final.content;
 
       const { decision, retrospectiveOutcome } = await processPostRunDecision({
@@ -378,6 +408,24 @@ function rememberDeliveryDestination(store: AutomationActionExecutorOptions['sto
   store.deliveries.rememberDestination(input.automationRunId, {
     workspaceId: automation.workspaceId, platform: automation.delivery.platform, route: automation.delivery.route, threadId,
   });
+}
+
+function createRunAdmissionHandler(options: AutomationActionExecutorOptions, input: AutomationActionExecutionInput,
+  automation: AutomationDefinition, bridge: Awaited<ReturnType<typeof openExecutionBridge>>, threadId: string) {
+  let admittedRunId: string | undefined;
+  return (runId: string) => {
+    if (admittedRunId === runId) return;
+    if (bridge?.sessionKey) options.getChannelRuntime(automation.delivery.platform)?.markScheduledThreadRunOwned?.(bridge.sessionKey, runId);
+    admittedRunId = runId;
+    try {
+      if (input.automationRunId) {
+        const run = options.store.updateAutomationRun(input.automationRunId, { threadId, acpRunId: runId });
+        options.getAutomationService?.().emitRun?.(run);
+      }
+    } catch (error) {
+      options.getAutomationService?.().reportDiagnostic?.('run-admission-correlation', error);
+    }
+  };
 }
 
 async function processPostRunDecision(options: {

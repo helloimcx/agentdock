@@ -50,6 +50,7 @@ import {
 import {
   type ActionExecutor,
   dispatchDeliveryAndSettle,
+  reconcileAutomationDelivery,
   safelyCloseResultBridge,
 } from './automation-delivery-dispatch.js';
 
@@ -260,6 +261,14 @@ export class AutomationService {
 
   listRuns(automationId: string): AutomationRun[] {
     return this.options.store.listAutomationRuns(automationId);
+  }
+
+  emitRun(run: AutomationRun): void {
+    this.eventProjector.emitRun(run);
+  }
+
+  reportDiagnostic(phase: string, error: unknown): void {
+    this.eventProjector.reportDiagnostic(phase, normalizeAutomationError(error));
   }
 
   getLatestRun(automationId: string): AutomationRun | undefined {
@@ -799,18 +808,14 @@ export class AutomationService {
     const automation = this.get(automationId);
     if (!automation) throw new Error('Automation not found');
     const runIds = new Set(this.listRuns(automationId).map((run) => run.id));
-    return this.options.store.deliveries.list(automation.workspaceId).filter((row) => runIds.has(row.ownerRunId));
+    return this.options.store.deliveries.list(automation.workspaceId)
+      .filter((row) => row.ownerKind === 'automation' && runIds.has(row.ownerRunId));
   }
 
   async reconcileDelivery(automationId: string, deliveryId: string, input: DeliveryReconcileInput) {
     const record = this.listDeliveries(automationId).find((row) => row.id === deliveryId);
     if (!record) throw new Error('Delivery not found for this automation');
-    if (input.action === 'retry' && input.acknowledgeDuplicateRisk !== true) throw new Error('Retry requires acknowledgement that another send may duplicate the report');
-    const result = this.options.store.deliveries.reconcile(deliveryId, input.action, 'authenticated-core-admin', input.reason);
-    if (input.action === 'retry') await this.options.actionExecutor.deliveryService?.deliver(deliveryId);
-    const run = this.options.store.getAutomationRun(record.ownerRunId);
-    if (run) this.eventProjector.emitRun(run);
-    return this.options.store.deliveries.get(deliveryId) || result;
+    return reconcileAutomationDelivery(this.options.store, this.options.actionExecutor.deliveryService, record, input, (run) => this.eventProjector.emitRun(run));
   }
 
   private async executeAction(
