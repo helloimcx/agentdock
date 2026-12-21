@@ -73,6 +73,28 @@ test('butler delegate adds a bot to an existing goal and explicit owner override
   });
 });
 
+test('butler delegate forwards a bounded priority to the queue scheduler', async () => {
+  await withCore(async (baseUrl, requests) => {
+    const result = await invoke(['butler', 'delegate', taskId, '--bot', researchBot, '--key', 'urgent', '--title', 'Quick lookup',
+      '--message', 'Check one detail', '--priority', '10', '--owner-thread', owner,
+      '--request-id', 'request:issue-298:priority'], baseUrl);
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(requests[0].body, { ownerThreadId: owner, requestId: 'request:issue-298:priority',
+      assignments: [{ key: 'urgent', botId: researchBot, title: 'Quick lookup', prompt: 'Check one detail', priority: 10 }] });
+  });
+});
+
+test('butler delegate rejects an out-of-range priority before any request', async () => {
+  await withCore(async (baseUrl, requests) => {
+    const result = await invoke(['butler', 'delegate', taskId, '--bot', researchBot, '--key', 'urgent', '--title', 'Quick lookup',
+      '--message', 'Check one detail', '--priority', '101', '--owner-thread', owner,
+      '--request-id', 'request:issue-298:invalid-priority'], baseUrl);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /priority must be an integer between 0 and 100/i);
+    assert.equal(requests.length, 0);
+  });
+});
+
 test('butler task operations send scoped owner context and exact delegation identity', async () => {
   await withCore(async (baseUrl, requests) => {
     const env = { LOCAL_AI_THREAD_ID: owner };

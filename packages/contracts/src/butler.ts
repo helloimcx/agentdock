@@ -111,6 +111,8 @@ export interface ButlerAssignmentInput {
   botId: string;
   title: string;
   prompt: string;
+  /** Higher values are dispatched first when several ready delegations wait for workspace capacity. */
+  priority?: number;
   /** Assignment keys in the same goal. */
   dependsOn?: string[];
 }
@@ -158,6 +160,12 @@ export interface ButlerDelegation extends ButlerAssignmentInput {
   blockedReason?: ButlerBlockedReason;
   /** Reason why this delegation is waiting in the queue before dispatching. */
   queueReason?: string;
+  /** Butler delegation currently occupying a required workspace execution slot, when identifiable. */
+  blockingDelegationId?: string;
+  /** One-based position among ready delegations waiting for this workspace. */
+  queuePosition?: number;
+  /** ISO 8601 time this delegation entered its current queued period. */
+  queuedSince?: string;
   /** ISO 8601 timestamp of the latest observed activity / heartbeat in this delegation. */
   lastHeartbeatAt?: string;
   /** Latest assistant progress content or message preview produced by the worker (truncated). */

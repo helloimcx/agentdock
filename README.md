@@ -32,6 +32,7 @@ flowchart LR
   butler -->|Core: run-scoped noninteractive worker| acp
   butler -->|Pending approval: ID · reason · 5m reminder| sqlite
   butler -->|Legacy Channel: bot mentions / callbacks| channels
+  butler -->|Priority queue · blocker / position / queued time| sqlite
   butler -->|Task, report, checkpoint, next check and lease| sqlite
   kernel --> sqlite[(SQLite)]
   kernel --> acp[ACP session runtime]
@@ -85,6 +86,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 - [管家任务协调](docs/architecture/butler-orchestration.md)
 
 ## New
+
+### 2026-12-14
+
+- **Butler 队列可见与优先级（#298）**：`lac butler info` 显示排队原因、阻塞委派、队列位置和排队时间；`lac butler delegate --priority <0-100>` 可让高优先级待执行任务先使用空出的工作区槽位，不会打断正在运行的任务。
 
 ### 2026-12-13
 

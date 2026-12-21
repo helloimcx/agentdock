@@ -7,7 +7,7 @@ const USAGE = [
   '  lac butler profile|bots [--json]',
   '  lac butler setup --manager-bot <bot-id> [--manager-binding <binding-id>] --managed-bots "<JSON array>" [--transport <channel|core>] [--tracking-policy "<JSON object>"] [--owner-thread <id>] [--json]',
   '  lac butler create --title "<goal>" --assignments "<JSON array>" --request-id <stable-id> [--completion-criteria "<criteria>"] [--json]',
-  '  lac butler delegate <task-id> --bot <target-bot-id> --key <unique-key> --title "<subgoal>" --message "<instructions>" --request-id <stable-id> [--json]',
+  '  lac butler delegate <task-id> --bot <target-bot-id> --key <unique-key> --title "<subgoal>" --message "<instructions>" --request-id <stable-id> [--priority <0-100>] [--json]',
   '  lac butler list|info <task-id> [--json]',
   '  lac butler orphans [--json]',
   '  lac butler reattach <task-id> [--json]',
@@ -34,6 +34,14 @@ function requiredValue(flags: ParsedFlags, name: string): string {
   return value;
 }
 
+function assignmentPriority(value: unknown): { priority?: number } {
+  if (value === undefined) return {};
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100) {
+    throw new Error('--assignments priority must be an integer between 0 and 100.');
+  }
+  return { priority: value };
+}
+
 function parseAssignments(raw: string): ButlerAssignmentInput[] {
   let value: unknown;
   try { value = JSON.parse(raw); }
@@ -51,8 +59,16 @@ function parseAssignments(raw: string): ButlerAssignmentInput[] {
       throw new Error('--assignments dependsOn must be an array of assignment keys.');
     }
     return { key: entry.key as string, botId: entry.botId as string, title: entry.title as string,
-      prompt: entry.prompt as string, ...(entry.dependsOn === undefined ? {} : { dependsOn: entry.dependsOn as string[] }) };
+      prompt: entry.prompt as string, ...assignmentPriority(entry.priority),
+      ...(entry.dependsOn === undefined ? {} : { dependsOn: entry.dependsOn as string[] }) };
   });
+}
+
+function priorityFlag(flags: ParsedFlags): number | undefined {
+  if (!flags.has('priority')) return undefined;
+  const value = Number(requiredValue(flags, 'priority'));
+  if (!Number.isInteger(value) || value < 0 || value > 100) throw new Error('--priority must be an integer between 0 and 100.');
+  return value;
 }
 
 function parseOptionalJson(flags: ParsedFlags, name: string): unknown {
@@ -65,8 +81,10 @@ function parseOptionalJson(flags: ParsedFlags, name: string): unknown {
 function createInput(action: string, flags: ParsedFlags, ownerThreadId: string): ButlerTaskCreateInput {
   const title = requiredValue(flags, 'title');
   const requestId = requiredValue(flags, 'request-id');
+  const priority = action === 'delegate' ? priorityFlag(flags) : undefined;
   const assignments = action === 'delegate'
-    ? [{ key: getFlag(flags, 'key') || requestId, botId: requiredValue(flags, 'bot'), title, prompt: requiredValue(flags, 'message') }]
+    ? [{ key: getFlag(flags, 'key') || requestId, botId: requiredValue(flags, 'bot'), title, prompt: requiredValue(flags, 'message'),
+      ...(priority === undefined ? {} : { priority }) }]
     : parseAssignments(requiredValue(flags, 'assignments'));
   const completionCriteria = flags.has('completion-criteria') ? requiredValue(flags, 'completion-criteria') : undefined;
   return { ownerThreadId, title, requestId, assignments, ...(completionCriteria ? { completionCriteria } : {}) };
