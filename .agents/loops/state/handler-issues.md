@@ -1,10 +1,11 @@
 # Handler Issues Ledger
 
-Refreshed: 2026-12-15T03:05:30+08:00 (Asia/Shanghai)
+Refreshed: 2026-12-22T03:11:46+08:00 (Asia/Shanghai)
 
 ## 快照表
 | # | Issue | State |
 |---:|---|---|
+| 335 | [&#91;❓needs-human&#93; outbox 7582609a SENDING 未决：PR #330 的 review 评论（Changes requested）未发布，execution 25753991 卡 RUNNING，需人工 reconcile](https://github.com/helloimcx/agentdock/issues/335) | Open |
 | 332 | [&#91;❓needs-human&#93; outbox 918d7ad UNKNOWN 未决：PR #266 的 Changes requested 评论未发布（execution 65cd54d 卡 RUNNING），需人工 reconcile](https://github.com/helloimcx/agentdock/issues/332) | Open |
 | 326 | [为飞书 Bot 实例配置默认 Agent，已有会话沿用创建时的运行时](https://github.com/helloimcx/agentdock/issues/326) | Open |
 | 322 | [&#91;P1&#93;&#91;Hermes/ACP&#93; Hermes 遇到 400/402 等非重试客户端错误时静默中止：渠道无错误提示且 runs 误标 completed](https://github.com/helloimcx/agentdock/issues/322) | Open |
@@ -14,7 +15,7 @@ Refreshed: 2026-12-15T03:05:30+08:00 (Asia/Shanghai)
 | 301 | [&#91;P2&#93;&#91;Butler&#93; 设备侧后台进程无法调用 lac：长外部等待只能靠活跃 run 空转维持，占设备+烧 token](https://github.com/helloimcx/agentdock/issues/301) | Open |
 | 300 | [&#91;P2&#93;&#91;Butler&#93; 报告模型没有“部分完成”表达能力：29/30 成功也只能全等或全丢](https://github.com/helloimcx/agentdock/issues/300) | Open |
 | 299 | [&#91;P1&#93;&#91;Butler&#93; lac butler info 缺执行观测：无 run 心跳/最后 worker 消息，blockedReason 通道为空实现](https://github.com/helloimcx/agentdock/issues/299) | Open |
-| 298 | [&#91;P1&#93;&#91;Butler&#93; workspace 级串行：一个长任务饿死同 workspace 的所有后续 delegation，排队原因在 info 中不可见](https://github.com/helloimcx/agentdock/issues/298) | Open; PR #333 review fix scopes queue positions per workspace (execution cd18f9333d1c4e71b9b11f96f8c8c25f) |
+| 298 | [&#91;P1&#93;&#91;Butler&#93; workspace 级串行：一个长任务饿死同 workspace 的所有后续 delegation，排队原因在 info 中不可见](https://github.com/helloimcx/agentdock/issues/298) | Open; PR #333 review fix verified; handler execution 810e660082494cd9995c75607fd934f9 syncs the branch with current main |
 | 297 | [&#91;P1&#93;&#91;Butler&#93; 用户已确认完成却无法验收：lac butler complete 强制所有 delegation 为 completed，只能退化为 cancel](https://github.com/helloimcx/agentdock/issues/297) | Open |
 | 296 | [&#91;P1&#93;&#91;Butler&#93; Core 重启后 delegation 永久停在 waiting_for_user：pending submission 被标记 unknown 但不重放、无接管入口](https://github.com/helloimcx/agentdock/issues/296) | Open |
 | 295 | [&#91;Inspiration&#93; Declarative SOP workflow engine: typed agent/script/human-gate nodes with rework edges and per-node artifacts (Tencent/LoopForge)](https://github.com/helloimcx/agentdock/issues/295) | Open |
