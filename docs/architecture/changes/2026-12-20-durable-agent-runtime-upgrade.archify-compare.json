@@ -1,0 +1,475 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "compare",
+  "type": "architecture",
+  "comparatorVersion": 1,
+  "canonicalVersion": 1,
+  "completeness": "complete",
+  "proofLevel": "authored",
+  "base": {
+    "title": "AgentDock 系统架构图",
+    "rawSha256": "c054e1abb7cede4e32113518887a65083f9d87ad911caeffe1c5b4996ed81f62",
+    "semanticSha256": "1a9110a542d78cbe60bf773c626e48f232c747bc96bea6acb440ef2e46ac8dc1",
+    "bytes": 11352
+  },
+  "head": {
+    "title": "AgentDock 系统架构图",
+    "rawSha256": "ee6376ead403aa54ed2b5c88cb4891bd7389be6f76a157782911652d347ca7c5",
+    "semanticSha256": "3c616a8d06afd0dc491393654a6ad5e38357b413a16fca96343da8b15403bedb",
+    "bytes": 20770
+  },
+  "summary": {
+    "components": {
+      "added": 5,
+      "changed": 3,
+      "evidenceChanged": 0,
+      "removed": 0,
+      "moved": 3
+    },
+    "connections": {
+      "added": 9,
+      "changed": 7,
+      "removed": 0,
+      "rerouted": 0
+    },
+    "boundaries": {
+      "added": 1,
+      "changed": 0,
+      "removed": 1,
+      "geometryChanged": 0
+    },
+    "presentationChanged": true,
+    "provenanceChanged": false
+  },
+  "changes": {
+    "components": [
+      {
+        "id": "acp_engine",
+        "baseLabel": "ACP 会话运行时",
+        "headLabel": "ACP 会话运行时",
+        "status": "changed",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": [
+          "/sublabel"
+        ]
+      },
+      {
+        "id": "auth_policy",
+        "headLabel": "认证与路由策略",
+        "status": "added",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "context_orchestration",
+        "headLabel": "Context / Orchestrator",
+        "status": "added",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "device_nodes",
+        "baseLabel": "远程设备节点",
+        "headLabel": "远程设备节点",
+        "status": "moved",
+        "classifications": [
+          "geometry"
+        ],
+        "changedFields": [
+          "/pos"
+        ]
+      },
+      {
+        "id": "execution_authority",
+        "headLabel": "Canonical 执行账本",
+        "status": "added",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "mesh_gateway",
+        "baseLabel": "Mesh 设备网关",
+        "headLabel": "Mesh 设备网关",
+        "status": "moved",
+        "classifications": [
+          "geometry"
+        ],
+        "changedFields": [
+          "/pos"
+        ]
+      },
+      {
+        "id": "mesh_receipt_journal",
+        "baseLabel": "设备本地 Mesh 回执库",
+        "headLabel": "设备本地 Mesh 回执库",
+        "status": "moved",
+        "classifications": [
+          "geometry"
+        ],
+        "changedFields": [
+          "/pos"
+        ]
+      },
+      {
+        "id": "opensandbox",
+        "baseLabel": "OpenSandbox 容器",
+        "headLabel": "OpenSandbox 容器",
+        "status": "changed",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": [
+          "/sublabel"
+        ]
+      },
+      {
+        "id": "secret_store",
+        "headLabel": "SecretStore 密钥库",
+        "status": "added",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "sqlite",
+        "baseLabel": "SQLite 本地持久化",
+        "headLabel": "SQLite 本地持久化",
+        "status": "changed",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": [
+          "/sublabel"
+        ]
+      },
+      {
+        "id": "workspace_evidence",
+        "headLabel": "Workspace evidence",
+        "status": "added",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": []
+      }
+    ],
+    "connections": [
+      {
+        "id": "acp-to-context",
+        "head": {
+          "from": "acp_engine",
+          "to": "context_orchestration",
+          "label": "fenced projection · checkpoint"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "acp-to-execution",
+        "head": {
+          "from": "acp_engine",
+          "to": "execution_authority",
+          "label": "显式许可批次 · Operation 先于审批卡 · 重启取消/停泊"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "acp-to-sandbox",
+        "base": {
+          "from": "acp_engine",
+          "to": "opensandbox",
+          "label": "NDJSON 桥接"
+        },
+        "head": {
+          "from": "acp_engine",
+          "to": "opensandbox",
+          "label": "durable lifecycle · 去凭证 · NDJSON"
+        },
+        "status": "changed",
+        "classifications": [
+          "geometry",
+          "semantic"
+        ],
+        "changedFields": [
+          "/label",
+          "/labelAt"
+        ]
+      },
+      {
+        "id": "acp-to-sqlite-sandbox",
+        "head": {
+          "from": "acp_engine",
+          "to": "sqlite",
+          "label": "sandbox_resources · tombstone / capacity"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "channels-to-core",
+        "base": {
+          "from": "channels",
+          "to": "core_api",
+          "label": "Webhook 接入"
+        },
+        "head": {
+          "from": "channels",
+          "to": "core_api",
+          "label": "Webhook 哈希 / 能力鉴权"
+        },
+        "status": "changed",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": [
+          "/label"
+        ]
+      },
+      {
+        "id": "context-to-execution",
+        "head": {
+          "from": "context_orchestration",
+          "to": "execution_authority",
+          "label": "settle · wake"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "core-to-auth",
+        "head": {
+          "from": "core_api",
+          "to": "auth_policy",
+          "label": "路由鉴权"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "core-to-kernel",
+        "base": {
+          "from": "core_api",
+          "to": "kernel",
+          "label": "请求路由"
+        },
+        "head": {
+          "from": "core_api",
+          "to": "kernel",
+          "label": "鉴权后请求路由"
+        },
+        "status": "changed",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": [
+          "/label"
+        ]
+      },
+      {
+        "id": "electron-to-core",
+        "base": {
+          "from": "electron",
+          "to": "core_api",
+          "label": "伴生拉起"
+        },
+        "head": {
+          "from": "electron",
+          "to": "core_api",
+          "label": "伴生拉起 · 注入 token"
+        },
+        "status": "changed",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": [
+          "/label"
+        ]
+      },
+      {
+        "id": "execution-to-evidence",
+        "head": {
+          "from": "workspace_evidence",
+          "to": "execution_authority",
+          "label": "completion evidence ref"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "execution-to-sqlite",
+        "head": {
+          "from": "execution_authority",
+          "to": "sqlite",
+          "label": "runs / attempts / events · usage 结算"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "external-to-core",
+        "base": {
+          "from": "external_client",
+          "to": "core_api",
+          "label": "API 调用 · Webhook 触发"
+        },
+        "head": {
+          "from": "external_client",
+          "to": "core_api",
+          "label": "外部 Bearer 主体 · 幂等请求"
+        },
+        "status": "changed",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": [
+          "/label"
+        ]
+      },
+      {
+        "id": "kernel-to-execution",
+        "head": {
+          "from": "kernel",
+          "to": "execution_authority",
+          "label": "Canonical Run 协调"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "kernel-to-secrets",
+        "head": {
+          "from": "kernel",
+          "to": "secret_store",
+          "label": "密钥引用/脱敏"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "kernel-to-sqlite",
+        "base": {
+          "from": "kernel",
+          "to": "sqlite",
+          "label": "状态持久化"
+        },
+        "head": {
+          "from": "kernel",
+          "to": "sqlite",
+          "label": "状态 · evidence · 有序迁移 001–010"
+        },
+        "status": "changed",
+        "classifications": [
+          "geometry",
+          "semantic"
+        ],
+        "changedFields": [
+          "/label",
+          "/labelAt"
+        ]
+      },
+      {
+        "id": "renderer-to-core",
+        "base": {
+          "from": "renderer",
+          "to": "core_api",
+          "label": "REST & SSE"
+        },
+        "head": {
+          "from": "renderer",
+          "to": "core_api",
+          "label": "REST/SSE · Bearer 或会话 Cookie"
+        },
+        "status": "changed",
+        "classifications": [
+          "geometry",
+          "semantic"
+        ],
+        "changedFields": [
+          "/label",
+          "/labelDx"
+        ]
+      }
+    ],
+    "boundaries": [
+      {
+        "key": "region:AgentDock Daemon (本地服务进程 127.0.0.1:9831 · 默认强认证)",
+        "kind": "region",
+        "label": "AgentDock Daemon (本地服务进程 127.0.0.1:9831 · 默认强认证)",
+        "status": "added",
+        "classifications": [
+          "scope"
+        ],
+        "changedFields": []
+      },
+      {
+        "key": "region:AgentDock Daemon (本地服务进程 127.0.0.1:9831)",
+        "kind": "region",
+        "label": "AgentDock Daemon (本地服务进程 127.0.0.1:9831)",
+        "status": "removed",
+        "classifications": [
+          "scope"
+        ],
+        "changedFields": []
+      }
+    ]
+  },
+  "identity": {
+    "components": "components[].id",
+    "connections": "connections[].id (required)",
+    "boundaries": "boundaries[].kind + boundaries[].label (derived)"
+  },
+  "view": {
+    "visualPreset": "classic"
+  },
+  "limitations": [
+    "Authored Architecture IR only; no runtime impact, causality, risk, or mergeability is inferred.",
+    "Boundary identity is conservatively derived from kind + label."
+  ],
+  "artifact": {
+    "sha256": "e51a88df41cd4774986bd99f72aeb012e1b8809e561820ba9333eaf036221e75",
+    "bytes": 2479238
+  },
+  "validation": {
+    "checksPassed": 28,
+    "checkCount": 28,
+    "baseComposition": "pass",
+    "headComposition": "pass"
+  }
+}

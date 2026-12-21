@@ -8,6 +8,7 @@ import type {
 import type { EventBus } from '@cc/plugin-sdk';
 import type { LocalCoreAcpStore } from '../../acp/local-core-acp-store.js';
 import type { WorkspaceRouter } from '../../router/workspace-router.js';
+import type { SecretStore } from '../../security/secret-store.js';
 
 export type WeixinWorkspaceBinding = {
   workspaceId: string;
@@ -36,6 +37,24 @@ export type WeixinCredentials = {
   userId?: string;
   savedAt: string;
 };
+
+export type WeixinSecretStore = Pick<SecretStore, 'create' | 'update' | 'resolve' | 'describe'>;
+
+export type WeixinCredentialContext = {
+  workspaceId: string;
+  instanceId: string;
+  stateDir: string;
+};
+
+export type WeixinCredentialResolver = (context: WeixinCredentialContext) => WeixinCredentials | null;
+
+type WeixinQrCredentialsPersistenceInput = WeixinCredentialContext & {
+  credentials: WeixinCredentials;
+};
+
+export type WeixinCredentialPersister = (
+  input: WeixinQrCredentialsPersistenceInput,
+) => void | Promise<void>;
 
 export type WeixinRuntimeState = {
   workspaceId: string;
@@ -100,6 +119,9 @@ export type LocalCoreWeixinGatewayOptions = {
   readConfig: () => Promise<DesktopConnectConfig | null | undefined>;
   getWorkspaceRouter: () => WorkspaceRouter;
   eventBus: EventBus;
+  secretStore?: WeixinSecretStore;
+  credentialResolver?: WeixinCredentialResolver;
+  persistQrCredentials?: WeixinCredentialPersister;
   log?: (message: string) => void;
 };
 

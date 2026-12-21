@@ -36,7 +36,6 @@ import { resolve, isAbsolute, join, sep, extname } from 'node:path';
 import { LocalCoreAcpBackend } from '../acp/local-core-acp-backend.js';
 import { DEFAULT_AGENT_MODE, normalizeAgentMode } from '../acp/local-core-slash-commands.js';
 import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
-import { resolveAgentRuntimeDefinition } from '../agents/registry.js';
 import { normalizeAgentType } from '../agents/shared/definition.js';
 import { decodeThreadId } from '../thread/workspace-thread-id.js';
 import { classifyCommandRisk } from '../security/command-risk.js';
@@ -48,6 +47,12 @@ import { composeButlerMessage } from '../thread/butler-message-policy.js';
 import { ManagedSkillCatalog } from '../runtime/managed-skill-catalog.js';
 import { createChannelThreadMessageInput } from '../channel/shared/content.js';
 import { WorkspaceBridgeEventStream } from './workspace-bridge-event-stream.js';
+import {
+  isLocalSlashCommand,
+  withAgentTypeOverride,
+  withProviderOverride,
+  withThreadWorkspacePath,
+} from './workspace-router-project-helpers.js';
 
 export { decodeThreadId, encodeThreadId } from '../thread/workspace-thread-id.js';
 
@@ -300,8 +305,8 @@ export class WorkspaceRouter {
     return this.store.createApprovalRequest(input);
   }
 
-  resolveApprovalRequest(approvalId: string, input: ApprovalRequestResolveInput): ApprovalRequest {
-    return this.store.resolveApprovalRequest(approvalId, input);
+  resolveApprovalRequest(approvalId: string, input: ApprovalRequestResolveInput): Promise<ApprovalRequest> {
+    return this.store.operations.resolveApprovalRequestAuthoritative(approvalId, input);
   }
 
   listAuditEvents(query: AuditEventListQuery = {}): AuditEventListResponse {
@@ -326,6 +331,10 @@ export class WorkspaceRouter {
     const { workspaceId } = decodeThreadId(threadId);
     await this.getWorkspaceRoute(workspaceId);
     return this.withKnowledge(await this.localCoreAcp.getThread(threadId, options));
+  }
+
+  async listThreadKnowledgeBaseIds(threadId: string): Promise<string[]> {
+    return await this.options.knowledgeAttachments.listThreadKnowledgeBaseIds(threadId);
   }
 
   /** Slim assistant-only read for run replay polling — deliberately skips
@@ -379,6 +388,16 @@ export class WorkspaceRouter {
     const { workspaceId } = decodeThreadId(threadId);
     const route = await this.getThreadWorkspaceRoute(threadId, workspaceId, options);
     return this.localCoreAcp.sendThreadAction(threadId, content, route.config, options);
+  }
+
+  async wakeThreadSubmissions(threadId: string): Promise<void> {
+    const { workspaceId } = decodeThreadId(threadId);
+    await this.localCoreAcp.wakeThreadSubmissions(
+      threadId,
+      async (targetThreadId, resumeOptions) => (
+        await this.getThreadWorkspaceRoute(targetThreadId, workspaceId, resumeOptions)
+      ).config,
+    );
   }
 
   async interruptRun(runId: string): Promise<{ interrupted: boolean }> {
@@ -921,73 +940,4 @@ export class WorkspaceRouter {
 
 export function createWorkspaceRouter(options: WorkspaceRouterOptions) {
   return new WorkspaceRouter(options);
-}
-
-function withProviderOverride(project: DesktopProjectConfig, providerId: string): DesktopProjectConfig {
-  const options = project.agent?.options && typeof project.agent.options === 'object'
-    ? { ...(project.agent.options as Record<string, unknown>) }
-    : {};
-  return {
-    ...project,
-    agent: {
-      ...(project.agent || {}),
-      options: {
-        ...options,
-        provider_id: providerId,
-      },
-    },
-  };
-}
-
-function withAgentTypeOverride(project: DesktopProjectConfig, agentType: string): DesktopProjectConfig {
-  const configuredType = project.agent?.type;
-  const configuredAgent = resolveAgentRuntimeDefinition(configuredType)?.agentType ?? normalizeAgentType(configuredType);
-  const selectedAgent = resolveAgentRuntimeDefinition(agentType)?.agentType ?? normalizeAgentType(agentType);
-  if (selectedAgent === configuredAgent) {
-    return project;
-  }
-  const options = project.agent?.options && typeof project.agent.options === 'object'
-    ? { ...(project.agent.options as Record<string, unknown>) }
-    : {};
-  delete options.command;
-  delete options.args;
-  return {
-    ...project,
-    agent: {
-      ...(project.agent || {}),
-      type: agentType,
-      options,
-    },
-  };
-}
-
-function withThreadWorkspacePath(route: WorkspaceRoute, workspacePath: string): WorkspaceRoute {
-  const workDir = String(workspacePath || '').trim();
-  if (!workDir) {
-    return route;
-  }
-  return {
-    ...route,
-    config: {
-      ...route.config,
-      workDir,
-      sandbox: route.config.sandbox
-        ? {
-            ...route.config.sandbox,
-            workspaceHostPath: workDir,
-          }
-        : route.config.sandbox,
-    },
-  };
-}
-
-function isLocalSlashCommand(content: string | ChannelInboundMessageContent) {
-  const text = typeof content === 'string' ? content : String(content.displayText || '');
-  const normalized = text.trim().toLowerCase();
-  return normalized === '/agent'
-    || normalized.startsWith('/agent ')
-    || normalized === '/provider'
-    || normalized.startsWith('/provider ')
-    || normalized === '/mode'
-    || normalized.startsWith('/mode ');
 }

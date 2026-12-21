@@ -140,6 +140,38 @@ export function useLarkQr({
     if (projectName) await loadAll(projectName);
   }, [activateLarkGatewayAfterBind, loadAll, configDraftRef, setPersistedConfig, setConfigDraft, setPlatformDialog, setNotice]);
 
+  const finalizeLarkQrConfirmation = useCallback(async (
+    result: Awaited<ReturnType<typeof checkLarkQrCodeStatus>>,
+    workspaceId: string,
+    targetInstanceId: string,
+  ): Promise<boolean> => {
+    if (result.credentialsPersisted) {
+      setLarkQr((current) => current ? { ...current, status: 'confirmed', botName: result.credentials?.botName } : current);
+      await activateLarkGatewayAfterBind(workspaceId, targetInstanceId);
+      setNotice({ tone: 'success', message: 'Lark bot bound, saved, and ready to send messages.' });
+      const projectName = configDraftRef.current?.projects?.find((project) =>
+        desktopProjectWorkspaceId(project) === workspaceId
+      )?.name;
+      await loadAll(projectName);
+      return true;
+    }
+    if (result.credentials?.appSecret) {
+      await saveLarkCredentialsFromQr(
+        {
+          appId: result.credentials.appId,
+          appSecret: result.credentials.appSecret,
+          verificationToken: result.credentials.verificationToken,
+          encryptKey: result.credentials.encryptKey,
+          botName: result.credentials.botName,
+        },
+        workspaceId,
+        targetInstanceId,
+      );
+      return true;
+    }
+    return false;
+  }, [activateLarkGatewayAfterBind, configDraftRef, loadAll, saveLarkCredentialsFromQr, setNotice]);
+
   const handleGenerateLarkQr = useCallback(async () => {
     if (!selectedProject?.name || !configDraft) return;
     setLarkQrLoading(true);
@@ -162,8 +194,11 @@ export function useLarkQr({
     try {
       const result = await checkLarkQrCodeStatus(larkQr.workspaceId, larkQr.ticket, larkQr.instanceId);
       setLarkQr((current) => current ? { ...current, status: result.status, botName: result.credentials?.botName } : current);
-      if (result.status === 'confirmed' && result.credentials) {
-        await saveLarkCredentialsFromQr(result.credentials, larkQr.workspaceId, larkQr.instanceId);
+      if (result.status === 'confirmed') {
+        const handled = await finalizeLarkQrConfirmation(result, larkQr.workspaceId, larkQr.instanceId);
+        if (!handled) {
+          setNotice({ tone: 'error', message: 'Lark confirmed the app, but the daemon did not store its credentials. Upgrade AgentDock and try again.' });
+        }
       } else if (result.status === 'expired') {
         setNotice({ tone: 'warning', message: 'Lark QR code expired. Generate a new QR code and scan again.' });
       }
@@ -172,7 +207,7 @@ export function useLarkQr({
     } finally {
       setLarkQrLoading(false);
     }
-  }, [larkQr, saveLarkCredentialsFromQr, setNotice]);
+  }, [larkQr, finalizeLarkQrConfirmation, setNotice]);
 
   useEffect(() => {
     if (!larkQr?.ticket) return;
@@ -203,8 +238,11 @@ export function useLarkQr({
         if (cancelled) return;
         consecutiveErrors = 0;
         setLarkQr((current) => current?.ticket === larkQr.ticket ? { ...current, status: result.status, botName: result.credentials?.botName } : current);
-        if (result.status === 'confirmed' && result.credentials) {
-          await saveLarkCredentialsFromQr(result.credentials, larkQr.workspaceId, larkQr.instanceId);
+        if (result.status === 'confirmed') {
+          const handled = await finalizeLarkQrConfirmation(result, larkQr.workspaceId, larkQr.instanceId);
+          if (!handled) {
+            setNotice({ tone: 'error', message: 'Lark confirmed the app, but the daemon did not store its credentials. Upgrade AgentDock and try again.' });
+          }
           return;
         }
         if (result.status === 'expired') {
@@ -238,6 +276,7 @@ export function useLarkQr({
     larkQr?.ticket,
     larkQr?.workspaceId,
     larkQr?.instanceId,
+    finalizeLarkQrConfirmation,
     saveLarkCredentialsFromQr,
     setNotice,
   ]);

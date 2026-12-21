@@ -21,6 +21,7 @@ import { RETENTION_HORIZON_MS, SqlPredicateBuilder } from './utils.js';
 import { AUTOMATION_MONITOR_COLUMNS } from './automation-monitor-store.js';
 import { SCHEDULED_JOB_COLUMNS } from './scheduler-store.js';
 import { legacyCronActivation } from '../../automation/legacy-automation-mappers.js';
+import { sealWebhookSourceConfig } from '../../security/webhook-token.js';
 import {
   assertIsoTimestamp,
   normalizeDefinition,
@@ -189,7 +190,23 @@ export class LocalAutomationStore {
     const candidate = { ...existing };
     if (input.title !== undefined) candidate.title = input.title;
     if (input.enabled !== undefined) candidate.enabled = input.enabled;
-    if (input.activation !== undefined) candidate.activation = input.activation;
+    if (input.activation !== undefined) {
+      candidate.activation = input.activation;
+      if (
+        existing.activation.kind === 'provider-event'
+        && existing.activation.sourceType === 'webhook'
+        && candidate.activation.kind === 'provider-event'
+        && candidate.activation.sourceType === 'webhook'
+      ) {
+        candidate.activation = {
+          ...candidate.activation,
+          sourceConfig: sealWebhookSourceConfig(
+            candidate.activation.sourceConfig,
+            existing.activation.sourceConfig,
+          ).sourceConfig,
+        };
+      }
+    }
     if (input.condition !== undefined) candidate.condition = input.condition;
     if (input.action !== undefined) candidate.action = input.action;
     if (input.delivery !== undefined) candidate.delivery = input.delivery;

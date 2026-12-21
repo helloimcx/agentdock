@@ -21,6 +21,7 @@ import type {
   LocalWorkspaceSecuritySettingsRow,
 } from './acp-store-types.js';
 import { clampLimit, defaultPermissions, parseJson, redactSecrets, SqlPredicateBuilder } from './utils.js';
+import { redactSecretsInText, redactSecretsInValue } from '../../security/secret-redaction.js';
 
 export type AuditEventCreateInput = {
   type: AuditEventType;
@@ -245,10 +246,10 @@ export class LocalSecurityStore {
       input.taskId || null,
       input.approvalId || null,
       input.actor || null,
-      redactSecrets(input.summary),
+      redactSecretsInText(input.summary),
       input.riskLevel || null,
       now,
-      JSON.stringify(input.metadata || {}),
+      JSON.stringify(redactSecretsInValue(input.metadata || {})),
     );
     return this.toAuditEvent(this.db.prepare('SELECT * FROM audit_events WHERE id = ?').get(id) as LocalAuditEventRow);
   }
@@ -308,7 +309,7 @@ export class LocalSecurityStore {
       updatedAt: row.updated_at,
       resolvedAt: row.resolved_at || undefined,
       expiresAt: row.expires_at || undefined,
-      metadata: parseJson(row.metadata_json, {}),
+      metadata: redactSecretsInValue(parseJson(row.metadata_json, {})),
     };
   }
 
@@ -320,10 +321,10 @@ export class LocalSecurityStore {
       taskId: row.task_id || undefined,
       approvalId: row.approval_id || undefined,
       actor: row.actor || undefined,
-      summary: row.summary,
+      summary: redactSecretsInText(row.summary),
       riskLevel: row.risk_level as AuditEvent['riskLevel'] || undefined,
       createdAt: row.created_at,
-      metadata: parseJson(row.metadata_json, {}),
+      metadata: redactSecretsInValue(parseJson(row.metadata_json, {})),
     };
   }
 }

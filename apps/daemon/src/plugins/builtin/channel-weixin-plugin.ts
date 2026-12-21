@@ -4,10 +4,18 @@ import { LocalCoreWeixinGateway } from '../../channel/weixin/local-core-weixin-g
 import type { LocalCoreAcpStore } from '../../acp/local-core-acp-store.js';
 import type { WorkspaceRouter } from '../../router/workspace-router.js';
 import { createBuiltinChannelPlugin } from '../../channel/shared/plugin.js';
+import type {
+  WeixinCredentialPersister,
+  WeixinCredentialResolver,
+  WeixinSecretStore,
+} from '../../channel/weixin/types.js';
 
 export function createBuiltinWeixinChannelPlugin(options: {
   store: LocalCoreAcpStore;
   readConfig: () => Promise<DesktopConnectConfig | null | undefined>;
+  secretStore?: WeixinSecretStore;
+  credentialResolver?: WeixinCredentialResolver;
+  persistQrCredentials?: WeixinCredentialPersister;
   getWorkspaceRouter: () => WorkspaceRouter;
   log?: (message: string) => void;
 }): ChannelPlugin {
@@ -36,6 +44,9 @@ export function createBuiltinWeixinChannelPlugin(options: {
       readConfig: options.readConfig,
       getWorkspaceRouter: options.getWorkspaceRouter,
       eventBus: ctx.bus,
+      secretStore: options.secretStore,
+      credentialResolver: options.credentialResolver,
+      persistQrCredentials: options.persistQrCredentials,
       log: options.log,
     }),
   });

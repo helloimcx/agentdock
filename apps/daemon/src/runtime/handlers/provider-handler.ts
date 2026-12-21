@@ -15,19 +15,21 @@ export function registerProviderHandlers(
   store: LocalCoreAcpStore,
 ) {
   map.set('providers.list', async (_route, _req, res) => {
-    json(res, 200, { providers: store.listModelProviders() });
+    json(res, 200, { providers: store.listModelProvidersPublic() });
   });
   map.set('providers.create', async (_route, req, res) => {
     const body = validateBody<DesktopModelProviderInput>(await readJsonBody(req), providerSchema);
-    json(res, 200, await store.upsertModelProvider(body));
+    const provider = await store.upsertModelProvider(body);
+    json(res, 200, store.getModelProviderPublic(provider.id));
   });
   map.set('provider.update', async (route, req, res) => {
     const body = validateBody<DesktopModelProviderInput>(await readJsonBody(req), providerSchema);
-    const existing = store.getModelProvider((route as { providerId: string }).providerId);
+    const existing = store.getModelProviderPublic((route as { providerId: string }).providerId);
     if (!existing) {
       throw new Error(`Provider not found: ${(route as { providerId: string }).providerId}`);
     }
-    json(res, 200, store.upsertModelProvider({ ...body, id: (route as { providerId: string }).providerId }));
+    const provider = store.upsertModelProvider({ ...body, id: (route as { providerId: string }).providerId });
+    json(res, 200, store.getModelProviderPublic(provider.id));
   });
   map.set('provider.delete', async (route, _req, res) => {
     json(res, 200, store.deleteModelProvider((route as { providerId: string }).providerId));

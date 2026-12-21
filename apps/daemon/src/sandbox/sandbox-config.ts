@@ -1,33 +1,45 @@
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import type { AgentLaunchConfig, AgentSandboxLaunchConfig, AgentSandboxLifecycle, AgentSandboxStateScope } from '@cc/plugin-sdk';
 import {
   DEFAULT_SANDBOX_PROVIDER_ID,
   defaultSandboxProviderForProfile,
   defaultSandboxRuntimeImage,
   getDesktopDeploymentProfile,
+  type DesktopConnectConfig,
   type DesktopProjectConfig,
+  type DesktopSandboxCapabilities,
   type DesktopSandboxOptions,
   type DesktopSandboxProviderConfig,
   type DesktopSandboxRuntimeImage,
   type RuntimeConfigState,
 } from '@cc/superai-contracts';
+import type { OpenSandboxCreateInput } from './opensandbox-client.js';
+import {
+  collectSandboxCredentialValues,
+  sanitizeManagedSandboxProviderEnv,
+  stripModelProviderCredentialEnv,
+  validateSandboxRuntimeArguments,
+} from './sandbox-credential-isolation.js';
 
-export const DEFAULT_OPENSANDBOX_SERVER_URL = 'http://127.0.0.1:8080';
-export const DEFAULT_OPENSANDBOX_SERVER_URL_ENV = 'AGENTDOCK_OPENSANDBOX_SERVER_URL';
-export const DEFAULT_OPENSANDBOX_API_KEY_ENV = 'OPEN_SANDBOX_API_KEY';
+const DEFAULT_OPENSANDBOX_SERVER_URL = 'http://127.0.0.1:8080';
+const DEFAULT_OPENSANDBOX_SERVER_URL_ENV = 'AGENTDOCK_OPENSANDBOX_SERVER_URL';
+const DEFAULT_OPENSANDBOX_API_KEY_ENV = 'OPEN_SANDBOX_API_KEY';
 export const DEFAULT_SANDBOX_STATE_HOST_ROOT_ENV = 'AGENTDOCK_SANDBOX_STATE_HOST_ROOT';
-export const DEFAULT_PI_SANDBOX_IMAGE = 'agentdock/pi-acp:local';
-export const DEFAULT_SANDBOX_ACP_PORT = 8080;
-export const DEFAULT_SANDBOX_TIMEOUT_SECONDS = 7200;
-export const DEFAULT_SANDBOX_IDLE_SECONDS = 900;
-export const DEFAULT_SANDBOX_WARM_POOL_SIZE = 0;
-export const DEFAULT_SANDBOX_CPU = '1000m';
-export const DEFAULT_SANDBOX_MEMORY = '2Gi';
-export const DEFAULT_WORKSPACE_MOUNT_PATH = '/workspace';
-export const DEFAULT_STATE_MOUNT_PATH = '/agent-state';
+const DEFAULT_PI_SANDBOX_IMAGE = 'agentdock/pi-acp:local';
+const DEFAULT_SANDBOX_ACP_PORT = 8080;
+const DEFAULT_SANDBOX_TIMEOUT_SECONDS = 7200;
+const DEFAULT_SANDBOX_IDLE_SECONDS = 900;
+const DEFAULT_SANDBOX_WARM_POOL_SIZE = 0;
+const DEFAULT_SANDBOX_CPU = '1000m';
+const DEFAULT_SANDBOX_MEMORY = '2Gi';
+const DEFAULT_WORKSPACE_MOUNT_PATH = '/workspace';
+const DEFAULT_STATE_MOUNT_PATH = '/agent-state';
+const LEGACY_SANDBOX_CREDENTIAL_ISOLATION = false;
+const SANDBOX_WARM_POOL_SUPPORTED = false;
 
-export function getProjectSandboxOptions(project: DesktopProjectConfig): DesktopSandboxOptions | null {
+function getProjectSandboxOptions(project: DesktopProjectConfig): DesktopSandboxOptions | null {
   const sandbox = project.agent?.options?.sandbox;
   return sandbox && typeof sandbox === 'object' ? sandbox : null;
 }
@@ -54,6 +66,7 @@ export function normalizeSandboxLaunchConfig(input: {
   const sandboxProvider = resolveSandboxProvider(desktopConfig.sandbox_providers, raw, profile.id);
   const runtimeImage = resolveSandboxRuntimeImage(desktopConfig.sandbox_runtime_images, raw, agentType);
   const stateScope = normalizeStateScope(raw.state_scope);
+  const warmPoolSize = normalizeNonNegativeInteger(raw.warm_pool_size, DEFAULT_SANDBOX_WARM_POOL_SIZE);
   const stateMountPath = normalizeAbsoluteContainerPath(
     raw.state_mount_path || runtimeImage.state_mount_path || profile.stateMountPath,
     DEFAULT_STATE_MOUNT_PATH,
@@ -63,6 +76,26 @@ export function normalizeSandboxLaunchConfig(input: {
   const userId = sanitizePathSegment(String(rawOptions.user_id || (rawOptions as Record<string, unknown>).tenant_id || 'local'), 'local');
   const agentId = sanitizePathSegment(agentType, 'agent');
   const proxyCwd = resolveSandboxProxyCwd(configDir);
+  const controlPlaneEnvKey = String(
+    sandboxProvider.api_key_env || raw.api_key_env || DEFAULT_OPENSANDBOX_API_KEY_ENV,
+  ).trim() || DEFAULT_OPENSANDBOX_API_KEY_ENV;
+  const runtimeEnv = resolveSandboxRuntimeEnv(input, controlPlaneEnvKey);
+  const runtimeCommand = normalizeRuntimeCommandForSandbox(agentType, input.launchConfig.command, runtimeImage.runtime_command);
+  const runtimeArgs = normalizeRuntimeArgsForSandbox(agentType, input.launchConfig.args || [], runtimeImage.runtime_args);
+  const entrypoint = normalizeEntrypoint(runtimeImage.entrypoint || raw.entrypoint);
+  const providers = Array.isArray(input.project.agent?.providers) ? input.project.agent.providers : [];
+  const runtimeSecretValues = [
+    input.launchConfig.env?.[controlPlaneEnvKey],
+    process.env[controlPlaneEnvKey],
+    ...collectSandboxCredentialValues(input.launchConfig.env || {}),
+  ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+  validateSandboxRuntimeArguments({
+    command: runtimeCommand,
+    args: runtimeArgs,
+    entrypoint,
+    providers,
+    runtimeSecretValues,
+  });
   const stateHostPath = buildSandboxStateHostPath({
     userDataRoot,
     userId,
@@ -73,16 +106,23 @@ export function normalizeSandboxLaunchConfig(input: {
   return {
     enabled: true,
     provider: String(raw.provider || sandboxProvider.type || 'opensandbox').trim() || 'opensandbox',
+    providerId: normalizeSandboxProviderId(sandboxProvider),
     transport: normalizeSandboxTransport(runtimeImage.transport || raw.transport),
     serverUrl: normalizeServerUrl(sandboxProvider.server_url || raw.server_url || profile.openSandboxServerUrl),
-    apiKeyEnv: String(sandboxProvider.api_key_env || raw.api_key_env || DEFAULT_OPENSANDBOX_API_KEY_ENV).trim() || DEFAULT_OPENSANDBOX_API_KEY_ENV,
+    apiKeyEnv: controlPlaneEnvKey,
     image: String(runtimeImage.image || raw.image || defaultSandboxImage(agentType)).trim() || defaultSandboxImage(agentType),
     acpPort: normalizePositiveInteger(runtimeImage.acp_port || raw.acp_port, DEFAULT_SANDBOX_ACP_PORT),
-    entrypoint: normalizeEntrypoint(runtimeImage.entrypoint || raw.entrypoint),
+    entrypoint,
     timeoutSeconds: normalizePositiveInteger(raw.timeout_seconds, DEFAULT_SANDBOX_TIMEOUT_SECONDS),
     lifecycle: normalizeSandboxLifecycle(raw.sandbox_lifecycle),
     idleSeconds: normalizePositiveInteger(raw.idle_seconds, DEFAULT_SANDBOX_IDLE_SECONDS),
-    warmPoolSize: normalizeNonNegativeInteger(raw.warm_pool_size, DEFAULT_SANDBOX_WARM_POOL_SIZE),
+    warmPoolSize,
+    sandboxCapabilities: {
+      credentialIsolation: LEGACY_SANDBOX_CREDENTIAL_ISOLATION,
+      warmPool: SANDBOX_WARM_POOL_SUPPORTED,
+      configuredWarmPoolSize: warmPoolSize,
+      effectiveWarmPoolSize: 0,
+    },
     cpu: String(raw.cpu || DEFAULT_SANDBOX_CPU).trim() || DEFAULT_SANDBOX_CPU,
     memory: String(raw.memory || DEFAULT_SANDBOX_MEMORY).trim() || DEFAULT_SANDBOX_MEMORY,
     userId,
@@ -104,9 +144,62 @@ export function normalizeSandboxLaunchConfig(input: {
       hostPath: stateHostPath,
       containerPath: stateMountPath,
     },
-    runtimeCommand: normalizeRuntimeCommandForSandbox(agentType, input.launchConfig.command, runtimeImage.runtime_command),
-    runtimeArgs: normalizeRuntimeArgsForSandbox(agentType, input.launchConfig.args || [], runtimeImage.runtime_args),
-    runtimeEnv: normalizeRuntimeEnvForSandbox(agentType, input.launchConfig.env || {}, stateMountPath),
+    runtimeCommand,
+    runtimeArgs,
+    runtimeEnv: normalizeRuntimeEnvForSandbox(agentType, runtimeEnv, stateMountPath),
+  };
+}
+
+function resolveSandboxRuntimeEnv(input: {
+  configState: RuntimeConfigState;
+  project: DesktopProjectConfig;
+  launchConfig: AgentLaunchConfig;
+}, controlPlaneEnvKey: string) {
+  const launchEnv = { ...(input.launchConfig.env || {}) };
+  delete launchEnv[controlPlaneEnvKey];
+  delete launchEnv[DEFAULT_OPENSANDBOX_API_KEY_ENV];
+  const managedCredentialBoundary = Boolean(String(input.configState.databasePath || '').trim());
+  if (!managedCredentialBoundary) {
+    return launchEnv;
+  }
+  const providers = Array.isArray(input.project.agent?.providers) ? input.project.agent.providers : [];
+  return sanitizeManagedSandboxProviderEnv({
+    env: launchEnv,
+    providers,
+    runtimeSecretEnvKeys: [controlPlaneEnvKey, DEFAULT_OPENSANDBOX_API_KEY_ENV],
+  }).env;
+}
+
+function normalizeSandboxProviderId(provider: DesktopSandboxProviderConfig) {
+  return String(provider.id || DEFAULT_SANDBOX_PROVIDER_ID).trim() || DEFAULT_SANDBOX_PROVIDER_ID;
+}
+
+export function describeSandboxCapabilities(
+  config: DesktopConnectConfig | null | undefined,
+): DesktopSandboxCapabilities {
+  const projects = Array.isArray(config?.projects) ? config.projects : [];
+  const sandboxProjects = projects.filter((project) => isProjectSandboxEnabled(project));
+  const configuredWarmPoolSize = sandboxProjects.reduce((total, project) => {
+    const raw = getProjectSandboxOptions(project)?.warm_pool_size;
+    return total + normalizeNonNegativeInteger(raw, DEFAULT_SANDBOX_WARM_POOL_SIZE);
+  }, 0);
+  const warnings: string[] = [];
+  if (sandboxProjects.length > 0 && !LEGACY_SANDBOX_CREDENTIAL_ISOLATION) {
+    warnings.push(
+      'Managed/durable OpenSandbox strips model-provider credentials fail-closed without an active model proxy; legacy OpenSandbox may materialize them. credentialIsolation=false.',
+    );
+  }
+  if (configuredWarmPoolSize > 0) {
+    warnings.push(
+      `warm_pool_size=${configuredWarmPoolSize} is reserved and unsupported; effectiveWarmPoolSize=0.`,
+    );
+  }
+  return {
+    credentialIsolation: LEGACY_SANDBOX_CREDENTIAL_ISOLATION,
+    warmPool: SANDBOX_WARM_POOL_SUPPORTED,
+    configuredWarmPoolSize,
+    effectiveWarmPoolSize: 0,
+    warnings,
   };
 }
 
@@ -287,6 +380,9 @@ function normalizeRuntimeEnvForSandbox(agentType: string, env: Record<string, st
     output.PI_CODING_AGENT_DIR = `${stateMountPath}/pi`;
     output.PI_ACP_PI_COMMAND = '/usr/local/bin/pi';
   }
+  if (agentType === 'hermes') {
+    output.HERMES_HOME = `${stateMountPath}/hermes`;
+  }
   return output;
 }
 
@@ -306,10 +402,21 @@ function normalizeRuntimeArgsForSandbox(agentType: string, args: string[], overr
 }
 
 export function sandboxProxyScriptPath() {
-  return resolve(__dirname, 'sandbox-stdio-proxy.js');
+  if (typeof __dirname === 'string' && __dirname) {
+    return resolve(__dirname, 'sandbox-stdio-proxy.js');
+  }
+  return resolve(
+    process.cwd(),
+    'dist-electron',
+    'apps',
+    'daemon',
+    'src',
+    'sandbox',
+    'sandbox-stdio-proxy.js',
+  );
 }
 
-export function resolveSandboxProxyCwd(configDir: string) {
+function resolveSandboxProxyCwd(configDir: string) {
   const candidates = [
     String(process.env.AI_WORKSTATION_USER_DATA_DIR || '').trim(),
     configDir,
@@ -325,13 +432,114 @@ export function sandboxProxyLaunchEnv(config: AgentSandboxLaunchConfig) {
   };
 }
 
-export function sanitizePathSegment(value: string, fallback: string) {
-  return String(value || '')
-    .trim()
-    .replace(/[^a-zA-Z0-9._-]+/g, '-')
-    .replace(/^-+|-+$/g, '') || fallback;
+export function buildOpenSandboxCreateInput(
+  config: AgentSandboxLaunchConfig,
+  env: NodeJS.ProcessEnv,
+): OpenSandboxCreateInput {
+  const runId = String(env.AGENTDOCK_SANDBOX_RUN_ID || '').trim();
+  const threadId = String(env.LOCAL_AI_THREAD_ID || '').trim();
+  const workspaceId = String(env.LOCAL_AI_WORKSPACE_ID || config.projectId).trim();
+  const durableBoundary = Boolean(String(env.AGENTDOCK_SANDBOX_DB_PATH || '').trim());
+  validateSandboxRuntimeArguments({
+    command: config.runtimeCommand || '',
+    args: config.runtimeArgs || [],
+    entrypoint: config.entrypoint || [],
+    runtimeSecretValues: [
+      config.apiKeyEnv ? config.runtimeEnv[config.apiKeyEnv] : undefined,
+      config.apiKeyEnv ? env[config.apiKeyEnv] : undefined,
+      ...collectSandboxCredentialValues(config.runtimeEnv),
+      ...collectSandboxCredentialValues(env),
+    ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0),
+  });
+  const baseRuntimeEnv = durableBoundary
+    ? stripModelProviderCredentialEnv(config.runtimeEnv).env
+    : config.runtimeEnv;
+  const runtimeEnv = buildOpenSandboxRuntimeEnv(config, baseRuntimeEnv, { workspaceId, threadId, runId });
+  const volumes = buildOpenSandboxVolumes(config);
+  return {
+    image: config.image,
+    entrypoint: config.entrypoint,
+    env: runtimeEnv,
+    metadata: {
+      userId: metadataLabel(config.userId, 'local'),
+      projectId: metadataLabel(config.projectId, 'project'),
+      workspaceId: metadataLabel(workspaceId, 'workspace'),
+      threadId: metadataLabel(threadId, 'thread'),
+      runId: metadataLabel(runId, 'run'),
+      agentType: metadataLabel(String(baseRuntimeEnv.AGENTDOCK_SANDBOX_AGENT_TYPE || ''), 'agent'),
+      stateScope: metadataLabel(config.stateScope, 'project'),
+    },
+    volumes,
+    ports: [config.acpPort],
+    timeoutSeconds: config.timeoutSeconds,
+    cpu: config.cpu,
+    memory: config.memory,
+  };
 }
 
-export function resolveHostPathFromConfigDir(configState: RuntimeConfigState, rawPath: string) {
-  return isAbsolute(rawPath) ? rawPath : resolve(configState.baseDir, rawPath);
+function buildOpenSandboxRuntimeEnv(
+  config: AgentSandboxLaunchConfig,
+  baseRuntimeEnv: NodeJS.ProcessEnv,
+  ids: { workspaceId: string; threadId: string; runId: string },
+) {
+  const sanitizedBaseRuntimeEnv = { ...baseRuntimeEnv };
+  const configuredApiKeyEnv = String(config.apiKeyEnv || '').trim();
+  if (configuredApiKeyEnv) delete sanitizedBaseRuntimeEnv[configuredApiKeyEnv];
+  return {
+    ...sanitizedBaseRuntimeEnv,
+    LOCAL_AI_WORKSPACE_ID: ids.workspaceId,
+    LOCAL_AI_THREAD_ID: ids.threadId,
+    LOCAL_AI_WORKSPACE_PATH: config.workspaceMountPath,
+    AGENTDOCK_ACP_PORT: String(config.acpPort),
+    AGENTDOCK_SANDBOX_RUN_ID: ids.runId,
+    AGENTDOCK_SANDBOX_USER_ID: config.userId,
+    AGENTDOCK_SANDBOX_PROJECT_ID: config.projectId,
+    AGENTDOCK_SANDBOX_AGENT_TYPE: baseRuntimeEnv.AGENTDOCK_SANDBOX_AGENT_TYPE || '',
+    AGENTDOCK_ACP_COMMAND: config.runtimeCommand,
+    AGENTDOCK_ACP_ARGS: JSON.stringify(config.runtimeArgs || []),
+    AGENTDOCK_ACP_CWD: config.workspaceMountPath,
+    AGENTDOCK_ACP_STATE_DIRS: JSON.stringify([
+      config.stateMountPath,
+      ...Object.entries(baseRuntimeEnv)
+        .filter(([key]) => key.endsWith('_DIR'))
+        .map(([, value]) => value),
+    ].filter(Boolean)),
+  };
+}
+
+function buildOpenSandboxVolumes(config: AgentSandboxLaunchConfig) {
+  const volumes = [
+    {
+      host: config.workspaceHostPath,
+      container: config.workspaceMountPath,
+      mode: 'rw',
+    },
+  ];
+  if (config.stateHostPath) {
+    volumes.push({
+      host: config.stateHostPath,
+      container: config.stateMountPath,
+      mode: 'rw',
+    });
+  }
+  return volumes;
+}
+
+function metadataLabel(value: string, fallback: string) {
+  const sanitized = sanitizePathSegment(value, fallback).replaceAll('_', '-');
+  const trimmed = sanitized.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, '') || fallback;
+  if (trimmed.length <= 63) {
+    return trimmed;
+  }
+  const hash = createHash('sha256').update(trimmed).digest('hex').slice(0, 8);
+  return `${trimmed.slice(0, 54).replace(/[^a-zA-Z0-9]+$/g, '')}-${hash}`;
+}
+
+export function sanitizePathSegment(value: string, fallback: string) {
+  const sanitized = String(value || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!sanitized || sanitized === '.' || sanitized === '..') return fallback;
+  return sanitized;
 }

@@ -3,6 +3,11 @@ import { join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMeshClient } from '../../packages/sdk/src/mesh.js';
+import {
+  clearMeshAdminToken,
+  getMeshAdminToken,
+  setMeshAdminToken,
+} from '../../packages/sdk/src/runtime.js';
 import { eligibleExecutionNodes, executionTargetAllowed, readyExecutionNode, operationFinished, firstInvalidExecutionTarget } from '../../apps/web/src/pages/Mesh/onboarding-model.js';
 import type { MeshNode } from '../../packages/contracts/src/mesh.js';
 import type { TailscaleConnectionResult } from '../../packages/contracts/src/mesh-onboarding.js';
@@ -81,6 +86,49 @@ test('Mesh SDK uses authenticated asynchronous connection contracts and escapes 
   assert.ok(calls[5].url.endsWith('/reauthorize'));
 });
 
+test('Mesh administrator tokens stay in page memory and never browser storage', async () => {
+  clearMeshAdminToken();
+  try {
+    assert.equal(getMeshAdminToken(), '');
+    setMeshAdminToken('  memory-admin-token  ');
+    assert.equal(getMeshAdminToken(), 'memory-admin-token');
+    assert.equal(getMeshAdminToken('  explicit-admin-token  '), 'explicit-admin-token');
+    assert.equal(getMeshAdminToken(), 'memory-admin-token');
+
+    const calls: { url: string; authorization: string | null }[] = [];
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), authorization: new Headers(init?.headers).get('Authorization') });
+      return new Response(JSON.stringify({ ok: true, data: String(url).endsWith('/nodes') ? { nodes: [] } : { connections: [] } }), { status: 200 });
+    }) as typeof fetch;
+    const memoryClient = createMeshClient(getMeshAdminToken(), 'http://127.0.0.1:9831/api/local/v1', fetchImpl);
+    await memoryClient.listNodes();
+    await memoryClient.listTailscaleConnections();
+    assert.deepEqual(calls.map(call => call.authorization), [
+      'Bearer memory-admin-token',
+      'Bearer memory-admin-token',
+    ]);
+    assert.ok(calls.every(call => !call.url.includes('memory-admin-token')));
+  } finally {
+    clearMeshAdminToken();
+  }
+  assert.equal(getMeshAdminToken(), '');
+
+  for (const relativePath of [
+    'packages/sdk/src/runtime.ts',
+    'packages/sdk/src/mesh.ts',
+    'apps/web/src/pages/Mesh/Devices.tsx',
+    'apps/web/src/pages/Mesh/useMesh.ts',
+    'apps/web/src/pages/Mesh/useTailscaleOnboarding.ts',
+    'apps/web/src/pages/Mesh/ExecutionDeviceSelector.tsx',
+  ]) {
+    const source = readFileSync(join(process.cwd(), relativePath), 'utf8');
+    assert.doesNotMatch(
+      source,
+      /localStorage|sessionStorage|indexedDB|document\.cookie|agentdock_mesh_token|agentdock_token/,
+      relativePath,
+    );
+  }
+});
 
 test('saving workspace settings rejects peer/synthetic targets even when introduced outside the selector', () => {
   const project = { name: 'work', platforms: [], agent: { type: 'codex', options: { device_id: nodeId } }, device_id: nodeId };

@@ -1,5 +1,6 @@
 import { formatSafeError } from '../kernel/local-core-errors.js';
 import { getChannelPlatformBase, getChannelPlatformInstanceId } from '../scheduler/scheduled-job-route.js';
+import { resolveTokenEnvValue } from '../runtime/auth/auth-config.js';
 
 export type JsonEnvelope<T> = {
   ok: boolean;
@@ -28,15 +29,35 @@ export type ParsedFlags = Map<string, string[]>;
 
 export const DEFAULT_BASE_URL = 'http://127.0.0.1:9831/api/local/v1';
 
+function resolveCliAuthToken(env: NodeJS.ProcessEnv = process.env): string {
+  const runToken = String(env.AGENTDOCK_RUN_TOKEN || '').trim();
+  if (runToken) {
+    return runToken;
+  }
+  return resolveTokenEnvValue('AGENTDOCK_API_TOKEN', env);
+}
+
+export function withCliAuthorizationHeaders(
+  headers: Record<string, string> = {},
+  env: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+  const hasAuthorization = Object.keys(headers).some((key) => key.toLowerCase() === 'authorization');
+  if (hasAuthorization) {
+    return headers;
+  }
+  const token = resolveCliAuthToken(env);
+  return token ? { ...headers, Authorization: `Bearer ${token}` } : headers;
+}
+
 export async function request<T>(baseUrl: string, method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>) {
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method,
-      headers: {
+      headers: withCliAuthorizationHeaders({
         'Content-Type': 'application/json',
         ...extraHeaders,
-      },
+      }),
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (error) {

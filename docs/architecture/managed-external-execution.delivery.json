@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "158c34bf-7da4-4f01-91cd-d2fc1f4546b6",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/managed-external-execution.workflow.json",
+  "output": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/managed-external-execution.html",
+  "specification": {
+    "sha256": "53c0fe616684e742ebdafa0c83ba6c72c67d699cefc0ad4805272c69dcc55372",
+    "bytes": 16649
+  },
+  "artifact": {
+    "sha256": "dbd18833005ec4e767bcc4dd8e59d40c8ac989d2b251b08367d274c077b8635a",
+    "bytes": 836994
+  }
+}

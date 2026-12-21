@@ -6,12 +6,13 @@ import type {
 import { parseJson } from './utils.js';
 
 // Also reused by the INSERT INTO external_projects in upsertProject — keep its VALUES placeholder count in sync.
-const EXTERNAL_PROJECT_COLUMNS = 'user_id, external_project_id, workspace_id, workspace_path, display_name, agent_type, provider_id, metadata_json, created_at, updated_at';
+const EXTERNAL_PROJECT_COLUMNS = 'user_id, principal_id, external_project_id, workspace_id, workspace_path, display_name, agent_type, provider_id, metadata_json, created_at, updated_at';
 // Also reused by the INSERT INTO external_threads in upsertThread — keep its VALUES placeholder count in sync.
-const EXTERNAL_THREAD_COLUMNS = 'user_id, external_project_id, external_thread_id, workspace_id, thread_id, workspace_path, metadata_json, created_at, updated_at';
+const EXTERNAL_THREAD_COLUMNS = 'user_id, principal_id, external_project_id, external_thread_id, workspace_id, thread_id, workspace_path, metadata_json, created_at, updated_at';
 
 type ExternalProjectRow = {
   user_id: string;
+  principal_id: string | null;
   external_project_id: string;
   workspace_id: string;
   workspace_path: string;
@@ -25,6 +26,7 @@ type ExternalProjectRow = {
 
 type ExternalThreadRow = {
   user_id: string;
+  principal_id: string | null;
   external_project_id: string;
   external_thread_id: string;
   workspace_id: string;
@@ -52,8 +54,9 @@ export class LocalExternalStore {
     const existing = this.getProject(input.userId, input.externalProjectId);
     this.db.prepare(`
       INSERT INTO external_projects (${EXTERNAL_PROJECT_COLUMNS})
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(user_id, external_project_id) DO UPDATE SET
+        principal_id = excluded.principal_id,
         workspace_id = excluded.workspace_id,
         workspace_path = excluded.workspace_path,
         display_name = excluded.display_name,
@@ -63,6 +66,7 @@ export class LocalExternalStore {
         updated_at = excluded.updated_at
     `).run(
       input.userId,
+      input.principalId ?? null,
       input.externalProjectId,
       input.workspaceId,
       input.workspacePath,
@@ -99,8 +103,9 @@ export class LocalExternalStore {
     const existing = this.getThread(input.userId, input.externalProjectId, input.externalThreadId);
     this.db.prepare(`
       INSERT INTO external_threads (${EXTERNAL_THREAD_COLUMNS})
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(user_id, external_project_id, external_thread_id) DO UPDATE SET
+        principal_id = excluded.principal_id,
         workspace_id = excluded.workspace_id,
         thread_id = excluded.thread_id,
         workspace_path = excluded.workspace_path,
@@ -108,6 +113,7 @@ export class LocalExternalStore {
         updated_at = excluded.updated_at
     `).run(
       input.userId,
+      input.principalId ?? null,
       input.externalProjectId,
       input.externalThreadId,
       input.workspaceId,
@@ -123,6 +129,7 @@ export class LocalExternalStore {
   private toProject(row: ExternalProjectRow): ExternalProject {
     return {
       userId: row.user_id,
+      ...(row.principal_id ? { principalId: row.principal_id } : {}),
       externalProjectId: row.external_project_id,
       workspaceId: row.workspace_id,
       workspacePath: row.workspace_path,
@@ -138,6 +145,7 @@ export class LocalExternalStore {
   private toThread(row: ExternalThreadRow): ExternalThread {
     return {
       userId: row.user_id,
+      ...(row.principal_id ? { principalId: row.principal_id } : {}),
       externalProjectId: row.external_project_id,
       externalThreadId: row.external_thread_id,
       workspaceId: row.workspace_id,

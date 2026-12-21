@@ -54,7 +54,7 @@ function ssePayloads(text: string, eventType: string): any[] {
 
 test('bridge broadcast with zero SSE clients runs the skip path without serializing', () => {
   const controller = new EventEmitter();
-  const server = new LocalAiCoreServer({ controller } as any, { port: 0 });
+  const server = new LocalAiCoreServer({ controller } as any, { port: 0, auth: { mode: 'off' } });
   // No SSE client has ever connected: the handler must not allocate payloads.
   assert.doesNotThrow(() => controller.emit('bridge', oversizedBridgeEvent()));
   return server.stop();
@@ -62,7 +62,7 @@ test('bridge broadcast with zero SSE clients runs the skip path without serializ
 
 test('connected SSE clients receive capped stream.updated and presence.updated payloads', async () => {
   const controller = new EventEmitter();
-  const server = new LocalAiCoreServer({ controller } as any, { port: 0 });
+  const server = new LocalAiCoreServer({ controller } as any, { port: 0, auth: { mode: 'off' } });
   await server.start();
   const port = (server as any).server.address().port;
   try {

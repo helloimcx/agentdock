@@ -13,6 +13,7 @@ import type {
   LocalAutomationRow,
   LocalAutomationRunRow,
 } from './acp-store-types.js';
+import { sealWebhookSourceConfig } from '../../security/webhook-token.js';
 
 export function rowToDefinition(row: LocalAutomationRow): AutomationDefinition {
   try {
@@ -89,6 +90,12 @@ export function normalizeDefinition(value: unknown): AutomationDefinition {
     definition.activation = {
       ...definition.activation,
       runAt: assertIsoTimestamp(definition.activation.runAt, 'Automation runAt'),
+    };
+  }
+  if (definition.activation.kind === 'provider-event' && definition.activation.sourceType === 'webhook') {
+    definition.activation = {
+      ...definition.activation,
+      sourceConfig: sealWebhookSourceConfig(definition.activation.sourceConfig).sourceConfig,
     };
   }
   return definition;

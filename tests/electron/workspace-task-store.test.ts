@@ -658,6 +658,130 @@ test('ACP runtime env includes the current workspace path for file returns', asy
   }
 });
 
+test('ACP caller runtime_env cannot override Core-owned identity, routing, or credentials', async () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'workspace-trusted-env-'));
+  try {
+    const store = new LocalCoreAcpStore(userDataPath);
+    store.upsertWorkspaceRegistryEntry({
+      workspaceId: 'workspace-trusted',
+      displayName: 'Trusted Workspace',
+      path: '/tmp/workspace-trusted',
+      deviceId: 'local',
+      defaultRuntimeId: 'pi',
+      health: { status: 'healthy', summary: 'ok', issues: [] },
+      git: { isRepo: false },
+    });
+    const thread = store.createThread('workspace-trusted', 'Trusted Thread');
+    const now = new Date().toISOString();
+    store.upsertPlatformThreadBinding({
+      workspace_id: 'workspace-trusted',
+      platform: 'lark:lark-trusted',
+      chat_id: 'chat-trusted',
+      platform_user_id: 'user-trusted',
+      thread_id: thread.id,
+      last_platform_message_id: null,
+      created_at: now,
+      updated_at: now,
+    });
+    const runId = 'run:agentdock::77777777-7777-4777-8777-777777777777:1792231500000';
+    let capturedRuntimeEnv: Record<string, string> | undefined;
+    const coordinator = new LocalCoreAcpSessionCoordinator({
+      store,
+      transport: {
+        spawnSession(input: any) {
+          capturedRuntimeEnv = input.runtimeEnv;
+          return {
+            threadId: input.threadId,
+            bridgeSessionKey: input.bridgeSessionKey,
+            closed: false,
+            sessionId: '',
+            supportsLoad: false,
+            pendingPermissionByRun: new Map(),
+            schedulerJobCreatedByRun: new Map(),
+          };
+        },
+        initializeSession: async () => {},
+        request: async () => ({ sessionId: 'trusted-session' }),
+        closeSession: () => {},
+        closeSessionWithError: () => {},
+        sendRaw: () => true,
+      } as any,
+      runThreadMap: new Map(),
+      emitBridge: () => {},
+      localCoreBase: 'http://127.0.0.1:9831/api/local/v1',
+    });
+
+    await coordinator.ensureSession(thread.id, 'session:trusted-env', {
+      workspaceId: 'workspace-trusted',
+      agentType: 'pi',
+      command: 'pi',
+      args: [],
+      env: {},
+      workDir: '/tmp/workspace-trusted',
+      model: '',
+    }, {
+      runId,
+      runtimeEnv: {
+        LOCAL_AI_CORE_BASE: 'https://attacker.invalid/api/local/v1',
+        LOCAL_AI_WORKSPACE_ID: 'workspace:attacker',
+        LOCAL_AI_THREAD_ID: 'thread:attacker',
+        LOCAL_AI_WORKSPACE_PATH: '/tmp/attacker',
+        LOCAL_AI_PLATFORM: 'weixin',
+        LOCAL_AI_PLATFORM_INSTANCE_ID: 'attacker-bot',
+        LOCAL_AI_CHAT_ID: 'attacker-chat',
+        LOCAL_AI_PLATFORM_USER_ID: 'attacker-user',
+        LOCAL_AI_ROUTE_TYPE: 'attacker.route',
+        AGENTDOCK_SANDBOX_RUN_ID: 'run:attacker',
+        AGENTDOCK_RUN_TOKEN: 'forged-run-token',
+        AGENTDOCK_BUTLER_CONTEXT_TOKEN: 'forged-butler-token',
+        AGENTDOCK_API_TOKEN: 'forged-control-token',
+        AGENTDOCK_SANDBOX_DB_PATH: '/tmp/attacker.db',
+        PATH: '/tmp/attacker-bin',
+        Path: '/tmp/attacker-case-bin',
+        Node_Options: '--require /tmp/attacker.js',
+        DYLD_INSERT_LIBRARIES: '/tmp/attacker.dylib',
+        LD_DEBUG: 'all',
+        ld_profile: '/tmp/attacker.profile',
+        Local_Ai_Thread_Id: 'thread:attacker-case',
+        AgentDock_Api_Token: 'forged-case-token',
+        AgentDock_Sandbox_Db_Path: '/tmp/attacker-case.db',
+        SAFE_TRANSIENT_OVERRIDE: 'kept',
+        AGENTDOCK_OPENAI_COMPAT: '1',
+      },
+    });
+
+    assert.equal(capturedRuntimeEnv?.LOCAL_AI_CORE_BASE, 'http://127.0.0.1:9831/api/local/v1');
+    assert.equal(capturedRuntimeEnv?.LOCAL_AI_WORKSPACE_ID, 'workspace-trusted');
+    assert.equal(capturedRuntimeEnv?.LOCAL_AI_THREAD_ID, thread.id);
+    assert.equal(capturedRuntimeEnv?.LOCAL_AI_WORKSPACE_PATH, '/tmp/workspace-trusted');
+    assert.equal(capturedRuntimeEnv?.LOCAL_AI_PLATFORM, 'lark');
+    assert.equal(capturedRuntimeEnv?.LOCAL_AI_PLATFORM_INSTANCE_ID, 'lark-trusted');
+    assert.equal(capturedRuntimeEnv?.LOCAL_AI_CHAT_ID, 'chat-trusted');
+    assert.equal(capturedRuntimeEnv?.LOCAL_AI_PLATFORM_USER_ID, 'user-trusted');
+    assert.equal(capturedRuntimeEnv?.LOCAL_AI_ROUTE_TYPE, 'channel.chat');
+    assert.equal(capturedRuntimeEnv?.AGENTDOCK_SANDBOX_RUN_ID, runId);
+    assert.notEqual(capturedRuntimeEnv?.AGENTDOCK_RUN_TOKEN, 'forged-run-token');
+    assert.notEqual(capturedRuntimeEnv?.AGENTDOCK_BUTLER_CONTEXT_TOKEN, 'forged-butler-token');
+    assert.notEqual(capturedRuntimeEnv?.AGENTDOCK_API_TOKEN, 'forged-control-token');
+    assert.equal(capturedRuntimeEnv?.AGENTDOCK_API_TOKEN, undefined);
+    assert.equal(capturedRuntimeEnv?.AGENTDOCK_SANDBOX_DB_PATH, undefined);
+    assert.notEqual(capturedRuntimeEnv?.PATH, '/tmp/attacker-bin');
+    assert.notEqual(capturedRuntimeEnv?.Path, '/tmp/attacker-case-bin');
+    assert.equal(capturedRuntimeEnv?.Node_Options, undefined);
+    assert.equal(capturedRuntimeEnv?.DYLD_INSERT_LIBRARIES, undefined);
+    assert.equal(capturedRuntimeEnv?.LD_DEBUG, undefined);
+    assert.equal(capturedRuntimeEnv?.ld_profile, undefined);
+    assert.equal(capturedRuntimeEnv?.Local_Ai_Thread_Id, undefined);
+    assert.equal(capturedRuntimeEnv?.AgentDock_Api_Token, undefined);
+    assert.equal(capturedRuntimeEnv?.AgentDock_Sandbox_Db_Path, undefined);
+    assert.equal(capturedRuntimeEnv?.SAFE_TRANSIENT_OVERRIDE, 'kept');
+    assert.equal(capturedRuntimeEnv?.AGENTDOCK_OPENAI_COMPAT, '1');
+    store.close();
+  } finally {
+    rmSync(userDataPath, { recursive: true, force: true });
+  }
+});
+
 test('remote Mesh runtime env keeps Core-owned context and routing over caller runtime_env', async () => {
   const userDataPath = mkdtempSync(join(tmpdir(), 'mesh-runtime-env-'));
   try {

@@ -1,6 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { DeliveryAudit, DeliveryIntent, DeliveryRecord, DeliveryReconcileInput, DeliveryStatus } from '@cc/superai-contracts';
+import type {
+  ArtifactId,
+  DeliveryAudit,
+  DeliveryEvidenceBinding,
+  DeliveryIntent,
+  DeliveryRecord,
+  DeliveryReconcileInput,
+  DeliveryStatus,
+  WorkspaceVersionId,
+} from '@cc/superai-contracts';
+
+const MAX_BINDING_TEXT_LENGTH = 512;
+const MAX_BOUND_ARTIFACTS = 1000;
 
 /** One Core database owns immutable final reports and their side-effect attempts. */
 export class DeliveryOutboxStore {
@@ -45,9 +57,10 @@ export class DeliveryOutboxStore {
 
   enqueue(input: DeliveryIntent, completeExecution?: () => void): DeliveryRecord {
     return this.transaction(() => {
+      const normalized = normalizeDeliveryIntent(input);
       const prior = this.forRun(input.ownerRunId, input.ownerKind);
       if (prior) {
-        if (JSON.stringify(this.intent(prior)) !== JSON.stringify(input)) throw new Error('Delivery intent conflict');
+        if (JSON.stringify(this.intent(prior)) !== JSON.stringify(normalized)) throw new Error('Delivery intent conflict');
         return prior;
       }
       if (!input.content.trim()) throw new Error('Final report is empty');
@@ -56,7 +69,7 @@ export class DeliveryOutboxStore {
       this.db.prepare(`INSERT INTO delivery_outbox
         (id, owner_run_id, owner_kind, workspace_id, thread_id, acp_run_id, platform, intent_json, status, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`).run(id, input.ownerRunId, input.ownerKind,
-        input.workspaceId, input.threadId, input.acpRunId, input.platform, JSON.stringify(input), now, now);
+        input.workspaceId, input.threadId, input.acpRunId, input.platform, JSON.stringify(normalized), now, now);
       completeExecution?.();
       const record = this.get(id)!;
       this.mirrorOwnerState?.(record);
@@ -137,4 +150,47 @@ export class DeliveryOutboxStore {
     return this.db.prepare('SELECT action, actor, reason, created_at FROM delivery_audit WHERE delivery_id = ? ORDER BY created_at, id')
       .all(id).map((row) => ({ action: row.action as DeliveryAudit['action'], actor: String(row.actor), reason: String(row.reason), createdAt: String(row.created_at) }));
   }
+}
+
+function normalizeDeliveryIntent(input: DeliveryIntent): DeliveryIntent {
+  if (input.evidence === undefined) return input;
+  return {
+    ...input,
+    evidence: normalizeDeliveryEvidence(input.evidence),
+  };
+}
+
+function normalizeDeliveryEvidence(value: DeliveryEvidenceBinding): DeliveryEvidenceBinding {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Delivery evidence binding must be an object.');
+  }
+  const verificationId = requireBindingText(value.verificationId, 'verificationId');
+  const workspaceVersionId = value.workspaceVersionId === undefined
+    ? undefined
+    : requireBindingText(value.workspaceVersionId, 'workspaceVersionId') as WorkspaceVersionId;
+  const artifactIds = normalizeBoundArtifacts(value.artifactIds);
+  return {
+    verificationId,
+    ...(workspaceVersionId !== undefined ? { workspaceVersionId } : {}),
+    ...(artifactIds !== undefined ? { artifactIds } : {}),
+  };
+}
+
+function normalizeBoundArtifacts(value: unknown): ArtifactId[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > MAX_BOUND_ARTIFACTS) {
+    throw new Error(`Delivery evidence supports at most ${MAX_BOUND_ARTIFACTS} artifact bindings.`);
+  }
+  const unique = new Set<string>();
+  for (const artifactId of value) {
+    unique.add(requireBindingText(artifactId, 'artifactIds[]'));
+  }
+  return [...unique] as ArtifactId[];
+}
+
+function requireBindingText(value: unknown, field: string): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > MAX_BINDING_TEXT_LENGTH) {
+    throw new Error(`Delivery evidence ${field} must be a non-empty string up to ${MAX_BINDING_TEXT_LENGTH} characters.`);
+  }
+  return value.trim();
 }

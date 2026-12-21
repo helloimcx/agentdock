@@ -2121,9 +2121,10 @@ test('lark channel can request an official app registration QR code without extr
   }
 });
 
-test('lark app registration QR confirmation returns app credentials', async () => {
+test('lark app registration QR confirmation persists credentials in the daemon without returning the secret', async () => {
   const originalFetch = globalThis.fetch;
   const requests: Array<{ url: string; body: string }> = [];
+  const persisted: Array<{ workspaceId: string; instanceId?: string; appId: string; appSecret: string }> = [];
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     requests.push({ url, body: String(init?.body || '') });
@@ -2150,6 +2151,9 @@ test('lark app registration QR confirmation returns app credentials', async () =
       } as any),
       getWorkspaceRouter: () => ({} as any),
       eventBus: { emit: () => {}, on: () => () => {} } as any,
+      persistQrCredentials: async (input) => {
+        persisted.push(input);
+      },
     });
 
     const result = await gateway.checkQrCodeStatus('default', 'lark-ticket-1');
@@ -2157,13 +2161,102 @@ test('lark app registration QR confirmation returns app credentials', async () =
     assert.equal(requests[0]?.url, 'https://accounts.feishu.cn/oauth/v1/app/registration');
     assert.equal(new URLSearchParams(requests[0]?.body).get('action'), 'poll');
     assert.equal(new URLSearchParams(requests[0]?.body).get('device_code'), 'lark-ticket-1');
+    assert.deepEqual(persisted, [{
+      workspaceId: 'default',
+      instanceId: 'default',
+      appId: 'cli_lark_1',
+      appSecret: 'secret-1',
+    }]);
     assert.deepEqual(result, {
       status: 'confirmed',
       credentials: {
         appId: 'cli_lark_1',
-        appSecret: 'secret-1',
+      },
+      credentialsPersisted: true,
+    });
+    assert.equal(JSON.stringify(result).includes('secret-1'), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('lark QR confirmation refuses to expose credentials when daemon persistence is unavailable', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    client_id: 'cli_lark_unconfigured',
+    client_secret: 'secret-unconfigured',
+  }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })) as typeof fetch;
+  const logs: string[] = [];
+
+  try {
+    const gateway = new LocalCoreLarkGateway({
+      store: {} as any,
+      readConfig: async () => ({
+        projects: [
+          {
+            name: 'default',
+            agent: { type: 'localcore-acp', providers: [] },
+            platforms: [{ type: 'lark', options: {} }],
+          },
+        ],
+      } as any),
+      getWorkspaceRouter: () => ({} as any),
+      eventBus: { emit: () => {}, on: () => () => {} } as any,
+      log: (message: string) => logs.push(message),
+    });
+
+    const result = await gateway.checkQrCodeStatus('default', 'lark-ticket-unconfigured');
+    assert.deepEqual(result, {
+      status: 'confirmed',
+      credentials: { appId: 'cli_lark_unconfigured' },
+      credentialsPersisted: false,
+    });
+    assert.equal(JSON.stringify(result).includes('secret-unconfigured'), false);
+    assert.equal(logs.some((line) => line.includes('secret-unconfigured')), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('lark QR confirmation fails closed when persistence throws and does not log the secret', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    client_id: 'cli_lark_failure',
+    client_secret: 'secret-persistence-failure',
+  }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })) as typeof fetch;
+  const logs: string[] = [];
+
+  try {
+    const gateway = new LocalCoreLarkGateway({
+      store: {} as any,
+      readConfig: async () => ({
+        projects: [
+          {
+            name: 'default',
+            agent: { type: 'localcore-acp', providers: [] },
+            platforms: [{ type: 'lark', options: {} }],
+          },
+        ],
+      } as any),
+      getWorkspaceRouter: () => ({} as any),
+      eventBus: { emit: () => {}, on: () => () => {} } as any,
+      log: (message: string) => logs.push(message),
+      persistQrCredentials: async () => {
+        throw new Error('failed to persist secret-persistence-failure');
       },
     });
+
+    await assert.rejects(
+      () => gateway.checkQrCodeStatus('default', 'lark-ticket-failure'),
+      /could not be persisted/,
+    );
+    assert.equal(logs.some((line) => line.includes('secret-persistence-failure')), false);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -2173,6 +2266,7 @@ test('lark QR registration works for an instance that is not persisted in config
   const originalFetch = globalThis.fetch;
   const requests: Array<{ body: string }> = [];
   let call = 0;
+  const persisted: Array<{ workspaceId: string; instanceId?: string; appId: string; appSecret: string }> = [];
   globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
     call += 1;
     requests.push({ body: String(init?.body || '') });
@@ -2208,6 +2302,9 @@ test('lark QR registration works for an instance that is not persisted in config
       getWorkspaceRouter: () => ({} as any),
       eventBus: { emit: () => {}, on: () => () => {} } as any,
       log: (message: string) => logs.push(message),
+      persistQrCredentials: async (input) => {
+        persisted.push(input);
+      },
     });
 
     const qr = await gateway.getQrCode('default', 'lark-ephemeral-1');
@@ -2217,13 +2314,20 @@ test('lark QR registration works for an instance that is not persisted in config
     assert.equal(qr.qrCodeUrl, 'https://open.feishu.cn/page/openclaw?user_code=EPH-1234&from=openclaw');
 
     const result = await gateway.checkQrCodeStatus('default', 'device-code-ephemeral', 'lark-ephemeral-1');
+    assert.deepEqual(persisted, [{
+      workspaceId: 'default',
+      instanceId: 'lark-ephemeral-1',
+      appId: 'cli_ephemeral_1',
+      appSecret: 'secret-ephemeral',
+    }]);
     assert.deepEqual(result, {
       status: 'confirmed',
       credentials: {
         appId: 'cli_ephemeral_1',
-        appSecret: 'secret-ephemeral',
       },
+      credentialsPersisted: true,
     });
+    assert.equal(JSON.stringify(result).includes('secret-ephemeral'), false);
     assert.ok(logs.some((line) => line.includes('qr begin') && line.includes('instance=lark-ephemeral-1')));
     // The app id is masked in logs; the first six characters are preserved.
     assert.ok(logs.some((line) => line.includes('qr poll') && line.includes('confirmed app=cli_ep')));

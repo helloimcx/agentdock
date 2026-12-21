@@ -32,6 +32,25 @@ export type OpenSandboxEndpoint = {
   [key: string]: unknown;
 };
 
+type OpenSandboxPagination = {
+  page?: number;
+  pageSize?: number;
+  totalItems?: number;
+  totalPages?: number;
+  hasNextPage?: boolean;
+  [key: string]: unknown;
+};
+
+export type OpenSandboxListResponse = {
+  items: OpenSandboxRecord[];
+  pagination?: OpenSandboxPagination;
+  [key: string]: unknown;
+};
+
+export type OpenSandboxDeleteObservation = {
+  status: 204 | 404;
+};
+
 export class OpenSandboxClient {
   constructor(private readonly options: {
     serverUrl: string;
@@ -94,8 +113,46 @@ export class OpenSandboxClient {
     return { ...response, endpoint };
   }
 
+  async listSandboxes(options: {
+    metadata?: Record<string, string>;
+    page?: number;
+    pageSize?: number;
+  } = {}): Promise<OpenSandboxListResponse> {
+    const params = new URLSearchParams();
+    const metadataEntries = Object.entries(options.metadata ?? {})
+      .sort(([left], [right]) => left.localeCompare(right));
+    if (metadataEntries.length > 0) {
+      params.set(
+        'metadata',
+        metadataEntries.map(([key, value]) => `${key}=${value}`).join('&'),
+      );
+    }
+    if (options.page !== undefined) params.set('page', String(options.page));
+    if (options.pageSize !== undefined) params.set('pageSize', String(options.pageSize));
+    const query = params.toString();
+    const response = await this.request<any>('GET', `/v1/sandboxes${query ? `?${query}` : ''}`);
+    const items = response?.items ?? response?.data?.items;
+    return {
+      ...response,
+      items: Array.isArray(items) ? items : [],
+      ...(response?.pagination ? { pagination: response.pagination } : {}),
+    };
+  }
+
   async deleteSandbox(sandboxId: string): Promise<void> {
     await this.request('DELETE', `/v1/sandboxes/${encodeURIComponent(sandboxId)}`);
+  }
+
+  async deleteSandboxObservation(sandboxId: string): Promise<OpenSandboxDeleteObservation> {
+    try {
+      await this.request('DELETE', `/v1/sandboxes/${encodeURIComponent(sandboxId)}`);
+      return { status: 204 };
+    } catch (error) {
+      if (error instanceof LocalCoreError && Number(error.info.details?.status) === 404) {
+        return { status: 404 };
+      }
+      throw error;
+    }
   }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {

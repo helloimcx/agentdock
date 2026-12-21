@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "d2db32bf-6373-4986-aa31-60ba83d0fd96",
+  "status": "current",
+  "command": "deliver",
+  "type": "lifecycle",
+  "input": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/agent-run.lifecycle.json",
+  "output": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/agent-run-lifecycle.html",
+  "specification": {
+    "sha256": "5c15f4be4ae775b14271428e1eb9e834d12476fb88df70e474f33e22ea084324",
+    "bytes": 11730
+  },
+  "artifact": {
+    "sha256": "d42380ebd99f2101de171354ea00935e759b1ca40fa98c51ec1442f12c58af7f",
+    "bytes": 846335
+  }
+}

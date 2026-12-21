@@ -47,6 +47,7 @@ export interface AgentExecutionDescriptor {
     acpPort: number;
     stateScope: AgentSandboxStateScope;
     stateMountPath: string;
+    capabilities?: AgentSandboxCapabilityReport;
   };
 }
 
@@ -63,9 +64,17 @@ export interface AgentStateMount {
   containerPath: string;
 }
 
+export interface AgentSandboxCapabilityReport {
+  credentialIsolation: boolean;
+  warmPool: boolean;
+  configuredWarmPoolSize: number;
+  effectiveWarmPoolSize: number;
+}
+
 export interface AgentSandboxLaunchConfig {
   enabled: boolean;
   provider: string;
+  providerId?: string;
   transport: AgentSandboxTransport;
   serverUrl: string;
   apiKeyEnv: string;
@@ -76,6 +85,7 @@ export interface AgentSandboxLaunchConfig {
   lifecycle: AgentSandboxLifecycle;
   idleSeconds: number;
   warmPoolSize: number;
+  sandboxCapabilities?: AgentSandboxCapabilityReport;
   cpu: string;
   memory: string;
   userId: string;

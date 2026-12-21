@@ -237,7 +237,7 @@ export interface AgentTaskListResponse {
 }
 
 export interface ExternalProjectEnsureInput {
-  user_id: string;
+  user_id?: string;
   external_project_id: string;
   display_name?: string;
   agent_type?: string;
@@ -248,6 +248,7 @@ export interface ExternalProjectEnsureInput {
 
 export interface ExternalProject {
   userId: string;
+  principalId?: string;
   externalProjectId: string;
   workspaceId: string;
   workspacePath: string;
@@ -266,10 +267,21 @@ export interface ExternalRunCreateInput extends ExternalProjectEnsureInput {
   prompt: string;
   permission_mode?: string;
   runtime_env?: Record<string, string>;
+  acceptance?: ExternalRunAcceptanceInput;
+}
+
+export interface ExternalRunAcceptanceRequirement {
+  kind: string;
+  require_artifact?: boolean;
+}
+
+export interface ExternalRunAcceptanceInput {
+  required_verifications: readonly ExternalRunAcceptanceRequirement[];
 }
 
 export interface ExternalThread {
   userId: string;
+  principalId?: string;
   externalProjectId: string;
   externalThreadId: string;
   workspaceId: string;
@@ -288,12 +300,39 @@ export interface ExternalRunCreateResponse {
   run_id: string;
   task_id?: string;
   events_url: string;
+  snapshot_url: string;
+  last_event_seq: number;
+  attempt?: import('./execution.js').RunAttempt;
+  recovery?: ExternalRunRecovery;
+}
+
+export interface ExternalRunRecovery {
+  readonly mode: 'compatibility' | 'managed';
+  readonly state: 'active' | 'terminal' | 'needs_reconciliation' | 'unavailable';
+  readonly resyncRequired?: boolean;
+  readonly reason?: string;
 }
 
 export interface ExternalRunSnapshot {
   runId: string;
   task?: AgentTask;
   thread?: ThreadDetail;
+  lifecycleState?: import('./execution.js').CanonicalRunLifecycle;
+  attempt?: import('./execution.js').RunAttempt;
+  lastEventSeq?: number;
+  eventsStartSeq?: number;
+  continuity?: 'complete' | 'gap' | 'unavailable';
+  recovery?: ExternalRunRecovery;
+  operationSummary?: import('./execution.js').ExternalRunOperationSummary;
+}
+
+export interface ExternalRunOperationLedger {
+  runId: string;
+  mode: 'managed' | 'compatibility';
+  operations: import('./execution.js').ToolOperation[];
+  batches: import('./execution.js').OperationBatch[];
+  reconciliationCases: import('./execution.js').ReconciliationCase[];
+  approvals: import('./security.js').ApprovalRequest[];
 }
 
 export type OpenAiChatRole = 'system' | 'developer' | 'user' | 'assistant';
@@ -838,7 +877,7 @@ export interface LocalCoreChannelQrCode {
 
 export interface LocalCoreLarkQrCodeCredentials {
   appId: string;
-  appSecret: string;
+  appSecret?: string;
   verificationToken?: string;
   encryptKey?: string;
   botName?: string;
@@ -852,6 +891,7 @@ export interface LocalCoreChannelQrCodeStatus {
 
 export interface LocalCoreLarkQrCodeStatus extends LocalCoreChannelQrCodeStatus {
   credentials?: LocalCoreLarkQrCodeCredentials;
+  credentialsPersisted?: boolean;
 }
 
 export interface WorkspaceStreamingProbeEvent {
@@ -916,6 +956,15 @@ export type LocalCoreEvent =
   | { type: 'stream.updated'; stream: DesktopBridgeEvent }
   | { type: 'external.run.snapshot'; snapshot: ExternalRunSnapshot }
   | { type: 'external.run.stream'; runId: string; stream: DesktopBridgeEvent }
+  | { type: 'external.run.event'; runId: string; event: import('./execution.js').RunEvent }
+  | {
+      type: 'external.run.resync_required';
+      runId: string;
+      snapshot: ExternalRunSnapshot;
+      afterSeq: number;
+      lastEventSeq: number;
+      reason: string;
+    }
   | { type: 'cost.event.recorded'; event: import('./costs.js').CostEvent }
   | { type: 'budget.threshold.reached'; budget: import('./budgets.js').Budget; spend: number }
   | { type: 'budget.limit.exceeded'; budget: import('./budgets.js').Budget; spend: number };

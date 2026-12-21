@@ -28,6 +28,9 @@ import { ExternalService } from './external-service.js';
 import { runDeploymentDiagnostics } from './deployment-diagnostics.js';
 import { normalizeWorkspaceIds, syncWorkspaceRegistry } from './workspace-project-registry.js';
 import { ButlerService } from '../butler/butler-service.js';
+import { maskRuntimeConfigForPublic } from '../security/secret-config-integration.js';
+import { describeSandboxCapabilities } from '../sandbox/sandbox-config.js';
+import { resolveExecutionLedgerMode } from '../execution/ledger-mode.js';
 
 export class LocalCoreController extends EventEmitter {
   readonly store: LocalCoreAcpStore;
@@ -91,6 +94,7 @@ export class LocalCoreController extends EventEmitter {
       {
         readRuntimeConfig: () => this.readRuntimeConfig(),
         saveRuntimeConfig: (config) => this.saveRuntimeConfig(config),
+        executionLedgerMode: resolveExecutionLedgerMode(),
       },
       userDataPath,
     );
@@ -216,7 +220,7 @@ export class LocalCoreController extends EventEmitter {
       status: 'running',
       startedAt: new Date().toISOString(),
     };
-    const runtimeConfig = await this.readRuntimeConfig();
+    const runtimeConfig = await this.readRuntimeConfigPublic();
     const settings = this.state.getSettings();
     const workspaceIds = Array.isArray(runtimeConfig.config?.projects)
       ? runtimeConfig.config.projects
@@ -240,6 +244,7 @@ export class LocalCoreController extends EventEmitter {
       runtimeConfig,
       logs: this.getLogs(200),
       pluginDiagnostics: await this.getPluginDiagnostics(),
+      sandboxCapabilities: describeSandboxCapabilities(runtimeConfig.config),
     };
   }
 
@@ -269,12 +274,22 @@ export class LocalCoreController extends EventEmitter {
     return this.store.readRuntimeConfig();
   }
 
+  async readRuntimeConfigPublic(): Promise<RuntimeConfigState> {
+    const reader = (this.store as Partial<LocalCoreAcpStore>).readRuntimeConfigPublic;
+    if (typeof reader === 'function') {
+      return reader.call(this.store);
+    }
+    const state = await this.readRuntimeConfig();
+    return {
+      ...state,
+      config: maskRuntimeConfigForPublic(state.config),
+    };
+  }
+
   async saveRuntimeConfig(config: DesktopConnectConfig): Promise<RuntimeConfigState> {
     const normalized = normalizeWorkspaceIds(this.store, Array.isArray(config.projects) ? config.projects : []);
-    const next = this.store.saveRuntimeConfig({ ...config, projects: normalized });
-    // The store may apply config normalization (e.g. sandbox defaults) on save;
-    // keep the registry mirror and the returned state consistent with what was
-    // actually persisted.
+    this.store.saveRuntimeConfig({ ...config, projects: normalized });
+    const next = await this.readRuntimeConfigPublic();
     syncWorkspaceRegistry(this.store, next.config.projects || []);
     await this.channelService.refreshBindings();
     await this.emitRuntime();
@@ -294,7 +309,7 @@ export class LocalCoreController extends EventEmitter {
 
   async runDiagnosticsDoctor(): Promise<LocalCoreDoctorResult> {
     const checkedAt = new Date().toISOString();
-    const runtimeConfig = await this.readRuntimeConfig();
+    const runtimeConfig = await this.readRuntimeConfigPublic();
     const runtimeChecks = await this.runtimeDetection.refresh().catch((error) => {
       const errorInfo = toLocalCoreErrorInfo(error, 'internal_error');
       return [{
@@ -358,7 +373,7 @@ export class LocalCoreController extends EventEmitter {
   }
 
   async runDeploymentDiagnostics(): Promise<LocalCoreDoctorResult> {
-    const runtimeConfig = await this.readRuntimeConfig();
+    const runtimeConfig = await this.readRuntimeConfigPublic();
     return runDeploymentDiagnostics({ config: runtimeConfig.config });
   }
 

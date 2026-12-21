@@ -2,6 +2,18 @@ import type { CoreEventSource } from './event-source.js';
 export type { CoreEventSource } from './event-source.js';
 import { createThreadRuntimeWatch } from './thread-runtime-watch.js';
 import type { DesktopBridgeEvent, LocalCoreEvent, ThreadExecutionSnapshot } from '@cc/superai-contracts';
+import {
+  hasHeader,
+  isBrowserLikeRuntime,
+  normalizeAuthToken,
+  prepareCoreEventTransport,
+  readNodeRuntimeAuthToken,
+  selectCoreEventSourceFactory,
+  type CoreEventConnectionDeps,
+  type CoreEventTransportContext,
+  type CoreEventTransportPlan,
+  type FetchLike,
+} from './core-event-transport.js';
 
 declare const __LOCAL_AI_CORE_BASE__: string | undefined;
 declare const __AGENTDOCK_DAEMON_BASE__: string | undefined;
@@ -40,18 +52,14 @@ type JsonEnvelope<T> = {
   error?: string;
 };
 
-type FetchLike = (input: string, init?: RequestInit) => Promise<{
-  ok: boolean;
-  status: number;
-  json(): Promise<unknown>;
-}>;
-
 type CoreEventListener = (event: LocalCoreEvent) => void;
 export type CoreConnectionState = 'connected' | 'disconnected';
 
 export type CoreClientOptions = {
   baseUrl: string;
   fetchImpl?: FetchLike;
+  authToken?: string | (() => string | undefined | Promise<string | undefined>);
+  csrfToken?: string | (() => string | undefined | Promise<string | undefined>);
   eventSourceFactory?: (url: string) => CoreEventSource;
   scheduleReconnect?: (callback: () => void, delayMs: number) => unknown;
   cancelReconnect?: (handle: unknown) => void;
@@ -62,6 +70,14 @@ export type CoreClient = ReturnType<typeof createCoreClient>;
 export function normalizeLocalAiCoreBase(baseUrl: string) {
   const trimmed = baseUrl.trim();
   return (trimmed || DEFAULT_LOCAL_AI_CORE_BASE).replace(/\/+$/, '');
+}
+
+type CsrfTokenProvider = () => string | undefined | Promise<string | undefined>;
+
+let globalCsrfTokenProvider: CsrfTokenProvider | undefined;
+
+export function setCoreCsrfTokenProvider(provider: CsrfTokenProvider | undefined) {
+  globalCsrfTokenProvider = provider;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -418,6 +434,14 @@ function isExternalCoreEvent(value: Record<string, unknown>): boolean {
       return isRecord(value.snapshot) && hasString(value.snapshot, 'runId');
     case 'external.run.stream':
       return hasString(value, 'runId') && isDesktopBridgeEvent(value.stream);
+    case 'external.run.event':
+      return hasString(value, 'runId') && isRecord(value.event) && hasString(value.event, 'type');
+    case 'external.run.resync_required':
+      return hasString(value, 'runId')
+        && isRecord(value.snapshot)
+        && hasString(value.snapshot, 'runId')
+        && typeof value.afterSeq === 'number'
+        && typeof value.lastEventSeq === 'number';
     default:
       return false;
   }
@@ -436,23 +460,19 @@ function bridgeEventFromLocalCoreEvent(event: LocalCoreEvent): DesktopBridgeEven
   return null;
 }
 
-type CoreEventConnectionDeps = Required<Pick<
-  CoreClientOptions,
-  'eventSourceFactory' | 'scheduleReconnect' | 'cancelReconnect'
->>;
-
 type CoreEventConnection = {
   subscribe(listener: CoreEventListener): () => void;
   subscribeConnectionState(listener: (state: CoreConnectionState) => void): () => void;
 };
 
-// Shared SSE connections, keyed by normalized base URL. The first createCoreClient
-// to subscribe for a given baseUrl donates the transport (eventSourceFactory /
-// scheduleReconnect / cancelReconnect); subsequent clients reuse that connection
-// and their own transport options are intentionally ignored — sharing one socket
-// per origin is the point. This is safe because the connection is removed by
-// `onIdle` once its last subscriber unsubscribes, so a discarded client's deps
-// never outlive active subscribers.
+// Shared SSE connections, keyed by normalized base URL plus a safe auth-mode or
+// token-fingerprint scope. Raw bearer tokens never appear in keys or URLs. The
+// first createCoreClient to subscribe for a given scope donates the transport
+// (eventSourceFactory / scheduleReconnect / cancelReconnect); subsequent clients
+// reuse that connection and their own transport options are intentionally ignored
+// — sharing one socket per identical auth scope is the point. This is safe
+// because the connection is removed by `onIdle` once its last subscriber
+// unsubscribes, so a discarded client's deps never outlive active subscribers.
 const eventConnections = new Map<string, CoreEventConnection>();
 
 function createCoreEventConnection(
@@ -579,53 +599,135 @@ function createCoreEventConnection(
   };
 }
 
-function getCoreEventConnection(baseUrl: string, deps: CoreEventConnectionDeps) {
-  const existing = eventConnections.get(baseUrl);
+function getCoreEventConnection(
+  connectionKey: string,
+  baseUrl: string,
+  deps: CoreEventConnectionDeps,
+) {
+  const existing = eventConnections.get(connectionKey);
   if (existing) {
     return existing;
   }
   let connection: CoreEventConnection;
   connection = createCoreEventConnection(baseUrl, deps, () => {
-    if (eventConnections.get(baseUrl) === connection) {
-      eventConnections.delete(baseUrl);
+    if (eventConnections.get(connectionKey) === connection) {
+      eventConnections.delete(connectionKey);
     }
   });
-  eventConnections.set(baseUrl, connection);
+  eventConnections.set(connectionKey, connection);
   return connection;
 }
 
-export function createCoreClient(options: CoreClientOptions) {
-  const baseUrl = normalizeLocalAiCoreBase(options.baseUrl);
-  const fetchImpl = options.fetchImpl || (globalThis.fetch.bind(globalThis) as FetchLike);
-  const eventSourceFactory = options.eventSourceFactory || ((url: string) => new EventSource(url));
+function subscribeToSharedEvents(
+  context: CoreEventTransportContext,
+  unsubscribeHandlers: Set<() => void>,
+  attach: (connection: CoreEventConnection) => () => void,
+) {
+  let stopped = false;
+  let detach: (() => void) | undefined;
+  const start = (plan: CoreEventTransportPlan) => {
+    if (stopped) {
+      return;
+    }
+    const connection = getCoreEventConnection(plan.connectionKey, context.baseUrl, plan.deps);
+    detach = attach(connection);
+  };
+  const prepared = prepareCoreEventTransport(context);
+  if (prepared instanceof Promise) {
+    void prepared.then(start).catch(() => {});
+  } else {
+    start(prepared);
+  }
+  const stop = () => {
+    if (stopped) {
+      return;
+    }
+    stopped = true;
+    const activeDetach = detach;
+    detach = undefined;
+    activeDetach?.();
+  };
+  unsubscribeHandlers.add(stop);
+  return stop;
+}
+
+type CoreClientTransportContext = CoreEventTransportContext & {
+  resolveCsrfToken: () => Promise<string | undefined>;
+};
+
+function resolveCoreFetchImpl(options: CoreClientOptions): FetchLike {
+  return options.fetchImpl || ((input, init) => {
+    if (!isBrowserLikeRuntime()) {
+      return globalThis.fetch(input, init);
+    }
+    return globalThis.fetch(input, {
+      ...init,
+      credentials: init?.credentials ?? 'include',
+    });
+  });
+}
+
+function createCoreTransportContext(
+  options: CoreClientOptions,
+  baseUrl: string,
+  fetchImpl: FetchLike,
+): CoreClientTransportContext {
+  const explicitAuthToken = options.authToken;
+  const explicitCsrfToken = options.csrfToken;
+  const hasExplicitAuthToken = explicitAuthToken !== undefined;
   const scheduleReconnect = options.scheduleReconnect || ((callback: () => void, delayMs: number) => setTimeout(callback, delayMs));
   const cancelReconnect = options.cancelReconnect || ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
-  const unsubscribeHandlers = new Set<() => void>();
-
-  const subscribe = (listener: CoreEventListener) => {
-    const eventConnection = getCoreEventConnection(baseUrl, { eventSourceFactory, scheduleReconnect, cancelReconnect });
-    const unsubscribe = eventConnection.subscribe(listener);
-    unsubscribeHandlers.add(unsubscribe);
-    return () => {
-      unsubscribeHandlers.delete(unsubscribe);
-      unsubscribe();
-    };
+  const resolveAuthToken = async (): Promise<string | undefined> => {
+    if (!hasExplicitAuthToken) {
+      return readNodeRuntimeAuthToken();
+    }
+    const rawToken = typeof explicitAuthToken === 'function'
+      ? await explicitAuthToken()
+      : explicitAuthToken;
+    return normalizeAuthToken(rawToken);
   };
-
-  const subscribeConnectionState = (listener: (state: CoreConnectionState) => void) => {
-    const eventConnection = getCoreEventConnection(baseUrl, { eventSourceFactory, scheduleReconnect, cancelReconnect });
-    const unsubscribe = eventConnection.subscribeConnectionState(listener);
-    unsubscribeHandlers.add(unsubscribe);
-    return () => {
-      unsubscribeHandlers.delete(unsubscribe);
-      unsubscribe();
-    };
+  const resolveCsrfToken = async (): Promise<string | undefined> => {
+    const source = explicitCsrfToken ?? globalCsrfTokenProvider;
+    const rawToken = typeof source === 'function' ? await source() : source;
+    return normalizeAuthToken(rawToken);
   };
+  return {
+    baseUrl,
+    fetchImpl,
+    customEventSourceFactory: options.eventSourceFactory,
+    explicitAuthToken,
+    hasExplicitAuthToken,
+    resolveAuthToken,
+    resolveCsrfToken,
+    scheduleReconnect,
+    cancelReconnect,
+  };
+}
 
-  const request = async <T>(method: string, path: string, body?: unknown, customHeaders?: Record<string, string>): Promise<T> => {
+function createCoreRequest(context: CoreClientTransportContext) {
+  const { baseUrl, fetchImpl, resolveAuthToken, resolveCsrfToken } = context;
+  return async <T>(method: string, path: string, body?: unknown, customHeaders?: Record<string, string>): Promise<T> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(customHeaders || {}) };
+    if (!hasHeader(customHeaders, 'authorization')) {
+      const token = await resolveAuthToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    }
+    if (
+      !hasHeader(customHeaders, 'authorization')
+      && !hasHeader(headers, 'authorization')
+      && !hasHeader(customHeaders, 'x-agentdock-csrf')
+      && !['GET', 'HEAD', 'OPTIONS'].includes(String(method || '').toUpperCase())
+    ) {
+      const csrfToken = await resolveCsrfToken();
+      if (csrfToken) {
+        headers['x-agentdock-csrf'] = csrfToken;
+      }
+    }
     const response = await fetchImpl(`${baseUrl}${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json', ...(customHeaders || {}) },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const json = await response.json() as JsonEnvelope<T>;
@@ -634,11 +736,60 @@ export function createCoreClient(options: CoreClientOptions) {
     }
     return json.data;
   };
+}
+
+async function detectCoreAvailability(baseUrl: string, fetchImpl: FetchLike, timeoutMs: number) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(`${baseUrl}/health`, { signal: controller.signal });
+    const json = await response.json() as JsonEnvelope<{ name: string; legacyName?: string }>;
+    return response.ok && json.ok && (json.data?.name === 'agentdock-daemon' || json.data?.name === 'local-ai-core' || json.data?.legacyName === 'local-ai-core');
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function createCoreClient(options: CoreClientOptions) {
+  const baseUrl = normalizeLocalAiCoreBase(options.baseUrl);
+  const fetchImpl = resolveCoreFetchImpl(options);
+  const transportContext = createCoreTransportContext(options, baseUrl, fetchImpl);
+  const { scheduleReconnect, cancelReconnect } = transportContext;
+  const unsubscribeHandlers = new Set<() => void>();
+
+  const subscribe = (listener: CoreEventListener) => {
+    const stop = subscribeToSharedEvents(
+      transportContext,
+      unsubscribeHandlers,
+      (connection) => connection.subscribe(listener),
+    );
+    return () => {
+      unsubscribeHandlers.delete(stop);
+      stop();
+    };
+  };
+
+  const subscribeConnectionState = (listener: (state: CoreConnectionState) => void) => {
+    const stop = subscribeToSharedEvents(
+      transportContext,
+      unsubscribeHandlers,
+      (connection) => connection.subscribeConnectionState(listener),
+    );
+    return () => {
+      unsubscribeHandlers.delete(stop);
+      stop();
+    };
+  };
+
+  const request = createCoreRequest(transportContext);
 
   return {
     baseUrl,
     request,
     watchThreadRuntime(threadId: string, listener: (snapshot: ThreadExecutionSnapshot) => void, options?: { limit?: number }) {
+      const eventSourceFactory = selectCoreEventSourceFactory(transportContext);
       const stop = createThreadRuntimeWatch({
         url: `${baseUrl}/threads/${encodeURIComponent(threadId)}/runtime-watch${options?.limit ? `?limit=${encodeURIComponent(options.limit)}` : ''}`, threadId,
         createSource: eventSourceFactory, scheduleReconnect, cancelReconnect, listener,
@@ -647,17 +798,7 @@ export function createCoreClient(options: CoreClientOptions) {
       return () => { unsubscribeHandlers.delete(stop); stop(); };
     },
     async detect(timeoutMs = 350) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-      try {
-        const response = await fetchImpl(`${baseUrl}/health`, { signal: controller.signal });
-        const json = await response.json() as JsonEnvelope<{ name: string; legacyName?: string }>;
-        return response.ok && json.ok && (json.data?.name === 'agentdock-daemon' || json.data?.name === 'local-ai-core' || json.data?.legacyName === 'local-ai-core');
-      } catch {
-        return false;
-      } finally {
-        clearTimeout(timer);
-      }
+      return detectCoreAvailability(baseUrl, fetchImpl, timeoutMs);
     },
     events: {
       subscribe,

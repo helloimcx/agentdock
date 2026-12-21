@@ -33,6 +33,7 @@ class OpenSandboxExecutionBackend implements AgentExecutionBackend {
     if (!sandbox) {
       return new LocalAgentExecutionBackend().prepareLaunch(input);
     }
+    const databasePath = String(input.configState.databasePath || '').trim();
     return {
       ...input.launchConfig,
       command: process.execPath,
@@ -40,6 +41,7 @@ class OpenSandboxExecutionBackend implements AgentExecutionBackend {
       env: {
         ...sandboxProxyLaunchEnv(sandbox),
         AGENTDOCK_SANDBOX_AGENT_TYPE: input.launchConfig.agentType,
+        ...(databasePath ? { AGENTDOCK_SANDBOX_DB_PATH: databasePath } : {}),
       },
       execution: {
         mode: 'sandbox',
@@ -51,6 +53,9 @@ class OpenSandboxExecutionBackend implements AgentExecutionBackend {
           acpPort: sandbox.acpPort,
           stateScope: sandbox.stateScope,
           stateMountPath: sandbox.stateMountPath,
+          ...(sandbox.sandboxCapabilities
+            ? { capabilities: sandbox.sandboxCapabilities }
+            : {}),
         },
       },
       sandbox,

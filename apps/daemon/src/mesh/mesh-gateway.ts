@@ -12,6 +12,7 @@ import { createMeshEnrollmentBridge } from './mesh-enrollment-bridge.js';
 import { TailscaleOnboardingManager } from './tailscale-onboarding.js';
 import { handleOnboardingRequest } from './tailscale-onboarding-api.js';
 import { OnboardingError, type MeshBootstrapTransport } from './tailscale-transport.js';
+import { projectObservedMeshOperation } from '../execution/route-execution.js';
 
 const PREFIX = '/api/local/v1/mesh';
 type Session = { socket: WebSocket; node: MeshNode; lastSeen: number; features: Set<MeshNodeFeature> };
@@ -184,7 +185,10 @@ export class MeshGateway {
       const operationId = decodeURIComponent(operationMatch[2]);
       const operation = this.store.getOperation(operationId, nodeId);
       if (!operation) throw new MeshError('Unknown mesh operation.', 404);
-      return operation;
+      return {
+        ...operation,
+        observedOperation: projectObservedMeshOperation({ execution: operation }),
+      };
     }
     if (!match) throw new MeshError('Unknown mesh endpoint.', 404);
     const id = decodeURIComponent(match[2]);

@@ -4,10 +4,20 @@ import { join } from 'node:path';
 import { LocalCoreController } from './local-core-controller.js';
 import { LocalAiCoreServer } from './server.js';
 import { createLossyStdoutLineWriter, formatBridgeLogLine } from './bridge-stdout-log.js';
+import { assertAuthConfigForHost, resolveAuthConfig } from './auth/auth-config.js';
+import { redactSecretsInText } from '../security/secret-redaction.js';
 
 async function main() {
   const userDataPath = process.env.AI_WORKSTATION_USER_DATA_DIR?.trim() || join(process.cwd(), '.agentdock-core');
   const host = process.env.AI_WORKSTATION_HOST?.trim() || '127.0.0.1';
+  const authConfig = resolveAuthConfig();
+  assertAuthConfigForHost(host, authConfig);
+  if (authConfig.mode === 'required' && !authConfig.controlToken) {
+    throw new Error(
+      'AgentDock Daemon requires AGENTDOCK_API_TOKEN or AGENTDOCK_API_TOKEN_FILE. '
+      + 'For isolated local development only, set AGENTDOCK_API_AUTH_MODE=off explicitly.',
+    );
+  }
   mkdirSync(userDataPath, { recursive: true });
   const controller = new LocalCoreController(userDataPath);
   const server = new LocalAiCoreServer({
@@ -25,16 +35,29 @@ async function main() {
     runtimeDetection: controller.runtimeDetection,
     kernel: controller.kernel,
     errorReporter: controller.errorReporter,
-  }, { host });
+  }, {
+    host,
+    auth: {
+      mode: authConfig.mode,
+      controlToken: authConfig.controlToken,
+      externalToken: authConfig.externalToken,
+      runTokenSecret: authConfig.runTokenSecret,
+      allowedOrigins: [...authConfig.allowedOrigins],
+      desktopMode: authConfig.desktopMode,
+      sessionTtlMs: authConfig.sessionTtlMs,
+      maxLoginAttempts: authConfig.maxLoginAttempts,
+      loginWindowMs: authConfig.loginWindowMs,
+    },
+  });
   const writeDiagnosticLine = createLossyStdoutLineWriter();
   controller.on('logs', (line: string) => {
     if (!line) {
       return;
     }
-    writeDiagnosticLine(() => `[local-ai-core] ${line}\n`);
+    writeDiagnosticLine(() => `[local-ai-core] ${redactSecretsInText(line)}\n`);
   });
   controller.on('bridge', (event: unknown) => {
-    writeDiagnosticLine(() => formatBridgeLogLine(event));
+    writeDiagnosticLine(() => redactSecretsInText(formatBridgeLogLine(event)));
   });
   await server.start();
   await controller.init();
@@ -51,7 +74,7 @@ async function main() {
         await server.stop();
         await controller.close();
       } catch (error) {
-        process.stderr.write(`[local-ai-core] Shutdown error: ${error instanceof Error ? error.stack || error.message : String(error)}\n`);
+        process.stderr.write(`[local-ai-core] Shutdown error: ${redactSecretsInText(error instanceof Error ? error.stack || error.message : String(error))}\n`);
       }
       process.exit(0);
     })();
@@ -67,6 +90,6 @@ void main().catch((error) => {
     process.exit(0);
     return;
   }
-  process.stderr.write(`${error instanceof Error ? error.stack || error.message : String(error)}\n`);
+  process.stderr.write(`${redactSecretsInText(error instanceof Error ? error.stack || error.message : String(error))}\n`);
   process.exit(1);
 });

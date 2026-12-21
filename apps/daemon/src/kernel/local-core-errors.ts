@@ -4,6 +4,11 @@ import type {
   LocalCoreErrorSeverity,
   LocalCoreErrorSummary,
 } from '@cc/superai-contracts';
+import {
+  redactKnownSecretsInText,
+  redactSecretsInText,
+  redactSecretsInValue,
+} from '../security/secret-redaction.js';
 
 type ErrorDefaults = {
   severity: LocalCoreErrorSeverity;
@@ -146,7 +151,7 @@ export class LocalCoreError extends Error {
 
   constructor(code: LocalCoreErrorCode, message?: unknown, input: Partial<Omit<LocalCoreErrorInfo, 'code' | 'message'>> = {}) {
     const defaults = DEFAULTS[code];
-    const messageStr = coerceErrorMessage(message) || defaults.userMessage;
+    const messageStr = redactSecretsInText(coerceErrorMessage(message) || defaults.userMessage);
     super(messageStr);
     this.name = 'LocalCoreError';
     this.info = {
@@ -156,19 +161,19 @@ export class LocalCoreError extends Error {
       severity: input.severity || defaults.severity,
       retryable: input.retryable ?? defaults.retryable,
       suggestedAction: input.suggestedAction ?? defaults.suggestedAction,
-      details: input.details,
-      cause: input.cause,
+      details: input.details ? redactSecretsInValue(input.details) : input.details,
+      cause: input.cause ? redactSecretsInText(String(input.cause)) : input.cause,
     };
   }
 }
 
 export function toLocalCoreErrorInfo(error: unknown, fallbackCode: LocalCoreErrorCode = 'internal_error', details: Record<string, unknown> = {}): LocalCoreErrorInfo {
   if (error instanceof LocalCoreError) {
-    return mergeDetails(error.info, details);
+    return sanitizeErrorInfo(mergeDetails(error.info, details));
   }
   const maybeInfo = (error as { info?: LocalCoreErrorInfo } | null | undefined)?.info;
   if (maybeInfo?.code && maybeInfo.message) {
-    return mergeDetails(ensureInfoMessageString(maybeInfo), details);
+    return sanitizeErrorInfo(mergeDetails(ensureInfoMessageString(maybeInfo), details));
   }
   const message = coerceErrorMessage(error instanceof Error ? error.message : error);
   const classifiedCode = classifyErrorMessage(message, fallbackCode);
@@ -182,25 +187,38 @@ export function formatUserError(info: LocalCoreErrorInfo) {
 }
 
 export function formatLogError(info: LocalCoreErrorInfo) {
-  const suffix = info.cause ? ` cause=${info.cause}` : '';
+  const suffix = info.cause ? ` cause=${redactSecretsInText(String(info.cause))}` : '';
   const message = typeof info.message === 'string' ? info.message : safeStringify(info.message);
-  return `${info.code}: ${message}${suffix}`;
+  return redactSecretsInText(`${info.code}: ${message}${suffix}`);
 }
 
 export function formatSafeError(error: unknown): string {
   if (error instanceof Error) {
     const cause = (error as Error & { cause?: unknown }).cause;
-    return cause !== undefined ? `${error.message}: ${cause instanceof Error ? cause.message : coerceErrorMessage(cause)}` : error.message;
+    const message = cause !== undefined
+      ? `${error.message}: ${cause instanceof Error ? cause.message : coerceErrorMessage(cause)}`
+      : error.message;
+    return redactSecretsInText(message);
   }
-  return coerceErrorMessage(error);
+  return redactSecretsInText(coerceErrorMessage(error));
 }
 
 export function errorInfoToHttpBody(info: LocalCoreErrorInfo) {
+  const safeInfo = sanitizeErrorInfo(info);
   return {
     ok: false,
-    error: info.message,
-    code: info.code,
-    errorInfo: info,
+    error: safeInfo.message,
+    code: safeInfo.code,
+    errorInfo: safeInfo,
+  };
+}
+
+function sanitizeErrorInfo(info: LocalCoreErrorInfo): LocalCoreErrorInfo {
+  return {
+    ...info,
+    message: typeof info.message === 'string' ? redactSecretsInText(info.message) : info.message,
+    details: info.details ? redactSecretsInValue(info.details) : info.details,
+    cause: info.cause ? redactKnownSecretsInText(String(info.cause)) : info.cause,
   };
 }
 
@@ -219,19 +237,20 @@ export class LocalCoreErrorReporter {
 
   report(scope: string, error: unknown, context: Record<string, unknown> = {}, fallbackCode: LocalCoreErrorCode = 'internal_error') {
     const info = toLocalCoreErrorInfo(error, fallbackCode, context);
+    const safeContext = redactSecretsInValue(context);
     const now = new Date();
     const key = [
       scope,
       info.code,
-      context.workspaceId,
-      context.instanceId,
-      context.runtimeId,
-      context.threadId,
+      safeContext.workspaceId,
+      safeContext.instanceId,
+      safeContext.runtimeId,
+      safeContext.threadId,
     ].filter(Boolean).join(':');
     const existing = this.summaries.get(key);
     const summary: LocalCoreErrorSummary = existing
-      ? { ...existing, count: existing.count + 1, lastSeenAt: now.toISOString(), errorInfo: info, context }
-      : { key, count: 1, firstSeenAt: now.toISOString(), lastSeenAt: now.toISOString(), errorInfo: info, context };
+      ? { ...existing, count: existing.count + 1, lastSeenAt: now.toISOString(), errorInfo: info, context: safeContext }
+      : { key, count: 1, firstSeenAt: now.toISOString(), lastSeenAt: now.toISOString(), errorInfo: info, context: safeContext };
     this.summaries.set(key, summary);
     this.evictBeyondCap();
 

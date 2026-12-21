@@ -1,10 +1,11 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type {
   DesktopSettings,
   DesktopSettingsInput,
 } from '@cc/superai-contracts';
 import { AgentDockRotatingLogger, inferLogLevel, type AgentDockLogEntry, type AgentDockLogFile } from '../kernel/rotating-logger.js';
+import { redactSecretsInText } from '../security/secret-redaction.js';
 
 type RuntimeSettingsFile = {
   configPath?: string;
@@ -97,9 +98,10 @@ class FileBackedLocalCoreRuntimeState implements LocalCoreRuntimeState {
     if (!message) {
       return;
     }
-    this.logs.push(message);
-    this.logger.write(inferLogLevel(message), message);
-    this.onLog?.(message);
+    const safeMessage = redactSecretsInText(message);
+    this.logs.push(safeMessage);
+    this.logger.write(inferLogLevel(safeMessage), safeMessage);
+    this.onLog?.(safeMessage);
     if (this.logs.length > 400) {
       this.logs.splice(0, this.logs.length - 400);
     }
@@ -151,7 +153,9 @@ class FileBackedLocalCoreRuntimeState implements LocalCoreRuntimeState {
   private ensureCliWrapper() {
     const binDir = join(this.runtimeDir, 'bin');
     mkdirSync(binDir, { recursive: true });
-    const cliEntry = join(__dirname, '..', 'cli', 'lac.js');
+    const cliEntry = typeof __dirname === 'string'
+      ? join(__dirname, '..', 'cli', 'lac.js')
+      : resolve(process.cwd(), 'apps', 'daemon', 'src', 'cli', 'lac.ts');
     const wrapperPath = join(binDir, 'lac');
     const script = [
       '#!/bin/sh',

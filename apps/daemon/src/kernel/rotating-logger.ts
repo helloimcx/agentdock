@@ -1,6 +1,7 @@
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readSync, renameSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { redactSecretsInText, redactSecretsInValue } from '../security/secret-redaction.js';
 
 const DEFAULT_LOG_MAX_BYTES = 10 * 1024 * 1024;
 const DEFAULT_LOG_MAX_FILES = 5;
@@ -59,7 +60,7 @@ export class AgentDockRotatingLogger {
       level,
       scope: this.scope,
       message: sanitizeLogMessage(message),
-      ...(meta && Object.keys(meta).length > 0 ? { meta } : {}),
+      ...(meta && Object.keys(meta).length > 0 ? { meta: redactSecretsInValue(meta) } : {}),
     };
     const line = `${JSON.stringify(entry)}\n`;
     this.append('sys', line);
@@ -71,7 +72,7 @@ export class AgentDockRotatingLogger {
   }
 
   tail(level: AgentDockLogFile, limit = 200) {
-    return tailRotatedLogFiles(this.pathFor(level), limit, this.maxFiles);
+    return tailRotatedLogFiles(this.pathFor(level), limit, this.maxFiles).map(sanitizeLogLine);
   }
 
   pathFor(level: AgentDockLogFile) {
@@ -180,7 +181,23 @@ function normalizePositiveInteger(value: number | undefined, fallback: number) {
 }
 
 function sanitizeLogMessage(message: string) {
-  return String(message).replace(/\r?\n/g, '\\n');
+  return redactSecretsInText(String(message).replace(/\r?\n/g, '\\n'));
+}
+
+function sanitizeLogLine(line: string) {
+  try {
+    const parsed = JSON.parse(line) as Partial<AgentDockLogEntry>;
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.message !== 'string') {
+      return redactSecretsInText(line);
+    }
+    return JSON.stringify({
+      ...parsed,
+      message: sanitizeLogMessage(parsed.message),
+      ...(parsed.meta && typeof parsed.meta === 'object' ? { meta: redactSecretsInValue(parsed.meta) } : {}),
+    });
+  } catch {
+    return redactSecretsInText(line);
+  }
 }
 
 export function formatLocalLogTimestamp(date: Date) {

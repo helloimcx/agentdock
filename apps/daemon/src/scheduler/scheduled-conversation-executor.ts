@@ -7,6 +7,7 @@ import { BACKGROUND_AGENT_EXECUTION_TIMEOUT_MS } from '../agents/shared/executio
 import { buildPlatformRuntimeEnv } from './scheduled-job-route.js';
 import { waitForRunCompletion } from './run-polling.js';
 import { getLatestAssistantFinalContent } from './thread-resolution.js';
+import { mapScheduledJobRunIdentity } from '../execution/route-execution.js';
 
 const SCHEDULED_RUN_PERMISSION_MODE = 'bypassPermissions';
 
@@ -18,15 +19,24 @@ type ScheduledConversationExecutorOptions = {
 export class ScheduledConversationExecutor {
   constructor(private readonly options: ScheduledConversationExecutorOptions) {}
 
-  async execute(job: ScheduledJob, prompt: string, policy: ScheduledExecutionPolicy, timeoutMs = BACKGROUND_AGENT_EXECUTION_TIMEOUT_MS) {
+  async execute(
+    job: ScheduledJob,
+    prompt: string,
+    policy: ScheduledExecutionPolicy,
+    timeoutMs = BACKGROUND_AGENT_EXECUTION_TIMEOUT_MS,
+    outerRunId?: string,
+  ) {
     const target = await policy.resolveTarget(job);
     await policy.beforeExecute?.(target, job);
     let outcome: { status: 'succeeded' | 'failed'; error?: string } = { status: 'succeeded' };
     try {
       const workspaceRouter = this.options.getWorkspaceRouter();
+      const requestId = outerRunId ? `scheduler:${outerRunId}` : undefined;
       const sendResult = await workspaceRouter.sendThreadMessage(target.threadId, prompt, {
         permissionMode: SCHEDULED_RUN_PERMISSION_MODE,
         runtimeEnv: buildPlatformRuntimeEnv(target.platform, target.route),
+        executionRoute: 'scheduler',
+        ...(requestId ? { requestId } : {}),
         channelRoute: {
           ...target.route,
           metadata: {
@@ -35,6 +45,12 @@ export class ScheduledConversationExecutor {
           },
         },
       });
+      if (outerRunId) {
+        mapScheduledJobRunIdentity({
+          scheduledRun: { id: outerRunId, jobId: job.id, runId: sendResult.runId },
+          ...(requestId ? { requestId } : {}),
+        });
+      }
       await waitForRunCompletion({
         store: this.options.store,
         runId: sendResult.runId,

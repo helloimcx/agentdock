@@ -11,3 +11,15 @@ export function runInImmediateTransaction<T>(db: DatabaseSync, work: () => T): T
     throw error;
   }
 }
+
+export function runInReadTransaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec('BEGIN');
+  try {
+    const result = work();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}

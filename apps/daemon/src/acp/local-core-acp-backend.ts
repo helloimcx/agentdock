@@ -1,15 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readdirSync, statSync } from 'node:fs';
-import { join, extname } from 'node:path';
 import type { DesktopBridgeEvent, ThreadDetail, ThreadGetOptions, ThreadSummary } from '@cc/superai-contracts';
 import {
   LOCALCORE_ACP_AGENT_TYPE,
-  inferArtifactKind,
-  getArtifactMimeType,
   normalizeDesktopBridgeButtonOption,
   normalizePermissionResponse,
 } from '@cc/superai-contracts';
-import { LocalCoreAcpStore, redactSecrets } from './local-core-acp-store.js';
+import { LocalCoreAcpStore } from './local-core-acp-store.js';
 import type { SubmissionStatus } from './store/submission-store.js';
 import type { EventBus } from '@cc/plugin-sdk';
 import type {
@@ -17,28 +13,46 @@ import type {
   LocalCoreProjectConfig,
   RunningPermissionRequest,
 } from '../router/workspace-router-types.js';
-import { ThreadSubmissionDispatcher, submissionBoundary, type SendThreadMessageOptions } from './thread-submission-dispatcher.js';
+import { ThreadSubmissionDispatcher, type SendThreadMessageOptions } from './thread-submission-dispatcher.js';
 import { LocalCoreAcpTransport } from './local-core-acp-transport.js';
 import { LocalCoreAcpTurnCoordinator } from './local-core-acp-turn-coordinator.js';
 import { AcpTraceProjector } from './local-core-acp-trace-projector.js';
+import { createObservedAcpOperationRecorder } from './local-core-acp-observed-operations.js';
+import { LocalCoreAcpManagedOperations } from './local-core-acp-managed-operations.js';
 import { LocalCoreAcpSessionCoordinator } from './local-core-acp-session-coordinator.js';
 import { LocalCoreAcpResponseProcessor, type SchedulerHandlers } from './local-core-acp-response-processor.js';
 import type { ThreadMessageInput } from './local-core-acp-content.js';
 import { normalizeThreadMessageInput } from './local-core-acp-content.js';
-import { classifyCommandRisk } from '../security/command-risk.js';
 import { DEFAULT_AGENT_MODE } from './local-core-slash-commands.js';
 import { stripObservedToolTranscriptsFromAssistantText } from './local-core-acp-progress.js';
 import { resolveAgentAcpBehavior } from '../agents/index.js';
 import { routeFromPlatformThreadBinding } from '../scheduler/scheduled-job-route.js';
-import { LOCAL_SLASH_COMMANDS, ThreadSlashCommandDispatcher } from '../thread/thread-slash-command-dispatcher.js';
+import { isLocalSubmissionCommand, ThreadSlashCommandDispatcher } from '../thread/thread-slash-command-dispatcher.js';
 import { createProviderCommandOptions } from '../thread/thread-command-service.js';
 import { distillSessionHandoff } from './session-handoff-distiller.js';
 import { createAcpRunCostRecorder, type AcpRunCostRecorder } from './run-cost-event.js';
+import { RouteOwnershipGuard } from '../execution/route-execution.js';
+import { resolveRouteAdmission } from './local-core-acp-route-admission.js';
+import { withManagedContextCheckpoint } from './managed-context-prompt.js';
+import {
+  admitCanonicalThreadMessage,
+  admitQueuedThreadMessage,
+} from './local-core-acp-message-admission.js';
+import { interruptAcpRun } from './local-core-acp-cancellation.js';
+import { registerDiscoveredArtifacts as discoverRunArtifacts } from './local-core-acp-artifacts.js';
+import {
+  projectInterruptedRun,
+  projectRunFailure,
+  settleManagedRunEnd,
+  type AcpRunFlow,
+} from './local-core-acp-run-projection.js';
 
-import { formatUserError, toLocalCoreErrorInfo } from '../kernel/local-core-errors.js';
+import { toLocalCoreErrorInfo } from '../kernel/local-core-errors.js';
 import { ACP_PROMPT_TIMEOUT_MS } from '../agents/shared/execution-timeouts.js';
 import { LocalCoreAcpActions } from './local-core-acp-actions.js';
 import { LocalCoreAcpPiDurableRuntime } from './local-core-acp-pi-durable.js';
+import { closeLocalCoreAcpRuntime } from './local-core-acp-shutdown.js';
+import { createAcpApprovalRequest } from './local-core-acp-approval-request.js';
 
 import { RemoteMeshScreenSessionManager } from '../execution/remote-mesh/screen-session-manager.js';
 
@@ -61,15 +75,6 @@ type LocalCoreAcpBackendOptions = {
   log?: (message: string) => void;
 };
 
-/** Routing facts shared by every phase of one runPrompt execution. */
-type AcpRunFlow = {
-  runId: string;
-  threadId: string;
-  workspaceId: string;
-  bridgeSessionKey: string;
-  config: LocalCoreProjectConfig;
-};
-
 export class LocalCoreAcpBackend {
   private readonly screenSessions: RemoteMeshScreenSessionManager;
   private readonly transport: LocalCoreAcpTransport;
@@ -85,8 +90,24 @@ export class LocalCoreAcpBackend {
   private readonly durable: LocalCoreAcpPiDurableRuntime;
   private readonly actions: LocalCoreAcpActions;
   private readonly runCostRecorder: AcpRunCostRecorder;
+  private readonly routeOwnership: RouteOwnershipGuard;
+  private readonly managedOperations: LocalCoreAcpManagedOperations;
+  private readonly managedSweeps = new Set<Promise<unknown>>();
+  private closing = false;
+  private closePromise?: Promise<void>;
 
   constructor(private readonly options: LocalCoreAcpBackendOptions) {
+    this.routeOwnership = new RouteOwnershipGuard({
+      coordinator: options.store.runCoordinator,
+      activeSubmissions: (threadId) => [
+        ...options.store.submissions.listPending(threadId),
+        ...options.store.submissions.listActive().filter((submission) => submission.threadId === threadId),
+      ],
+      allActiveSubmissions: () => [
+        ...options.store.submissions.listPending(),
+        ...options.store.submissions.listActive(),
+      ],
+    });
     this.runCostRecorder = createAcpRunCostRecorder({
       runThreadMap: options.runThreadMap,
       store: options.store,
@@ -111,9 +132,18 @@ export class LocalCoreAcpBackend {
       onAgentNotification: (session, payload) => this.handleAgentNotification(session, payload),
       onSessionClosed: (session, error) => this.handleTransportSessionClosed(session, error),
     });
+    this.managedOperations = new LocalCoreAcpManagedOperations({
+      store: options.store,
+      sendRaw: (session, payload) => this.transport.sendRaw(session, payload),
+      log: options.log,
+    });
     const traceProjector = new AcpTraceProjector(options.store.trace, (runId, modelName, usage) => {
       this.runCostRecorder.observe(runId, modelName, usage);
-    });
+    }, createObservedAcpOperationRecorder(
+      options.store,
+      options.log,
+      (runId, callId) => this.managedOperations.isManagedCall(runId, callId),
+    ));
     this.turnCoordinator = new LocalCoreAcpTurnCoordinator({
       traceProjector,
       onRunCostFlush: (runId) => this.runCostRecorder.flush(runId),
@@ -137,36 +167,15 @@ export class LocalCoreAcpBackend {
           });
         }
       },
-      createApprovalRequest: ({ threadId, runId, title, description, command, options }) => {
-        const row = this.options.store.getThreadRow(threadId);
-        if (!row) {
-          return undefined;
-        }
+      onManagedApprovalRequested: (runId) => {
         const task = this.options.store.getAgentTaskByRunId(runId);
-        const classification = classifyCommandRisk(command || description || title);
-        const approval = this.options.store.createApprovalRequest({
-          workspaceId: row.workspace_id,
-          taskId: task?.taskId,
-          threadId,
-          runId,
-          deviceId: 'local',
-          kind: classification.scopes.includes('git.modify') ? 'git' : 'command',
-          riskLevel: classification.riskLevel,
-          title,
-          description,
-          requestedAction: command || description || title,
-          command,
-          scopes: classification.scopes,
-          options: options.map((option) => ({
-            optionId: option.optionId,
-            label: option.name || option.optionId,
-            action: option.normalizedAction === 'deny' ? 'reject' : 'approve',
-          })),
-          requestedBy: 'agent',
-          metadata: { classification, acpSessionEpoch: this.options.store.threadRuntime.epoch },
-        });
-        return approval.approvalId;
+        if (task) {
+          this.options.store.updateAgentTask(task.taskId, { status: 'waiting_for_user' });
+        }
       },
+      managedOperations: this.managedOperations,
+      log: options.log,
+      createApprovalRequest: (input) => createAcpApprovalRequest(options.store, input),
       getThreadAgentMode: (threadId) => this.options.store.getThreadRow(threadId)?.agent_mode || DEFAULT_AGENT_MODE,
       hasThreadAllowAll: (threadId) => this.threadAllowAll.has(threadId),
       executeMesh: options.executeMesh,
@@ -179,6 +188,12 @@ export class LocalCoreAcpBackend {
       cliBinDir: options.cliBinDir,
       localCoreBase: options.localCoreBase,
       onRunStopped: (runId) => { void this.screenSessions.stop(runId); },
+      onBeforeInterrupt: (runId, reason) => this.trackManagedSweep(
+        this.managedOperations.prepareRunCancellation(runId, reason),
+      ),
+      onSessionClosed: (runId, reason) => this.trackManagedSweep(
+        this.managedOperations.handleSessionClosed(runId, reason),
+      ),
       emitBridge: (event) => this.emitBridgeEvent(event),
       log: options.log,
     });
@@ -244,11 +259,22 @@ export class LocalCoreAcpBackend {
       },
       scheduler: options.scheduler,
     });
-    this.submissionDispatcher = new ThreadSubmissionDispatcher(this.options.store, (submission, config, options) => this.executeSubmission(submission, config, options), this.options.log);
+    this.submissionDispatcher = new ThreadSubmissionDispatcher(
+      this.options.store,
+      (submission, config, options) => this.executeSubmission(submission, config, options),
+      this.options.log,
+      (attached) => {
+        this.options.eventBus.emit({ type: 'thread.message.accepted', payload: {
+          threadId: attached.threadId, workspaceId: attached.workspaceId, role: 'user',
+          content: attached.content, kind: 'final', source: 'user',
+        } });
+      },
+    );
     this.actions = new LocalCoreAcpActions({
       store: options.store,
       sessions: this.sessionCoordinator,
       transport: this.transport,
+      managedOperations: this.managedOperations,
       eventBus: options.eventBus,
       threadAllowAll: this.threadAllowAll,
       emitBridge: (event) => this.emitBridgeEvent(event),
@@ -258,11 +284,29 @@ export class LocalCoreAcpBackend {
   }
 
   async close() {
-    this.submissionDispatcher.close();
-    this.turnCoordinator.close();
-    void this.screenSessions.close();
-    this.sessionCoordinator.closeAll();
-    await this.durable.close();
+    if (this.closePromise) return this.closePromise;
+    this.closing = true;
+    this.closePromise = closeLocalCoreAcpRuntime({
+      submissionDispatcher: this.submissionDispatcher,
+      sessionCoordinator: this.sessionCoordinator,
+      screenSessions: this.screenSessions,
+      managedSweeps: this.managedSweeps,
+      managedOperations: this.managedOperations,
+      store: this.options.store,
+      turnCoordinator: this.turnCoordinator,
+      durable: this.durable,
+      ...(this.options.log ? { log: this.options.log } : {}),
+    });
+    return this.closePromise;
+  }
+
+  private trackManagedSweep<T>(promise: Promise<T>): Promise<T> {
+    this.managedSweeps.add(promise);
+    void promise.then(
+      () => { this.managedSweeps.delete(promise); },
+      () => { this.managedSweeps.delete(promise); },
+    );
+    return promise;
   }
 
   async listThreads(workspaceId: string): Promise<ThreadSummary[]> {
@@ -301,53 +345,58 @@ export class LocalCoreAcpBackend {
     threadId: string, input: ThreadMessageInput, config?: LocalCoreProjectConfig,
     options: SendThreadMessageOptions = {},
   ) {
+    return this.routeOwnership.runExclusive(threadId, () => (
+      this.sendThreadMessageSerialized(threadId, input, config, options)
+    ));
+  }
+
+  private async sendThreadMessageSerialized(
+    threadId: string, input: ThreadMessageInput, config?: LocalCoreProjectConfig,
+    options: SendThreadMessageOptions = {},
+  ) {
     if (!config) throw new Error('localcore-acp message send requires a workspace config.');
     const row = this.options.store.getThreadRow(threadId);
     if (!row) throw new Error(`Thread not found: ${threadId}`);
     const message = normalizeThreadMessageInput(input);
     const content = message.displayText;
     const isCommand = isLocalSubmissionCommand(content);
-    const admitted = this.options.store.submissions.admit({
-      threadId, requestId: options.requestId, operationKind: options.operationKind ?? 'message', runtimeType: row.agent_type,
-      identity: options.submissionIdentity ?? { input, permissionMode: options.permissionMode, runtimeEnv: options.runtimeEnv },
-      payload: { input: message, permissionMode: options.permissionMode, isCommand,
-        resumeOptions: { providerIdOverride: options.providerIdOverride, agentTypeOverride: options.agentTypeOverride, channelRoute: options.channelRoute },
-        requiresRuntimeEnv: Boolean(options.runtimeEnv && Object.keys(options.runtimeEnv).length),
-        boundaryFingerprint: submissionBoundary(config) },
-    }, (submission) => {
-      const runId = submission.runId;
-      const appended = this.options.store.appendMessageInTransaction(threadId, 'user', content, 'final');
-      if (isCommand) return { messageId: appended.id };
-      this.options.store.updateRun(runId, threadId, 'queued');
-      const task = this.options.store.createAgentTask({
-        workspaceId: row.workspace_id,
-        deviceId: 'local',
-        runtimeId: row.agent_type,
-        threadId,
-        runId,
-        title: content.trim().slice(0, 80) || row.title || 'Agent task',
-        prompt: content,
-        status: 'queued',
-        metadata: {
-          execution: config.execution || {
-            mode: config.sandbox?.enabled ? 'sandbox' : 'local',
-            transport: config.sandbox?.enabled ? `sandbox-${config.sandbox.transport}-stdio-proxy` : 'stdio',
-          },
-          ...(config.sandbox?.enabled
-            ? {
-                sandbox: {
-                  provider: config.sandbox.provider,
-                  image: config.sandbox.image,
-                  transport: config.sandbox.transport,
-                  acpPort: config.sandbox.acpPort,
-                  stateScope: config.sandbox.stateScope,
-                  stateMount: config.sandbox.stateMount || null,
-                },
-              }
-            : {}),
-        },
-      });
-      return { messageId: appended.id, taskId: task.taskId };
+    const routeAdmission = isCommand || options.canonicalAdmission || options.operationKind === 'action'
+      ? undefined
+      : await resolveRouteAdmission({
+          store: this.options.store,
+          routeOwnership: this.routeOwnership,
+          threadId,
+          runtimeType: row.agent_type,
+          workspaceId: row.workspace_id,
+          input,
+          message,
+          config,
+          options,
+        });
+    const canonicalResult = admitCanonicalThreadMessage({
+      store: this.options.store,
+      eventBus: this.options.eventBus,
+      submissionDispatcher: this.submissionDispatcher,
+      threadId,
+      row,
+      content,
+      isCommand,
+      config,
+      options,
+      routeAdmission,
+      log: this.options.log,
+    });
+    if (canonicalResult) return canonicalResult;
+    const admitted = admitQueuedThreadMessage({
+      store: this.options.store,
+      threadId,
+      row,
+      input,
+      message,
+      content,
+      isCommand,
+      config,
+      options,
     });
     if (!isCommand) options.onRunAdmitted?.(admitted.submission.runId);
     let responseStatus = admitted.submission.status;
@@ -367,8 +416,23 @@ export class LocalCoreAcpBackend {
   }
 
   async resumePendingSubmissions(resolveConfig: (threadId: string, options?: SendThreadMessageOptions) => Promise<LocalCoreProjectConfig>) {
+    await this.options.store.operations.coordinator.recoverAfterRestart();
+    await this.options.store.managedRuns.reconcileInterruptedRuns();
+    const reconciledChildren = await this.options.store.runOrchestrator.reconcileTerminalChildren();
+    for (const failure of reconciledChildren.failed) {
+      this.options.log?.(
+        `Child reconciliation failed for ${failure.childRunId}: ${failure.code}: ${failure.message}`,
+      );
+    }
     await this.durable.prepareForResume(resolveConfig);
     return this.submissionDispatcher.resume(resolveConfig);
+  }
+
+  async wakeThreadSubmissions(
+    threadId: string,
+    resolveConfig: (threadId: string, options?: SendThreadMessageOptions) => Promise<LocalCoreProjectConfig>,
+  ) {
+    await this.submissionDispatcher.wake(threadId, resolveConfig);
   }
 
   private async completeCommandSubmission(
@@ -440,6 +504,7 @@ export class LocalCoreAcpBackend {
       });
       if (this.options.store.getRun(runId)) this.options.store.updateRun(runId, threadId, 'completed');
       if (submission.taskId) this.options.store.updateAgentTask(submission.taskId, { status: 'completed' });
+      await this.options.store.managedRuns.complete(runId, { handled: true, slashCommand: true });
       return;
     }
     this.options.store.updateRun(runId, threadId, 'running');
@@ -456,24 +521,16 @@ export class LocalCoreAcpBackend {
   }
 
   async interruptRun(runId: string): Promise<{ interrupted: boolean }> {
-    const submission = this.options.store.submissions.byRun(runId);
-    if (submission?.status === 'pending') {
-      this.options.store.submissions.finish(submission.id, 'interrupted', undefined, 'Queued submission cancelled.');
-      this.options.store.updateRun(runId, submission.threadId, 'interrupted');
-      if (submission.taskId) this.options.store.updateAgentTask(submission.taskId, { status: 'cancelled' });
-      this.submissionDispatcher.forget(submission.id);
-      return { interrupted: true };
-    }
-    if (submission?.runtimeType === 'pi-durable' && ['dispatching', 'running'].includes(submission.status)) {
-      this.options.store.submissions.finish(submission.id, 'interrupted', { runId }, 'Cancelled by the user.');
-      this.options.store.updateRun(runId, submission.threadId, 'interrupted');
-      if (submission.taskId) this.options.store.updateAgentTask(submission.taskId, { status: 'cancelled', summary: 'Request cancelled.' });
-      await this.durable.cancelThread(submission.threadId);
-      return { interrupted: true };
-    }
-    const result = await this.sessionCoordinator.interruptRun(runId);
-    await this.screenSessions.stop(runId);
-    return result;
+    return interruptAcpRun({
+      runId,
+      store: this.options.store,
+      submissionDispatcher: this.submissionDispatcher,
+      runThreadMap: this.options.runThreadMap,
+      cancelDurableThread: (threadId) => this.durable.cancelThread(threadId),
+      sessionInterruptRun: (targetRunId) => this.sessionCoordinator.interruptRun(targetRunId),
+      stopScreenSessions: (targetRunId) => this.screenSessions.stop(targetRunId),
+      log: this.options.log,
+    });
   }
 
   async setThreadMode(threadId: string, mode: string) {
@@ -521,20 +578,20 @@ export class LocalCoreAcpBackend {
       });
       this.options.log?.(`[acp.run:${runId}] session ready in ${Date.now() - runStartedAt}ms`);
       if (this.isRunInterrupted(runId)) {
-        this.finishInterruptedRun(runId, threadId, row.workspace_id, bridgeSessionKey);
+        await this.finishInterruptedRun(runId, threadId, row.workspace_id, bridgeSessionKey);
         return;
       }
       session.currentRunId = runId;
       session.currentTurn = this.buildRunningTurn(threadId, runId, row, runStartedAt);
       const screenReady = await this.screenSessions.begin(runId, config);
       if (!screenReady || this.isRunInterrupted(runId)) {
-        this.finishInterruptedRun(runId, threadId, row.workspace_id, bridgeSessionKey);
+        await this.finishInterruptedRun(runId, threadId, row.workspace_id, bridgeSessionKey);
         return;
       }
       const promptPromise = this.transport.request(session, 'session/prompt', {
         sessionId: session.sessionId,
         messageId: randomUUID(),
-        prompt: message.contentParts,
+        prompt: (await withManagedContextCheckpoint({ store: this.options.store, runId, contentParts: message.contentParts, log: this.options.log })).contentParts,
       }, ACP_PROMPT_TIMEOUT_MS) as Promise<{ stopReason?: string }>;
       this.options.log?.(`[acp.run:${runId}] prompt sent in ${Date.now() - runStartedAt}ms`);
       session.promptPromise = promptPromise;
@@ -546,11 +603,12 @@ export class LocalCoreAcpBackend {
       }
       await this.processPromptResult(flow, session, currentTurn, content, result);
     } catch (error) {
+      if (this.closing) return;
       if (this.isRunInterrupted(runId)) {
-        this.finishInterruptedRun(runId, threadId, row.workspace_id, bridgeSessionKey);
+        await this.finishInterruptedRun(runId, threadId, row.workspace_id, bridgeSessionKey);
         return;
       }
-      this.handleRunFailure(flow, error);
+      await this.handleRunFailure(flow, error);
     } finally {
       await this.releaseRunSession(session, runId, threadId, config);
     }
@@ -671,7 +729,7 @@ export class LocalCoreAcpBackend {
         content: 'Request cancelled.',
       });
     }
-    this.finalizeRunOutcome(flow, result, { handled });
+    await this.finalizeRunOutcome(flow, result, { handled });
   }
 
   /** Shared persistence for a final assistant reply (agent answer or slash
@@ -699,7 +757,7 @@ export class LocalCoreAcpBackend {
     });
   }
 
-  private finalizeRunOutcome(flow: AcpRunFlow, result: { stopReason?: string }, options: { handled: boolean }) {
+  private async finalizeRunOutcome(flow: AcpRunFlow, result: { stopReason?: string }, options: { handled: boolean }) {
     const cancelled = result?.stopReason === 'cancelled';
     if (!cancelled && !options.handled) {
       // A run that already ended keeps that outcome: interrupted runs get the
@@ -707,19 +765,40 @@ export class LocalCoreAcpBackend {
       // already went through the full failure tail.
       const status = this.options.store.getRun(flow.runId)?.status;
       if (status === 'interrupted') {
-        this.finishInterruptedRun(flow.runId, flow.threadId, flow.workspaceId, flow.bridgeSessionKey);
+        await this.finishInterruptedRun(flow.runId, flow.threadId, flow.workspaceId, flow.bridgeSessionKey);
       } else if (status !== 'failed') {
-        this.handleRunFailure(flow, new Error(`Agent turn ended without producing a final answer (stopReason: ${result?.stopReason || 'unknown'}).`));
+        await this.handleRunFailure(flow, new Error(`Agent turn ended without producing a final answer (stopReason: ${result?.stopReason || 'unknown'}).`));
       }
       return;
     }
-    const nextStatus = cancelled ? 'interrupted' : 'completed';
-    this.options.store.updateRun(flow.runId, flow.threadId, nextStatus);
-    this.turnCoordinator.endRun(flow.runId, cancelled ? 'failed' : 'completed');
-    this.registerTaskOutcomeForRun(flow, {
-      status: cancelled ? 'cancelled' : 'completed',
-      summary: cancelled ? 'Request cancelled.' : 'Task completed.',
-    });
+    if (await settleManagedRunEnd({
+      store: this.options.store,
+      managedOperations: this.managedOperations,
+      runId: flow.runId,
+      reason: cancelled ? 'acp_prompt_cancelled' : 'acp_prompt_finished',
+      log: this.options.log,
+    })) {
+      this.emitBridgeEvent({
+        type: 'typing_stop',
+        sessionKey: flow.bridgeSessionKey,
+        replyCtx: flow.runId,
+      });
+      return;
+    }
+    const outcome = cancelled
+      ? {
+          nextStatus: 'interrupted' as const,
+          turnResult: 'failed' as const,
+          task: { status: 'cancelled' as const, summary: 'Request cancelled.' },
+        }
+      : {
+          nextStatus: 'completed' as const,
+          turnResult: 'completed' as const,
+          task: { status: 'completed' as const, summary: 'Task completed.' },
+        };
+    this.options.store.updateRun(flow.runId, flow.threadId, outcome.nextStatus);
+    this.turnCoordinator.endRun(flow.runId, outcome.turnResult);
+    this.registerTaskOutcomeForRun(flow, outcome.task);
     this.options.eventBus.emit({
       type: 'run.completed',
       payload: {
@@ -744,67 +823,49 @@ export class LocalCoreAcpBackend {
       return;
     }
     const workspaceDir = flow.workspaceId ? this.options.store.getWorkspaceRegistryEntry(flow.workspaceId)?.path : undefined;
-    this.registerDiscoveredArtifacts(task.taskId, workspaceDir || flow.config.workDir, flow.runId);
+    discoverRunArtifacts({
+      store: this.options.store,
+      taskId: task.taskId,
+      workspaceDir: workspaceDir || flow.config.workDir,
+      runId: flow.runId,
+      log: this.options.log,
+    });
     this.options.store.updateAgentTask(task.taskId, update);
   }
 
-  private handleRunFailure(flow: AcpRunFlow, error: unknown) {
-    const errorInfo = toLocalCoreErrorInfo(error, 'internal_error', {
-      threadId: flow.threadId,
-      workspaceId: flow.workspaceId,
-      runtimeId: flow.config.agentType,
+  private registerDiscoveredArtifacts(taskId: string, workspaceDir?: string, runId?: string) {
+    discoverRunArtifacts({
+      store: this.options.store,
+      taskId,
+      workspaceDir,
+      runId,
+      log: this.options.log,
     });
-    const errorContent = formatUserError(errorInfo);
-    this.options.store.submissions.appendRunError(flow.runId, redactSecrets(errorInfo.message).slice(0, 2000));
-    this.options.store.updateRun(flow.runId, flow.threadId, 'failed');
-    const submissionError = this.options.store.submissions.byRun(flow.runId)?.error || errorInfo.message;
-    this.turnCoordinator.endRun(flow.runId, 'failed');
-    this.registerTaskOutcomeForRun(flow, { status: 'failed', error: submissionError });
-    this.options.store.appendMessage(flow.threadId, 'assistant', errorContent, 'final');
-    this.options.eventBus.emit({
-      type: 'thread.message.accepted',
-      payload: {
-        threadId: flow.threadId,
-        workspaceId: flow.workspaceId,
-        role: 'assistant',
-        content: errorContent,
-        kind: 'final',
-        source: 'agent',
-      },
-    });
-    this.options.eventBus.emit({
-      type: 'run.failed',
-      payload: {
-        runId: flow.runId,
-        threadId: flow.threadId,
-        workspaceId: flow.workspaceId,
-        error: errorInfo.message,
-        errorInfo,
-      },
-    });
-    this.options.eventBus.emit({
-      type: 'localcore.error',
-      payload: {
-        scope: 'acp.run',
-        errorInfo,
-        context: {
-          threadId: flow.threadId,
-          workspaceId: flow.workspaceId,
-          runtimeId: flow.config.agentType,
-          runId: flow.runId,
-        },
-      },
-    });
-    this.emitBridgeEvent({
-      type: 'reply',
-      sessionKey: flow.bridgeSessionKey,
-      replyCtx: flow.runId,
-      content: errorContent,
-    });
-    this.emitBridgeEvent({
-      type: 'typing_stop',
-      sessionKey: flow.bridgeSessionKey,
-      replyCtx: flow.runId,
+  }
+
+  private async handleRunFailure(flow: AcpRunFlow, error: unknown) {
+    if (await settleManagedRunEnd({
+      store: this.options.store,
+      managedOperations: this.managedOperations,
+      runId: flow.runId,
+      reason: 'acp_run_failed',
+      log: this.options.log,
+    })) {
+      this.emitBridgeEvent({
+        type: 'typing_stop',
+        sessionKey: flow.bridgeSessionKey,
+        replyCtx: flow.runId,
+      });
+      return;
+    }
+    projectRunFailure({
+      flow,
+      error,
+      store: this.options.store,
+      eventBus: this.options.eventBus,
+      emitBridgeEvent: (event) => this.emitBridgeEvent(event),
+      endRun: (runId, status) => this.turnCoordinator.endRun(runId, status),
+      registerTaskOutcome: (targetFlow, update) => this.registerTaskOutcomeForRun(targetFlow, update),
     });
   }
 
@@ -826,39 +887,35 @@ export class LocalCoreAcpBackend {
     this.options.runThreadMap.delete(runId);
   }
 
-  private finishInterruptedRun(
+  private async finishInterruptedRun(
     runId: string,
     threadId: string,
     workspaceId: string,
     bridgeSessionKey: string,
   ) {
-    this.turnCoordinator.endRun(runId, 'failed');
-    const task = this.options.store.getAgentTaskByRunId(runId);
-    if (task) {
-      this.options.store.updateAgentTask(task.taskId, {
-        status: 'cancelled',
-        summary: 'Request cancelled.',
+    if (await settleManagedRunEnd({
+      store: this.options.store,
+      managedOperations: this.managedOperations,
+      runId,
+      reason: 'acp_run_interrupted',
+      log: this.options.log,
+    })) {
+      this.emitBridgeEvent({
+        type: 'typing_stop',
+        sessionKey: bridgeSessionKey,
+        replyCtx: runId,
       });
+      return;
     }
-    this.options.eventBus.emit({
-      type: 'run.completed',
-      payload: {
-        runId,
-        threadId,
-        workspaceId,
-        stopReason: 'cancelled',
-      },
-    });
-    this.emitBridgeEvent({
-      type: 'reply',
-      sessionKey: bridgeSessionKey,
-      replyCtx: runId,
-      content: 'Request cancelled.',
-    });
-    this.emitBridgeEvent({
-      type: 'typing_stop',
-      sessionKey: bridgeSessionKey,
-      replyCtx: runId,
+    projectInterruptedRun({
+      runId,
+      threadId,
+      workspaceId,
+      bridgeSessionKey,
+      store: this.options.store,
+      eventBus: this.options.eventBus,
+      emitBridgeEvent: (event) => this.emitBridgeEvent(event),
+      endRun: (targetRunId, status) => this.turnCoordinator.endRun(targetRunId, status),
     });
   }
 
@@ -884,7 +941,9 @@ export class LocalCoreAcpBackend {
       workspaceId: row?.workspace_id || '',
       runtimeId,
     });
-    this.sessionCoordinator.handleTransportSessionClosed(session, error);
+    void this.sessionCoordinator.handleTransportSessionClosed(session, error).catch((cause) => {
+      this.options.log?.(`ACP session close settlement failed: ${String(cause)}`);
+    });
     this.options.eventBus.emit({
       type: 'localcore.error',
       payload: {
@@ -898,41 +957,6 @@ export class LocalCoreAcpBackend {
         },
       },
     });
-  }
-
-  private registerDiscoveredArtifacts(taskId: string, workspaceDir?: string, runId?: string) {
-    if (!taskId || !workspaceDir || !runId) return;
-    const artifactsDir = join(workspaceDir, '.agentdock', 'artifacts', runId);
-    if (!existsSync(artifactsDir)) return;
-    try {
-      const entries = readdirSync(artifactsDir, { withFileTypes: true });
-      const task = this.options.store.getAgentTask(taskId);
-      const existingPaths = new Set(task?.artifacts?.map((a) => a.path).filter(Boolean));
-      for (const entry of entries) {
-        if (!entry.isFile()) continue;
-        const relPath = join('.agentdock', 'artifacts', runId, entry.name);
-        if (existingPaths.has(relPath)) continue;
-        const fullPath = join(artifactsDir, entry.name);
-        const stats = statSync(fullPath);
-        const kind = inferArtifactKind(entry.name);
-        const mimeType = getArtifactMimeType(entry.name);
-        this.options.store.updateAgentTask(taskId, {
-          artifact: {
-            title: entry.name,
-            kind,
-            path: relPath,
-            summary: `Artifact: ${entry.name}`,
-            metadata: {
-              mimeType,
-              sizeBytes: stats.size,
-              extension: extname(entry.name).replace(/^\./, ''),
-            },
-          },
-        });
-      }
-    } catch (err) {
-      this.options.log?.(`Failed to scan run artifacts for ${runId}: ${String(err)}`);
-    }
   }
 
   private emitBridgeEvent(event: DesktopBridgeEvent) {
@@ -955,9 +979,4 @@ export class LocalCoreAcpBackend {
     }
     this.options.emitBridge(event);
   }
-}
-
-function isLocalSubmissionCommand(content: string) {
-  const name = /^\/([a-z]+)(?:\s|$)/i.exec(content.trim())?.[1]?.toLowerCase();
-  return LOCAL_SLASH_COMMANDS.some((command) => command.names.includes(name || ''));
 }

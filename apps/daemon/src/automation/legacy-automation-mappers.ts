@@ -19,6 +19,7 @@ import {
 } from '@cc/superai-contracts';
 import { resolveDefaultTimezone } from '../scheduler/cron.js';
 import { validateRestrictedExpression } from './condition-evaluator.js';
+import { publicMonitorSourceConfig } from './public-automation.js';
 
 type ResolvedScheduledJobInput = ScheduledJobCreateInput & {
   platform: NonNullable<ScheduledJobCreateInput['platform']>;
@@ -142,7 +143,10 @@ export function automationToMonitor(
     workspaceId: automation.workspaceId,
     title: automation.title,
     sourceType: automation.activation.sourceType,
-    sourceConfig: automation.activation.sourceConfig,
+    sourceConfig: publicMonitorSourceConfig(
+      automation.activation.sourceType,
+      automation.activation.sourceConfig,
+    ),
     condition: expressionToMonitorCondition(automation.condition.expression),
     promptTemplate: automation.action.promptTemplate,
     platform: automation.delivery.platform,

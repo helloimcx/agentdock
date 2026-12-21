@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { createServer, type Server } from 'node:net';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { checkDurableExecutor, type DurableExecutorCapability } from './capability.js';
 import type { DurableBinding, DurableConfig, DurableRequest, DurableResponse, DurableResult, DurableSubmit, DurableWriteDecision, DurableWriteRequest } from './protocol.js';
 
@@ -92,7 +92,18 @@ export class PiDurableHost {
     const capability = await this.capability();
     if (!capability.available) throw new Error(capability.error || `Pi Durable requires a compatible Node runtime; found ${capability.version || 'unknown'}.`);
     await this.acquireOwnerLock();
-    const workerPath = resolve(dirname(__filename), 'worker', 'worker.mjs');
+    const workerDir = typeof __dirname === 'string' && __dirname
+      ? __dirname
+      : resolve(
+          process.cwd(),
+          'dist-electron',
+          'apps',
+          'daemon',
+          'src',
+          'agents',
+          'pi-durable',
+        );
+    const workerPath = resolve(workerDir, 'worker', 'worker.mjs');
     const child = spawn(this.activeNodeExecutable, [workerPath], {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },

@@ -29,7 +29,7 @@ flowchart LR
 - `MeshGateway` attaches to the existing Core HTTP server. Nodes initiate WebSocket connections, so devices need no inbound listener or public IP. Internet, LAN and Tailscale are transport choices; no specific overlay is required.
 - `bin/agentdock.mjs` forwards the Mesh WebSocket upgrade through the bundled web server, in addition to existing REST forwarding.
 - The node owns its approved root, local credentials, command opt-in and optional receipt journal. The CLI stores receipts in a private `.agentdock-mesh-receipts/` directory beside the configured state file; POSIX directories use mode 0700 and databases use mode 0600. The journal is bounded to 200 entries, seven days of result retention, 2 MiB per result and 16 MiB total result/reservation bytes. Credentials are created exclusively with mode 0600; existing files are not overwritten. Use an operating-system ACL on Windows to restrict credential and receipt files to the node user (POSIX mode bits do not establish a Windows ACL).
-- The renderer owns temporary UI state. The Mesh page reads node overview data without the Mesh admin token and refreshes every three seconds. With a Mesh administrator token, it can discover Tailscale devices and start the supervised secure onboarding flow described below.
+- The renderer owns temporary UI state. The Mesh administrator token entered in the Web page is held only in `@agentdock/sdk/runtime` module memory for the current page session, is sent only as an `Authorization: Bearer` header, and is cleared on reload or close; it is never written to localStorage/sessionStorage or placed in URLs. The Mesh page reads node overview data without the Mesh admin token and refreshes every three seconds. With a Mesh administrator token, it can discover Tailscale devices and start the supervised secure onboarding flow described below.
 
 ## Trust boundaries
 
@@ -71,7 +71,7 @@ Disconnect and Core restart mark pending requests `interrupted`; receipt-capable
 
 ## API
 
-Prefix: `/api/local/v1/mesh`. `GET /nodes` returns read-only node metadata without a Mesh administrator token while Mesh is enabled. `POST /shell/execute` uses the signed launch token described above. Other management routes require `Authorization: Bearer <administrator token>`; enrollment uses the one-time pairing token, and the WebSocket handshake uses the device credential protocol.
+Prefix: `/api/local/v1/mesh`. `GET /nodes` returns read-only node metadata without a Mesh administrator token while Mesh is enabled. `POST /shell/execute` uses the signed launch token described above. Other management routes require `Authorization: Bearer <administrator token>` (never a URL query token); enrollment uses the one-time pairing token, and the WebSocket handshake uses the device credential protocol.
 
 | Method | Path | Purpose |
 | --- | --- | --- |

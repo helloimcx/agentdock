@@ -57,6 +57,7 @@ export type ApprovalRequestKind =
   | 'plugin_permission'
   | 'automation_script_test'
   | 'automation_script_enable'
+  | 'tool_operation'
   | 'other';
 
 export interface ApprovalRequest {
@@ -137,7 +138,9 @@ export type AuditEventType =
   | 'automation.script.approved'
   | 'automation.script.revoked'
   | 'permission.changed'
-  | 'agent.changed';
+  | 'agent.changed'
+  | 'operation.reconciled'
+  | 'sandbox.operator';
 
 export interface AuditEvent {
   auditId: string;

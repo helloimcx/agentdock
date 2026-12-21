@@ -8,6 +8,12 @@ import { createBuiltinChannelPlugin } from '../../channel/shared/plugin.js';
 export function createBuiltinLarkChannelPlugin(options: {
   store: LocalCoreAcpStore;
   readConfig: () => Promise<DesktopConnectConfig | null | undefined>;
+  persistQrCredentials?: (input: {
+    workspaceId: string;
+    instanceId?: string;
+    appId: string;
+    appSecret: string;
+  }) => Promise<void>;
   getWorkspaceRouter: () => WorkspaceRouter;
   log?: (message: string) => void;
 }): ChannelPlugin {
@@ -37,6 +43,7 @@ export function createBuiltinLarkChannelPlugin(options: {
     createChannel: (ctx) => new LocalCoreLarkGateway({
       store: options.store,
       readConfig: options.readConfig,
+      persistQrCredentials: options.persistQrCredentials,
       getWorkspaceRouter: options.getWorkspaceRouter,
       eventBus: ctx.bus,
       log: options.log,

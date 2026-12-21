@@ -50,11 +50,15 @@ export function registerSecurityHandlers(
   map.set('approval.get', async (route, _req, res) => {
     json(res, 200, await workspaceRouter.getApprovalRequest((route as { approvalId: string }).approvalId));
   });
-  map.set('approval.resolve', async (route, req, res) => {
+  map.set('approval.resolve', async (route, req, res, _url, context) => {
     const body = validateBody<ApprovalRequestResolveInput>(await readJsonBody(req), {
       status: { kind: 'string', required: true }, resolvedBy: 'string', resolution: 'string',
     });
-    json(res, 200, await workspaceRouter.resolveApprovalRequest((route as { approvalId: string }).approvalId, body));
+    const actor = context?.principal?.principalId;
+    json(res, 200, await workspaceRouter.resolveApprovalRequest(
+      (route as { approvalId: string }).approvalId,
+      { ...body, ...(actor ? { resolvedBy: actor } : {}) },
+    ));
   });
   map.set('audit-events.list', async (_route, _req, res, url) => {
     const typeParam = url.searchParams.get('type') || '';

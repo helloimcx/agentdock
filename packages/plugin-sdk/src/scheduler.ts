@@ -12,6 +12,8 @@ export interface SchedulerCapability {
 export interface SchedulerExecutionContext {
   job: import('@cc/superai-contracts').ScheduledJob;
   triggeredAt: string;
+  /** Explicit outer ScheduledJobRun identity when dispatched by the Core scheduler service. */
+  outerRunId?: string;
 }
 
 export interface SchedulerExecutionResult {

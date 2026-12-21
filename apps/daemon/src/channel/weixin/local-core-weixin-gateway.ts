@@ -33,6 +33,10 @@ import {
   saveWeixinCredentials,
 } from './config.js';
 import {
+  scrubWeixinLegacyCredentials,
+  WeixinCredentialManager,
+} from './credentials.js';
+import {
   API_TIMEOUT_MS,
   getWeixinUploadUrl,
   createWeixinClientId,
@@ -47,9 +51,11 @@ import type {
   LocalCoreWeixinGatewayOptions,
   QrCodeStatusResp,
   UploadedWeixinFile,
+  WeixinCredentials,
   WeixinInboundMessage,
   WeixinRawItem,
   WeixinRuntimeState,
+  WeixinSecretStore,
   WeixinThreadRoute,
   WeixinTurnState,
   WeixinWorkspaceBinding,
@@ -88,10 +94,19 @@ const WEIXIN_MAX_UPLOAD_FILE_SIZE = 30 * 1024 * 1024;
 export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeState, WeixinWorkspaceBinding, WeixinThreadRoute, WeixinTurnState> {
   private readonly processedInboundMessages = new Map<string, number>();
   private readonly inboundAttachmentStore = new FileSystemInboundAttachmentStore();
+  private readonly credentialManager?: WeixinCredentialManager;
+  private readonly credentialResolver?: LocalCoreWeixinGatewayOptions['credentialResolver'];
+  private readonly persistQrCredentials?: LocalCoreWeixinGatewayOptions['persistQrCredentials'];
   readonly platform = 'weixin';
 
   constructor(options: LocalCoreWeixinGatewayOptions) {
     super(options);
+    this.credentialResolver = options.credentialResolver;
+    this.persistQrCredentials = options.persistQrCredentials;
+    const secretStore = options.secretStore ?? getStoreSecretStore(options.store);
+    this.credentialManager = secretStore
+      ? new WeixinCredentialManager({ secretStore, log: options.log })
+      : undefined;
   }
 
   // ==================== Abstract implementations ====================
@@ -101,7 +116,10 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
   }
 
   protected collectBindings(config: DesktopConnectConfig | null | undefined): WeixinWorkspaceBinding[] {
-    return collectWeixinWorkspaceBindings(config);
+    const manager = this.credentialManager;
+    const resolveCredentials = this.credentialResolver
+      ?? (manager ? (context) => manager.resolve(context) : undefined);
+    return collectWeixinWorkspaceBindings(config, resolveCredentials);
   }
 
   protected buildStatusObject(state: WeixinRuntimeState, resolved: { instanceId: string }): LocalCoreChannelGatewayStatus {
@@ -223,7 +241,7 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
       if (!data.bot_token) {
         throw new Error('WeChat QR code confirmed but no bot token was returned.');
       }
-      saveWeixinCredentials(binding, {
+      await this.persistConfirmedQrCredentials(binding, {
         token: data.bot_token,
         baseUrl: data.baseurl || binding.baseUrl,
         botId: data.ilink_bot_id,
@@ -466,6 +484,44 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
 
 
   // ==================== Private: Bindings ====================
+
+  private async persistConfirmedQrCredentials(
+    binding: WeixinWorkspaceBinding,
+    credentials: WeixinCredentials,
+  ): Promise<void> {
+    const context = {
+      workspaceId: binding.workspaceId,
+      instanceId: binding.instanceId,
+      stateDir: binding.stateDir,
+    };
+    try {
+      if (this.persistQrCredentials) {
+        await this.persistQrCredentials({ ...context, credentials });
+        if (this.credentialManager) {
+          this.credentialManager.scrubLegacy(context);
+        } else {
+          const scrub = scrubWeixinLegacyCredentials(context);
+          if (scrub.status === 'failed') {
+            this.options.log?.(
+              `localcore-weixin legacy credential cleanup skipped workspace=${binding.workspaceId} instance=${binding.instanceId} reason=${scrub.reason}`,
+            );
+          }
+        }
+        return;
+      }
+      if (this.credentialManager) {
+        this.credentialManager.persist(context, credentials);
+        return;
+      }
+      saveWeixinCredentials(binding, credentials);
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : 'UnknownError';
+      this.options.log?.(
+        `localcore-weixin qr credential persistence failed workspace=${binding.workspaceId} instance=${binding.instanceId} error=${errorName}`,
+      );
+      throw new Error('WeChat credentials could not be persisted.');
+    }
+  }
 
 
 
@@ -790,4 +846,12 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
 
 function weixinAcknowledgement(acknowledgements: boolean[], attachmentCount: number): 'confirmed' | 'unknown' {
   return acknowledgements.length > 0 && acknowledgements.every(Boolean) && attachmentCount === 0 ? 'confirmed' : 'unknown';
+}
+
+function getStoreSecretStore(store: LocalCoreWeixinGatewayOptions['store']): WeixinSecretStore | undefined {
+  try {
+    return (store as unknown as { secrets?: WeixinSecretStore }).secrets;
+  } catch {
+    return undefined;
+  }
 }

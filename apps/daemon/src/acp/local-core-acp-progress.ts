@@ -347,6 +347,9 @@ export type ResolvedToolUpdate = {
   displayTitle: string;
   effectiveToolName: string;
   effectiveCallId: string | undefined;
+  /** Stable call identifier carried by the update or its pending tool call;
+   * synthetic sequence keys and message ids are never exposed here. */
+  explicitCallId: string | undefined;
   isEmpty: boolean;
 };
 
@@ -360,6 +363,8 @@ export function resolveToolUpdateView(
   if (toolCall && updateInput !== undefined) {
     toolCall.input = updateInput;
   }
+  const updateCallId = extractToolCallKey(update);
+  const explicitCallId = updateCallId || (toolCall && !toolCall.key.startsWith('sequence:') ? toolCall.key : '');
   return {
     ...deriveToolUpdateIdentity(currentTurn, toolCall, known),
     toolCall,
@@ -367,6 +372,7 @@ export function resolveToolUpdateView(
     status: known.status,
     content: known.content,
     input: updateInput === undefined ? toolCall?.input : updateInput,
+    explicitCallId: explicitCallId || undefined,
     isEmpty: isEmptyRunningToolUpdate({ title: known.title, status: known.status, content: known.content }),
   };
 }

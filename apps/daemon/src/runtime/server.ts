@@ -2,8 +2,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { SubmissionConflictError } from '../acp/store/submission-store.js';
 import { EventEmitter } from 'node:events';
 import { parseLocalAiCoreRoute, type LocalAiCoreRoute } from './server-routes.js';
-import { setCorsHeaders, jsonError, createSseEvent, type RouteHandler } from './server-helpers.js';
+import { setCorsHeaders, jsonError, json, openAiJsonError, createSseEvent, type RouteHandler } from './server-helpers.js';
 import { capBridgeEventForBroadcast } from './bridge-broadcast-cap.js';
+import { LocalCoreAuthService, type AuthDecision } from './auth/auth-service.js';
+import { assertAuthConfigForHost, resolveAuthConfig, type LocalCoreAuthConfigInput } from './auth/auth-config.js';
+import { registerAuthHandlers } from './handlers/auth-handler.js';
 import type {
   DesktopBridgeEvent,
   DesktopConnectConfig,
@@ -38,13 +41,24 @@ import type { DecisionLogService } from '../automation/decision-log-service.js';
 import type { RuntimeDetectionService } from './runtime-detection-service.js';
 import type { LocalCoreErrorReporter } from '../kernel/local-core-errors.js';
 import type { ChannelService } from './channel-service.js';
-import { replayFeedFromSnapshot, type ExternalRunReplayFeed, type ExternalService } from './external-service.js';
+import {
+  ExternalExecutionModeError,
+  ExternalPrincipalError,
+  replayFeedFromSnapshot,
+  type ExternalRequestContext,
+  type ExternalRunReplayFeed,
+  type ExternalService,
+} from './external-service.js';
+import { ExecutionAuthorityError } from '../execution/run-contracts.js';
 import { registerRuntimeHandlers } from './handlers/runtime-handler.js';
 import { registerRuntimesHandlers } from './handlers/runtimes-handler.js';
 import { registerThreadRuntimeHandlers } from './handlers/thread-runtime-handler.js';
 import { registerThreadHandlers } from './handlers/thread-handler.js';
 import { registerWorkspaceHandlers } from './handlers/workspace-handler.js';
 import { registerSecurityHandlers } from './handlers/security-handler.js';
+import { registerEvidenceHandlers } from './handlers/evidence-handler.js';
+import { registerSandboxOperatorHandlers } from './handlers/sandbox-operator-handler.js';
+import { registerRuntimeMetricsHandlers } from './handlers/runtime-metrics-handler.js';
 import { registerTaskHandlers } from './handlers/task-handler.js';
 import { registerSchedulerHandlers } from './handlers/scheduler-handler.js';
 import { registerAutomationHandlers } from './handlers/automation-handler.js';
@@ -74,6 +88,16 @@ import {
 } from './handlers/openai-handler.js';
 import { RequestValidationError } from './request-validation.js';
 import { MeshGateway } from '../mesh/mesh-gateway.js';
+import { ExternalPermissionPolicyError } from './external-permission-policy.js';
+import { DEFAULT_SANDBOX_PROVIDER_ID } from '@cc/superai-contracts';
+import { defaultOpenSandboxServerUrl } from '../sandbox/sandbox-config.js';
+import { OpenSandboxProvider, resolveOpenSandboxInstanceIdentity } from '../sandbox/opensandbox-provider.js';
+import { SandboxResourceController } from '../sandbox/sandbox-resource-controller.js';
+import { SandboxResourceOperator } from '../sandbox/sandbox-resource-operator.js';
+import {
+  ManagedExternalRunSseSession,
+  type ManagedSseBackpressureOptions,
+} from './managed-external-sse-stream.js';
 
 export interface LocalAiCoreServerBindings {
   readonly controller: EventEmitter & {
@@ -84,6 +108,7 @@ export interface LocalAiCoreServerBindings {
     getLogs(limit?: number): string[];
     getLogEntries(level?: string, limit?: number): AgentDockLogEntry[];
     readRuntimeConfig(): Promise<RuntimeConfigState>;
+    readRuntimeConfigPublic(): Promise<RuntimeConfigState>;
     saveRuntimeConfig(config: DesktopConnectConfig): Promise<RuntimeConfigState>;
     saveSettings(input: DesktopSettingsInput): Promise<DesktopSettings>;
     getPluginDiagnostics(): Promise<LocalCorePluginDiagnostics>;
@@ -110,19 +135,27 @@ export interface LocalAiCoreServerBindings {
   readonly memoryService?: WorkspaceMemoryService;
 }
 
-interface LocalAiCoreServerOptions {
+export interface LocalAiCoreServerOptions {
   host?: string;
   port?: number;
+  auth?: LocalCoreAuthConfigInput;
+  managedSseBackpressure?: ManagedSseBackpressureOptions;
 }
+
+const emittedAuthWarnings = new Set<string>();
 
 export class LocalAiCoreServer {
   private readonly host: string;
   private readonly port: number;
+  private readonly managedSseBackpressure?: ManagedSseBackpressureOptions;
+  private readonly authService: LocalCoreAuthService;
+  private readonly observedAuthFailures = new Set<string>();
   private readonly threadWatches = new Set<() => void>();
   private readonly sseClients = new Set<ServerResponse>();
   private readonly heartbeatTimers = new Map<ServerResponse, NodeJS.Timeout>();
   private readonly externalReplayTimers = new Map<ServerResponse, NodeJS.Timeout>();
   private readonly externalRunSseClients = new Map<string, Set<ServerResponse>>();
+  private readonly compatibilityExternalRunSseClients = new Map<string, Set<ServerResponse>>();
   private readonly openAiRunStreams = new Map<string, Set<OpenAiChatCompletionStreamAdapter>>();
   private readonly handlers = new Map<string, RouteHandler>();
   private readonly mesh?: MeshGateway;
@@ -133,6 +166,15 @@ export class LocalAiCoreServer {
   constructor(private readonly bindings: LocalAiCoreServerBindings, options: LocalAiCoreServerOptions = {}) {
     this.host = options.host || '127.0.0.1';
     this.port = options.port ?? 9831;
+    this.managedSseBackpressure = options.managedSseBackpressure;
+    const resolvedAuth = resolveAuthConfig(options.auth);
+    this.authService = new LocalCoreAuthService(resolvedAuth);
+    for (const warning of resolvedAuth.warnings) {
+      if (!emittedAuthWarnings.has(warning)) {
+        emittedAuthWarnings.add(warning);
+        process.stderr.write(`[local-ai-core] ${warning}\n`);
+      }
+    }
     if (bindings.store?.mesh) {
       this.mesh = new MeshGateway(bindings.store.mesh, this.server, process.env.AGENTDOCK_MESH_ADMIN_TOKEN);
       bindings.workspaceRouter?.setMeshGateway?.(this.mesh);
@@ -142,6 +184,7 @@ export class LocalAiCoreServer {
   }
 
   async start() {
+    assertAuthConfigForHost(this.host, this.authService.settings);
     await new Promise<void>((resolve, reject) => {
       this.server.once('error', reject);
       this.server.listen(this.port, this.host, () => {
@@ -172,6 +215,7 @@ export class LocalAiCoreServer {
       }
     }
     this.externalRunSseClients.clear();
+    this.compatibilityExternalRunSseClients.clear();
     for (const adapters of this.openAiRunStreams.values()) {
       for (const adapter of adapters) {
         adapter.finish('stop', { event: 'server_stopped', kind: 'status' });
@@ -194,12 +238,14 @@ export class LocalAiCoreServer {
   private registerHandlers() {
     const b = this.bindings;
 
+    registerAuthHandlers(this.handlers, this.authService);
     registerRuntimeHandlers(this.handlers, b.controller, b.errorReporter, (res) => this.attachSseClient(res));
     registerRuntimesHandlers(this.handlers, b.runtimeDetection);
     registerThreadHandlers(this.handlers, b.workspaceRouter);
     if (b.store?.threadRuntime) registerThreadRuntimeHandlers(this.handlers, b.store, b.workspaceRouter, b.controller, this.threadWatches);
     registerWorkspaceHandlers(this.handlers, b.workspaceRouter);
     registerSecurityHandlers(this.handlers, b.workspaceRouter);
+    this.registerEvidenceSupportHandlers();
     registerTaskHandlers(this.handlers, b.workspaceRouter);
     registerOptionalButlerHandlers(this.handlers, b.butler);
     registerSchedulerHandlers(this.handlers, b.scheduledJobs);
@@ -221,22 +267,15 @@ export class LocalAiCoreServer {
     const costService = b.costService || new CostService({ store: b.store, eventBus: costEventBus as any });
     registerCostHandlers(this.handlers, costService);
     registerCapabilitiesHandlers(this.handlers, b.kernel);
+    registerRuntimeMetricsHandlers(this.handlers, {
+      getReport: () => b.store.getRuntimeMetricsReport(),
+    });
     registerProviderHandlers(this.handlers, b.store);
     registerChannelHandlers(this.handlers, b.channelService);
-    registerExternalHandlers(this.handlers, b.externalService, (runId, res) => this.attachExternalRunSseClient(runId, res));
+    registerExternalHandlers(this.handlers, b.externalService, (runId, res, context, lastEventId) =>
+      this.attachExternalRunSseClient(runId, res, context, lastEventId));
     registerStandardsHandlers(this.handlers, b.standardsService || new StandardsService(), b.workspaceRouter);
-
-    const memoryService = b.memoryService || (b.store?.workspaceMemory && b.workspaceRouter
-      ? new WorkspaceMemoryService({
-          store: b.store.workspaceMemory,
-          getWorkspacePath: async (workspaceId: string) => {
-            return b.workspaceRouter.resolveWorkspacePath(workspaceId);
-          },
-        })
-      : undefined);
-    if (memoryService) {
-      registerMemoryHandlers(this.handlers, memoryService);
-    }
+    this.registerOptionalMemoryHandlers();
     registerFilesystemHandlers(this.handlers);
 
 
@@ -257,6 +296,50 @@ export class LocalAiCoreServer {
       },
     };
     registerOpenAiHandler(this.handlers, b.externalService, openAiReg);
+  }
+
+  private registerEvidenceSupportHandlers() {
+    const store = this.bindings.store;
+    if (!store) return;
+    if (store.evidence) {
+      registerEvidenceHandlers(this.handlers, {
+        evidence: store.evidence,
+        getWorkspaceRoot: (workspaceId) =>
+          store.getWorkspaceRegistryEntry(workspaceId)?.path,
+        assertRunBinding: ({ runId, workspaceId, threadId }) => {
+          const run = store.getRun(runId);
+          if (!run) throw new RequestValidationError('Run does not exist.');
+          const thread = store.getThreadRow(run.thread_id);
+          if (!thread || thread.workspace_id !== workspaceId) {
+            throw new RequestValidationError('Run does not belong to the requested workspace.');
+          }
+          if (threadId && run.thread_id !== threadId) {
+            throw new RequestValidationError('Run does not belong to the requested thread.');
+          }
+        },
+      });
+    }
+    if (store.sandboxResources) {
+      registerSandboxOperatorHandlers(this.handlers, {
+        getOperator: () => createSandboxResourceOperator(store),
+      });
+    }
+  }
+
+  private registerOptionalMemoryHandlers() {
+    const b = this.bindings;
+    const memoryStore = b.store?.workspaceMemory;
+    const memoryService = b.memoryService || (memoryStore && b.workspaceRouter
+      ? new WorkspaceMemoryService({
+          store: memoryStore,
+          getWorkspacePath: async (workspaceId: string) => {
+            return b.workspaceRouter.resolveWorkspacePath(workspaceId);
+          },
+        })
+      : undefined);
+    if (memoryService) {
+      registerMemoryHandlers(this.handlers, memoryService);
+    }
   }
 
   private wireEvents() {
@@ -330,7 +413,10 @@ export class LocalAiCoreServer {
   }
 
   private async handleRequest(req: IncomingMessage, res: ServerResponse) {
-    setCorsHeaders(req, res);
+    setCorsHeaders(req, res, {
+      allowedOrigins: this.authService.settings.allowedOrigins,
+      desktopMode: this.authService.settings.desktopMode,
+    });
     if (req.method === 'OPTIONS') {
       res.statusCode = 204;
       res.end();
@@ -344,9 +430,18 @@ export class LocalAiCoreServer {
       if (await this.mesh?.handle(req, res, url)) return;
       const route = parseLocalAiCoreRoute(req.method, path);
       if (route) {
+        const decision = this.authService.authenticate(req, route);
+        if (!decision.allowed) {
+          this.respondAuthFailure(res, route, decision);
+          return;
+        }
+        if (decision.observedFailure && !this.observedAuthFailures.has(route.name)) {
+          this.observedAuthFailures.add(route.name);
+          process.stderr.write(`[local-ai-core] auth observe: unauthenticated request for ${route.name} (temporary migration mode).\n`);
+        }
         const handler = this.handlers.get(route.name);
         if (handler) {
-          await handler(route, req, res, url);
+          await handler(route, req, res, url, { principal: decision.principal });
           return;
         }
         jsonError(res, 404, new Error(`No handler for route: ${route.name}`));
@@ -354,10 +449,28 @@ export class LocalAiCoreServer {
       }
       jsonError(res, 404, new Error(`Unknown route: ${path}`));
     } catch (error) {
-      const status = error instanceof ButlerError ? error.status
-        : error instanceof SubmissionConflictError ? 409 : error instanceof RequestValidationError ? 400 : 500;
-      jsonError(res, status, error);
+      jsonError(res, resolveRequestErrorStatus(error), error);
     }
+  }
+
+  private respondAuthFailure(
+    res: ServerResponse,
+    route: LocalAiCoreRoute,
+    decision: AuthDecision,
+  ) {
+    const status = decision.status || 401;
+    if (decision.challenge) {
+      res.setHeader('WWW-Authenticate', 'Bearer realm="AgentDock"');
+    }
+    if (status === 429) {
+      res.setHeader('Retry-After', '60');
+    }
+    const message = decision.error || 'Authentication required.';
+    if (route.name === 'openai.chat.completions') {
+      openAiJsonError(res, status, message, decision.code || 'authentication_error');
+      return;
+    }
+    json(res, status, undefined, false, message);
   }
 
   private attachSseClient(res: ServerResponse) {
@@ -369,7 +482,7 @@ export class LocalAiCoreServer {
     res.write(': connected\n\n');
     this.sseClients.add(res);
     const heartbeat = setInterval(() => {
-      res.write(': heartbeat\n\n');
+      this.writeSseClient(res, ': heartbeat\n\n');
     }, 15000);
     this.heartbeatTimers.set(res, heartbeat);
     res.on('close', () => {
@@ -379,7 +492,24 @@ export class LocalAiCoreServer {
     });
   }
 
-  private async attachExternalRunSseClient(runId: string, res: ServerResponse) {
+  private async attachExternalRunSseClient(
+    runId: string,
+    res: ServerResponse,
+    context: ExternalRequestContext,
+    lastEventId?: string,
+  ) {
+    const snapshot = await this.bindings.externalService.getRunSnapshot(runId, context);
+    const mode = snapshot.recovery?.mode
+      ?? await this.bindings.externalService.getRunExecutionMode?.(runId, context)
+      ?? 'compatibility';
+    let requestedCursor: number | undefined;
+    if (lastEventId !== undefined && String(lastEventId).trim() !== '') {
+      const parsed = Number(lastEventId);
+      if (!Number.isSafeInteger(parsed) || parsed < 0) {
+        throw new RequestValidationError('Last-Event-ID must be a non-negative integer.');
+      }
+      requestedCursor = parsed;
+    }
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
@@ -389,19 +519,96 @@ export class LocalAiCoreServer {
     const clients = this.externalRunSseClients.get(runId) || new Set<ServerResponse>();
     clients.add(res);
     this.externalRunSseClients.set(runId, clients);
-    const replayedMessageIds = new Set<string>();
-    let replaySinceIso: string | undefined;
+    let compatibilityClients: Set<ServerResponse> | undefined;
+    if (mode !== 'managed') {
+      compatibilityClients = this.compatibilityExternalRunSseClients.get(runId) || new Set<ServerResponse>();
+      compatibilityClients.add(res);
+      this.compatibilityExternalRunSseClients.set(runId, compatibilityClients);
+    }
+    let closed = false;
+    let pollTimer: NodeJS.Timeout | undefined;
     const heartbeat = setInterval(() => {
-      res.write(': heartbeat\n\n');
+      if (!closed) {
+        this.writeSseClient(res, ': heartbeat\n\n');
+      }
     }, 15000);
     this.heartbeatTimers.set(res, heartbeat);
-    const replayTimer = setInterval(() => {
-      // Per-tick replay reads only this run's assistant rows from the
-      // replaySinceIso high-water mark (O(new messages) steady state);
-      // re-hydrating the full ThreadDetail snapshot every second cost O(all
-      // thread messages) on whale threads — the same trade the OpenAI polling
-      // path already made.
-      void this.bindings.externalService.getRunReplayFeed(runId, replaySinceIso)
+    if (mode === 'managed') {
+      const session = new ManagedExternalRunSseSession({
+        res,
+        runId,
+        snapshot,
+        requestedCursor,
+        isClosed: () => closed,
+        getEventPage: (afterSeq, limit) => this.bindings.externalService.getRunEventPage(
+          runId,
+          context,
+          afterSeq,
+          limit,
+        ),
+        getSnapshot: () => this.bindings.externalService.getRunSnapshot(runId, context),
+        backpressure: this.managedSseBackpressure,
+      });
+      pollTimer = session.start();
+    } else {
+      pollTimer = this.startCompatibilityExternalRunSse(
+        runId,
+        res,
+        context,
+        snapshot,
+        requestedCursor,
+      );
+    }
+    if (pollTimer) this.externalReplayTimers.set(res, pollTimer);
+    res.on('close', () => {
+      closed = true;
+      clearInterval(heartbeat);
+      if (pollTimer) clearInterval(pollTimer);
+      this.heartbeatTimers.delete(res);
+      this.externalReplayTimers.delete(res);
+      clients.delete(res);
+      if (clients.size === 0) {
+        this.externalRunSseClients.delete(runId);
+      }
+      if (compatibilityClients) {
+        compatibilityClients.delete(res);
+        if (compatibilityClients.size === 0) {
+          this.compatibilityExternalRunSseClients.delete(runId);
+        }
+      }
+    });
+  }
+
+  private startCompatibilityExternalRunSse(
+    runId: string,
+    res: ServerResponse,
+    context: ExternalRequestContext,
+    snapshot: Awaited<ReturnType<ExternalService['getRunSnapshot']>>,
+    requestedCursor: number | undefined,
+  ): NodeJS.Timeout {
+    const snapshotFeed = replayFeedFromSnapshot(snapshot);
+    const replayedMessageIds = new Set(snapshotFeed.messages.map((message) => message.id));
+    let replaySinceIso = replayFeedHighWaterIso(snapshotFeed);
+    if (requestedCursor === undefined) {
+      this.writeSseClient(res, createSseEvent('external.run.snapshot', {
+        type: 'external.run.snapshot',
+        snapshot,
+      }));
+    } else {
+      const lastSeq = snapshot.lastEventSeq ?? 0;
+      this.writeSseClient(res, createSseEvent('external.run.resync_required', {
+        type: 'external.run.resync_required',
+        runId,
+        snapshot,
+        afterSeq: lastSeq,
+        lastEventSeq: lastSeq,
+        reason: 'compatibility_run_has_no_event_ledger',
+      }, lastSeq));
+    }
+    return setInterval(() => {
+      // Compatibility runs keep the projection replay. Managed runs use the
+      // authoritative run_events cursor path above.
+      void this.bindings.externalService.getRunReplayFeed(runId, context, replaySinceIso)
         .then((feed) => {
           const next = this.replayExternalRunMessages(res, runId, feed, replayedMessageIds);
           if (next && (!replaySinceIso || next > replaySinceIso)) {
@@ -410,26 +617,6 @@ export class LocalAiCoreServer {
         })
         .catch(() => undefined);
     }, 1000);
-    this.externalReplayTimers.set(res, replayTimer);
-    res.on('close', () => {
-      clearInterval(heartbeat);
-      clearInterval(replayTimer);
-      this.heartbeatTimers.delete(res);
-      this.externalReplayTimers.delete(res);
-      clients.delete(res);
-      if (clients.size === 0) {
-        this.externalRunSseClients.delete(runId);
-      }
-    });
-    const snapshot = await this.bindings.externalService.getRunSnapshot(runId);
-    res.write(createSseEvent('external.run.snapshot', {
-      type: 'external.run.snapshot',
-      snapshot,
-    }));
-    const initialHighWater = this.replayExternalRunMessages(res, runId, replayFeedFromSnapshot(snapshot), replayedMessageIds);
-    if (initialHighWater && (!replaySinceIso || initialHighWater > replaySinceIso)) {
-      replaySinceIso = initialHighWater;
-    }
   }
 
   private broadcast(event: LocalCoreEvent) {
@@ -440,12 +627,12 @@ export class LocalAiCoreServer {
     }
     const payload = createSseEvent(event.type, event);
     for (const client of this.sseClients) {
-      client.write(payload);
+      this.writeSseClient(client, payload);
     }
   }
 
   private broadcastExternalRunStream(runId: string, stream: DesktopBridgeEvent) {
-    const clients = this.externalRunSseClients.get(runId);
+    const clients = this.compatibilityExternalRunSseClients.get(runId);
     if (!clients?.size) {
       return;
     }
@@ -455,7 +642,9 @@ export class LocalAiCoreServer {
       stream,
     });
     for (const client of clients) {
-      client.write(payload);
+      if (!this.writeSseClient(client, payload)) {
+        clients.delete(client);
+      }
     }
   }
 
@@ -497,7 +686,7 @@ export class LocalAiCoreServer {
         continue;
       }
       replayedMessageIds.add(message.id);
-      res.write(createSseEvent('external.run.stream', {
+      const written = this.writeSseClient(res, createSseEvent('external.run.stream', {
         type: 'external.run.stream',
         runId,
         stream: {
@@ -509,8 +698,20 @@ export class LocalAiCoreServer {
           bridgeStatus: message.bridgeStatus,
         },
       }));
+      if (!written) break;
     }
     return highWaterMs === undefined ? undefined : new Date(highWaterMs).toISOString();
+  }
+
+  private writeSseClient(res: ServerResponse, payload: string): boolean {
+    if (res.destroyed || res.writableEnded) return false;
+    try {
+      res.write(payload);
+      return true;
+    } catch {
+      res.destroy();
+      return false;
+    }
   }
 
   private findThreadIdFromSessionKey(sessionKey: string) {
@@ -522,6 +723,68 @@ export class LocalAiCoreServer {
   }
 }
 
+function replayFeedHighWaterIso(source: ExternalRunReplayFeed): string | undefined {
+  if (!Number.isFinite(source.startedAtMs)) return undefined;
+  let highWaterMs: number | undefined;
+  for (const message of source.messages) {
+    if (message.role && message.role !== 'assistant') continue;
+    const messageAt = Date.parse(message.timestamp || '');
+    if (!Number.isFinite(messageAt) || messageAt < source.startedAtMs) continue;
+    if (!highWaterMs || messageAt > highWaterMs) {
+      highWaterMs = messageAt;
+    }
+  }
+  return highWaterMs === undefined ? undefined : new Date(highWaterMs).toISOString();
+}
+
 function registerOptionalButlerHandlers(handlers: Map<string, RouteHandler>, butler?: ButlerService) {
   if (butler) registerButlerHandlers(handlers, butler);
+}
+
+function resolveRequestErrorStatus(error: unknown): number {
+  if (error instanceof ButlerError) return error.status;
+  if (error instanceof SubmissionConflictError) return 409;
+  if (error instanceof ExternalPermissionPolicyError) return error.status;
+  if (error instanceof ExternalPrincipalError) return error.status;
+  if (error instanceof ExternalExecutionModeError) return error.status;
+  if (error instanceof ExecutionAuthorityError) return error.statusCode;
+  if (error instanceof RequestValidationError) return 400;
+  return 500;
+}
+
+function createSandboxResourceOperator(store: LocalCoreAcpStore): SandboxResourceOperator {
+  const config = store.readRuntimeConfig().config || {};
+  const providers = Array.isArray(config.sandbox_providers) ? config.sandbox_providers : [];
+  const selected = providers.find((provider) => provider.id === DEFAULT_SANDBOX_PROVIDER_ID)
+    || providers[0];
+  const providerId = String(selected?.id || DEFAULT_SANDBOX_PROVIDER_ID).trim()
+    || DEFAULT_SANDBOX_PROVIDER_ID;
+  const serverUrl = String(selected?.server_url || defaultOpenSandboxServerUrl())
+    .trim()
+    .replace(/\/+$/, '');
+  const apiKeyEnv = String(selected?.api_key_env || 'OPEN_SANDBOX_API_KEY').trim()
+    || 'OPEN_SANDBOX_API_KEY';
+  const apiKey = String(process.env[apiKeyEnv] || '').trim();
+  const provider = new OpenSandboxProvider({
+    providerId,
+    serverUrl,
+    ...(apiKey ? { apiKey } : {}),
+    instanceIdentity: resolveOpenSandboxInstanceIdentity(providerId, serverUrl),
+  });
+  return new SandboxResourceOperator({
+    controller: new SandboxResourceController({
+      store: store.sandboxResources,
+      provider,
+    }),
+    store: store.sandboxResources,
+    audit: (record) => {
+      store.recordAuditEvent({
+        type: 'sandbox.operator',
+        actor: record.operatorId,
+        summary: `${record.action} ${record.phase}`,
+        riskLevel: 'medium',
+        metadata: { ...record },
+      });
+    },
+  });
 }

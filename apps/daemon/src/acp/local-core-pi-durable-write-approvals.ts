@@ -69,7 +69,7 @@ export class LocalCorePiDurableWriteApprovals {
     const thread = store.getThreadRow(request.threadId);
     const policy = thread ? store.getWorkspaceSecuritySettings(thread.workspace_id).permissions['workspace.write'] : 'deny';
     const allowed = action === 'allow' && policy !== 'deny';
-    resolveStoredDecision(store, input.approvalId, allowed, action);
+    await resolveStoredDecision(store, input.approvalId, allowed, action);
     clearTimeout(timer);
     this.pending.delete(input.approvalId);
     const decision = await applyDecision(prepared, allowed, action);
@@ -110,10 +110,14 @@ function validateDecision(store: LocalCoreAcpStore, request: DurableWriteRequest
   return action;
 }
 
-function resolveStoredDecision(store: LocalCoreAcpStore, approvalId: string, allowed: boolean, action: string) {
+async function resolveStoredDecision(store: LocalCoreAcpStore, approvalId: string, allowed: boolean, action: string) {
   const resolution = allowed ? 'Approved this exact write once.' : action === 'deny'
     ? 'Rejected this write.' : 'Workspace security policy changed to deny.';
-  store.resolveApprovalRequest(approvalId, { status: allowed ? 'approved' : 'rejected', resolvedBy: 'local', resolution });
+  await store.operations.resolveApprovalRequestAuthoritative(approvalId, {
+    status: allowed ? 'approved' : 'rejected',
+    resolvedBy: 'local',
+    resolution,
+  });
 }
 
 async function applyDecision(prepared: PreparedWorkspaceWrite, allowed: boolean, action: string): Promise<DurableWriteDecision> {

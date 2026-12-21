@@ -1,0 +1,247 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "lifecycle",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/agent-run.lifecycle.json",
+    "sha256": "5c15f4be4ae775b14271428e1eb9e834d12476fb88df70e474f33e22ea084324",
+    "bytes": 11730
+  },
+  "artifact": {
+    "path": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/agent-run-lifecycle.html",
+    "sha256": "d42380ebd99f2101de171354ea00935e759b1ca40fa98c51ec1442f12c58af7f",
+    "bytes": 846335
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/agent-run-lifecycle.finalize.json",
+    "summaryReceipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/agent-run-lifecycle.finalize-summary.json",
+    "browserCheckReceipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/agent-run-lifecycle.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.4.0",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.4.0",
+    "severity": "normal",
+    "summary": "Ships offline Direct Edit, four hand-drawn presets, Direction 1 icons, .pptx/.excalidraw export, Big-3 layout upgrades, and Kotlin/TS fixes.",
+    "checkedAt": "2026-12-20T06:02:29.811Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.4.0. A previous check at 2026-12-20T06:02:29.811Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.4.0. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:559015d0ad1e863ad381d6fe42c0b7362a966a5d3ac41b161681603213dfa799"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1607,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 8
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "run-blocked",
+            "from": "waiting_dependency",
+            "to": "blocked",
+            "label": "legacy 投影",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "right": {
+            "id": "cancel-requested-reconcile",
+            "from": "cancel_requested",
+            "to": "needs_reconciliation",
+            "label": "未决停泊",
+            "collectionIndex": 23,
+            "artifactIndex": 24
+          },
+          "point": [
+            310,
+            420
+          ]
+        },
+        {
+          "left": {
+            "id": "run-blocked",
+            "from": "waiting_dependency",
+            "to": "blocked",
+            "label": "legacy 投影",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "right": {
+            "id": "needs-reconciliation-cancel-requested",
+            "from": "needs_reconciliation",
+            "to": "cancel_requested",
+            "label": "",
+            "collectionIndex": 25,
+            "artifactIndex": 26
+          },
+          "point": [
+            310,
+            438
+          ]
+        },
+        {
+          "left": {
+            "id": "permission-cancel",
+            "from": "waiting_permission",
+            "to": "canceled",
+            "label": "",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "right": {
+            "id": "cancel-requested-reconcile",
+            "from": "cancel_requested",
+            "to": "needs_reconciliation",
+            "label": "未决停泊",
+            "collectionIndex": 23,
+            "artifactIndex": 24
+          },
+          "point": [
+            542,
+            420
+          ]
+        },
+        {
+          "left": {
+            "id": "permission-cancel",
+            "from": "waiting_permission",
+            "to": "canceled",
+            "label": "",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "right": {
+            "id": "needs-reconciliation-cancel-requested",
+            "from": "needs_reconciliation",
+            "to": "cancel_requested",
+            "label": "",
+            "collectionIndex": 25,
+            "artifactIndex": 26
+          },
+          "point": [
+            542,
+            438
+          ]
+        },
+        {
+          "left": {
+            "id": "running-waiting-dependency",
+            "from": "running",
+            "to": "waiting_dependency",
+            "label": "",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "right": {
+            "id": "running-needs-reconciliation",
+            "from": "running",
+            "to": "needs_reconciliation",
+            "label": "停泊",
+            "collectionIndex": 22,
+            "artifactIndex": 23
+          },
+          "point": [
+            721.6,
+            155.6999999999988
+          ],
+          "sharedNode": "running"
+        },
+        {
+          "left": {
+            "id": "waiting-dependency-queued",
+            "from": "waiting_dependency",
+            "to": "queued",
+            "label": "子结算唤醒",
+            "collectionIndex": 15,
+            "artifactIndex": 16
+          },
+          "right": {
+            "id": "running-needs-reconciliation",
+            "from": "running",
+            "to": "needs_reconciliation",
+            "label": "停泊",
+            "collectionIndex": 22,
+            "artifactIndex": 23
+          },
+          "point": [
+            310,
+            174
+          ]
+        },
+        {
+          "left": {
+            "id": "running-cancel-requested",
+            "from": "running",
+            "to": "cancel_requested",
+            "label": "",
+            "collectionIndex": 19,
+            "artifactIndex": 20
+          },
+          "right": {
+            "id": "running-interrupted",
+            "from": "running",
+            "to": "interrupted",
+            "label": "",
+            "collectionIndex": 26,
+            "artifactIndex": 27
+          },
+          "point": [
+            817.6000000000004,
+            155.6999999999964
+          ],
+          "sharedNode": "running"
+        },
+        {
+          "left": {
+            "id": "cancel-requested-reconcile",
+            "from": "cancel_requested",
+            "to": "needs_reconciliation",
+            "label": "未决停泊",
+            "collectionIndex": 23,
+            "artifactIndex": 24
+          },
+          "right": {
+            "id": "needs-reconciliation-cancel-requested",
+            "from": "needs_reconciliation",
+            "to": "cancel_requested",
+            "label": "",
+            "collectionIndex": 25,
+            "artifactIndex": 26
+          },
+          "point": [
+            174,
+            420
+          ],
+          "sharedNode": "cancel_requested"
+        }
+      ],
+      "detours": [],
+      "truncated": false
+    },
+    "repair": "Advisory only: this mode places or routes these relationships itself. Report them; do not remove relationships or meaning to reduce crossings."
+  }
+}

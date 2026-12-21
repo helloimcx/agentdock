@@ -312,6 +312,7 @@ export function ensureLocalCoreAcpSchema(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS idx_model_providers_name ON model_providers (name);
     CREATE TABLE IF NOT EXISTS external_projects (
       user_id TEXT NOT NULL,
+      principal_id TEXT,
       external_project_id TEXT NOT NULL,
       workspace_id TEXT NOT NULL,
       workspace_path TEXT NOT NULL,
@@ -326,6 +327,7 @@ export function ensureLocalCoreAcpSchema(db: DatabaseSync) {
     );
     CREATE TABLE IF NOT EXISTS external_threads (
       user_id TEXT NOT NULL,
+      principal_id TEXT,
       external_project_id TEXT NOT NULL,
       external_thread_id TEXT NOT NULL,
       workspace_id TEXT NOT NULL,

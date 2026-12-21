@@ -43,9 +43,14 @@ type ResolvedAutomationMonitorCreateInput = AutomationMonitorCreateInput & {
 
 import {
   WebhookTriggerError,
-  webhookTokenEquals,
   isMonitorWithinSchedule,
 } from './automation-monitor-helpers.js';
+import {
+  extractWebhookToken,
+  sealWebhookSourceConfig,
+  webhookTokenMatches,
+} from '../security/webhook-token.js';
+import { withIssuedWebhookToken } from './public-automation.js';
 
 export { WebhookTriggerError, isMonitorWithinSchedule };
 
@@ -225,9 +230,18 @@ export class AutomationMonitorService {
 
   async createMonitor(input: AutomationMonitorCreateInput): Promise<AutomationMonitor> {
     const prepared = prepareMonitorInput(input);
-    const resolved = this.resolveCreateInput(prepared);
-    assertValidMonitorSchedule(resolved.schedule);
-    this.providers.get(resolved.sourceType)?.validateConfig?.(resolved.sourceConfig || {});
+    const requested = this.resolveCreateInput(prepared);
+    assertValidMonitorSchedule(requested.schedule);
+    this.providers.get(requested.sourceType)?.validateConfig?.(requested.sourceConfig || {});
+    const issuedToken = requested.sourceType === 'webhook'
+      ? extractWebhookToken(requested.sourceConfig)
+      : undefined;
+    const resolved = requested.sourceType === 'webhook'
+      ? {
+          ...requested,
+          sourceConfig: sealWebhookSourceConfig(requested.sourceConfig).sourceConfig,
+        }
+      : requested;
     const mapped = monitorToAutomationInput(resolved);
     let monitor: AutomationMonitor | undefined;
     let persistedId: string | undefined;
@@ -236,7 +250,7 @@ export class AutomationMonitorService {
       persistedId = persisted.id;
       monitor = automationToMonitor(persisted);
       await this.ensureSubscription(monitor);
-      return monitor;
+      return withIssuedWebhookToken(monitor, issuedToken);
     } catch (error) {
       if (!persistedId) throw error;
       const message = this.lifecycleError(`create:${persistedId}`, error);
@@ -256,11 +270,22 @@ export class AutomationMonitorService {
     const existing = this.getRequiredMonitor(monitorId);
     if (input.sourceConfig) this.providers.get(existing.sourceType)?.validateConfig?.(input.sourceConfig);
     assertValidMonitorSchedule(input.schedule === null ? undefined : input.schedule);
+    const existingDefinition = this.options.automations.get(existing.id);
+    const storedSourceConfig = existingDefinition?.activation.kind === 'provider-event'
+      ? existingDefinition.activation.sourceConfig
+      : existing.sourceConfig;
+    const sealedInput = input.sourceConfig && existing.sourceType === 'webhook'
+      ? sealWebhookSourceConfig(input.sourceConfig, storedSourceConfig)
+      : undefined;
+    const issuedToken = sealedInput?.issuedToken;
+    const nextSourceConfig = sealedInput?.sourceConfig
+      ?? input.sourceConfig
+      ?? (existing.sourceType === 'webhook' ? storedSourceConfig : existing.sourceConfig);
     const resolved = this.resolveCreateInput({
       workspaceId: existing.workspaceId,
       title: input.title ?? existing.title,
       sourceType: existing.sourceType,
-      sourceConfig: input.sourceConfig ?? existing.sourceConfig,
+      sourceConfig: nextSourceConfig,
       condition: input.condition ?? existing.condition,
       promptTemplate: input.promptTemplate ?? existing.promptTemplate,
       platform: existing.platform,
@@ -275,11 +300,17 @@ export class AutomationMonitorService {
     const mapped = monitorToAutomationInput(resolved);
     const { workspaceId: _workspaceId, originKind: _originKind, ...update } = mapped;
     if (input.sourceConfig) {
-      return this.updateSourceConfigTransaction(existing, update, resolved.sourceConfig || {});
+      return withIssuedWebhookToken(
+        await this.updateSourceConfigTransaction(existing, update, resolved.sourceConfig || {}),
+        issuedToken,
+      );
     }
     const startable = this.providers.get(existing.sourceType)?.startMonitor;
     if (startable && !existing.enabled && resolved.enabled) {
-      return this.enableSubscriptionTransaction(existing, update, resolved.sourceConfig || {});
+      return withIssuedWebhookToken(
+        await this.enableSubscriptionTransaction(existing, update, resolved.sourceConfig || {}),
+        issuedToken,
+      );
     }
     if (startable && existing.enabled && !resolved.enabled) {
       return this.disableSubscriptionTransaction(existing, update);
@@ -287,7 +318,7 @@ export class AutomationMonitorService {
     this.options.automations.updateFromLegacy(existing.id, update);
     const monitor = this.getRequiredMonitor(existing.id);
     await this.ensureSubscription(monitor);
-    return monitor;
+    return withIssuedWebhookToken(monitor, issuedToken);
   }
 
   async deleteMonitor(monitorId: string): Promise<{ deleted: boolean }> {
@@ -407,9 +438,12 @@ export class AutomationMonitorService {
   }
 
   private assertWebhookToken(monitor: AutomationMonitor, token?: string): void {
-    const expectedToken = String(monitor.sourceConfig?.token || '').trim();
+    const definition = this.options.automations.get(monitor.id);
+    const storedSourceConfig = definition?.activation.kind === 'provider-event'
+      ? definition.activation.sourceConfig
+      : monitor.sourceConfig;
     const cleanToken = String(token || '').trim();
-    if (!cleanToken || !expectedToken || !webhookTokenEquals(cleanToken, expectedToken)) {
+    if (!cleanToken || !webhookTokenMatches(cleanToken, storedSourceConfig)) {
       throw new WebhookTriggerError('Invalid or missing webhook token.', 401);
     }
   }

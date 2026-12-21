@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { LocalAiCoreServer } from '../../apps/daemon/src/runtime/server.js';
 
 test('LocalAiCoreServer.stop() does not hang on a client with an unterminated in-flight request', async () => {
-  const server = new LocalAiCoreServer({ controller: new EventEmitter() } as any, { port: 0 });
+  const server = new LocalAiCoreServer({ controller: new EventEmitter() } as any, { port: 0, auth: { mode: 'off' } });
   await server.start();
   const port = (server as any).server.address().port;
   const socket = net.connect({ host: '127.0.0.1', port });

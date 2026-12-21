@@ -18,18 +18,23 @@ export function buildHermesLaunchConfig(input: AgentLaunchResolverInput): AgentL
   const provider = providerId
     ? (input.providers || []).find((p) => (p as { id?: string }).id === providerId || p.name === providerId)
     : input.providers?.[0];
+  const sandboxEnabled = Boolean(
+    (input.project?.agent?.options as { sandbox?: { enabled?: boolean } } | undefined)?.sandbox?.enabled,
+  );
 
   const env: Record<string, string> = {
     HERMES_YOLO_MODE: '1',
-    ...collectProviderEnv(input.providers || []),
+    ...(sandboxEnabled ? {} : collectProviderEnv(input.providers || [])),
   };
 
   if (provider && (provider.base_url || provider.api_key || provider.model)) {
-    const hermesHome = ensureHermesHome(input.configState, input.project, [provider], input.model);
-    env.HERMES_HOME = hermesHome;
+    if (!sandboxEnabled) {
+      const hermesHome = ensureHermesHome(input.configState, input.project, [provider], input.model);
+      env.HERMES_HOME = hermesHome;
+    }
 
     const apiKey = String(provider.api_key || '').trim();
-    if (apiKey) {
+    if (apiKey && !sandboxEnabled) {
       env.OPENAI_API_KEY = apiKey;
       env.HERMES_API_KEY = apiKey;
     }

@@ -1,8 +1,7 @@
 import { ChannelCommandStore } from './channel-command-store.js';
 import { DeliveryOutboxStore } from './delivery-outbox-store.js';
-import { existsSync, mkdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type {
   LocalCoreAuthorizedUser,
   LocalCorePairingRequest,
@@ -54,9 +53,9 @@ import type {
   DesktopModelProvider,
   DesktopModelProviderInput,
   DesktopConnectConfig,
-  DeliveryRecord,
   ExternalProject,
   ExternalThread,
+  WorkspaceEvidencePolicy,
 } from '@cc/superai-contracts';
 import { LOCALCORE_ACP_AGENT_TYPE } from '@cc/superai-contracts';
 import { LocalCoreTraceStore } from './trace-store.js';
@@ -87,6 +86,7 @@ import {
 } from './automation-store.js';
 import { configureSqlitePragmas, ensureLocalCoreAcpSchema } from './schema.js';
 import { runInImmediateTransaction } from './sqlite-transaction.js';
+import { runLocalCoreMigrations } from './migrations/index.js';
 import { LocalPlatformStore } from './platform-store.js';
 import { LocalSchedulerStore } from './scheduler-store.js';
 import { LocalSecurityStore } from './security-store.js';
@@ -96,6 +96,19 @@ import { readThreadExecutionSnapshot } from './thread-execution-snapshot.js';
 import { LocalWorkspaceRegistryStore } from './workspace-registry-store.js';
 import { LocalModelProviderStore } from './model-provider-store.js';
 import { LocalExternalStore } from './external-store.js';
+import { DefaultRunCoordinator } from '../../execution/run-coordinator.js';
+import { SqliteRunStore } from '../../execution/sqlite-run-store.js';
+import { ManagedRunAuthority } from '../../execution/managed-run-authority.js';
+import { SqliteUsageReservationService } from '../../execution/sqlite-usage-reservation-service.js';
+import type { RunCoordinator } from '../../execution/run-contracts.js';
+import { SqliteContextProjectionService } from '../../context/sqlite-context-projection-store.js';
+import { SqliteRunOrchestrator } from '../../orchestration/run-orchestrator.js';
+import { LocalCoreOperationRuntime } from './local-core-operation-runtime.js';
+import {
+  appendLocalCoreRunFinalMessage,
+  readLocalCoreRunSnapshotState,
+  type LocalCoreRunSnapshotState,
+} from './local-core-acp-store-run-access.js';
 import { LocalRuntimeConfigStore } from './runtime-config-store.js';
 import { LocalSkillSourceStore } from './skill-source-store.js';
 import { LocalCoreSessionHandoffStore } from './session-handoff-store.js';
@@ -104,10 +117,23 @@ import { LocalSubmissionStore } from './submission-store.js';
 import { ButlerStore } from './butler-store.js';
 import { ButlerApprovalLifecycle } from './butler-approval-lifecycle.js';
 import { MeshStore } from '../../mesh/mesh-store.js';
+import { SecretStore } from '../../security/secret-store.js';
+import { SecretStoreRepository } from './secret-store-repository.js';
+import { handleDeliveryOutboxUpdate } from './local-core-acp-delivery-handlers.js';
+import { prepareLocalCoreAcpRuntime } from './local-core-acp-store-bootstrap.js';
+import { FileSystemArtifactStore } from '../../evidence/artifact-store.js';
+import { resolveWorkspaceEvidencePolicy } from '../../evidence/workspace-manifest.js';
+import { SqliteWorkspaceEvidenceStore } from '../../evidence/workspace-evidence-store.js';
+import { WorkspaceEvidenceService } from '../../evidence/workspace-evidence-service.js';
+import { SqliteSandboxResourceStore } from '../../sandbox/sandbox-resource-store.js';
+import { deriveRuntimeMetricsReport } from '../../observability/runtime-metrics.js';
 import type { SkillSource, SkillScope } from '@cc/superai-contracts/skills';
+
+export type { LocalCoreRunSnapshotState } from './local-core-acp-store-run-access.js';
 
 export class LocalCoreAcpStore {
   private readonly db: DatabaseSync;
+  private readonly runStore: SqliteRunStore;
   private readonly threads: LocalThreadStore;
   private readonly workspaceRegistry: LocalWorkspaceRegistryStore;
   private readonly security: LocalSecurityStore;
@@ -120,6 +146,12 @@ export class LocalCoreAcpStore {
   private readonly platform: LocalPlatformStore;
   private readonly modelProviders: LocalModelProviderStore;
   private readonly external: LocalExternalStore;
+  readonly runCoordinator: RunCoordinator;
+  readonly managedRuns: ManagedRunAuthority;
+  readonly contextProjection: SqliteContextProjectionService;
+  readonly usageReservations: SqliteUsageReservationService;
+  readonly runOrchestrator: SqliteRunOrchestrator;
+  readonly operations: LocalCoreOperationRuntime;
   private readonly runtimeConfig: LocalRuntimeConfigStore;
   readonly trace: LocalCoreTraceStore;
   readonly cost: LocalCoreCostStore;
@@ -129,18 +161,21 @@ export class LocalCoreAcpStore {
   readonly workspaceMemory: LocalCoreWorkspaceMemoryStore;
   readonly threadRuntime: LocalThreadRuntimeStore;
   readonly userDataPath: string;
+  readonly secrets: SecretStore;
   readonly mesh: MeshStore;
   readonly deliveries: DeliveryOutboxStore;
   readonly channelCommands: ChannelCommandStore;
   readonly submissions: LocalSubmissionStore;
   readonly butler: ButlerStore;
+  readonly evidence: WorkspaceEvidenceService;
+  readonly evidenceStore: SqliteWorkspaceEvidenceStore;
+  readonly artifactStore: FileSystemArtifactStore;
+  readonly sandboxResources: SqliteSandboxResourceStore;
   private readonly butlerApprovalLifecycle: ButlerApprovalLifecycle;
 
-  constructor(userDataPath: string) {
+  constructor(userDataPath: string, options: { readonly evidencePolicy?: Partial<WorkspaceEvidencePolicy> } = {}) {
     this.userDataPath = userDataPath;
-    const dbPath = join(userDataPath, 'runtime', 'local-core.db');
-    const runtimeDir = dirname(dbPath);
-    mkdirSync(dirname(dbPath), { recursive: true });
+    const { dbPath, keyProvider } = prepareLocalCoreAcpRuntime(userDataPath);
     this.db = new DatabaseSync(dbPath);
     configureSqlitePragmas(this.db);
     this.mesh = new MeshStore(this.db);
@@ -162,18 +197,57 @@ export class LocalCoreAcpStore {
     this.automationScriptLifecycle = new AutomationScriptService({ db: this.db, security: this.security });
     this.automations = new LocalAutomationStore(this.db);
     this.platform = new LocalPlatformStore(this.db);
-    this.modelProviders = new LocalModelProviderStore(this.db);
     this.external = new LocalExternalStore(this.db);
     this.sessionHandoffs = new LocalCoreSessionHandoffStore(this.db);
     this.workspaceMemory = new LocalCoreWorkspaceMemoryStore(this.db);
     ensureLocalCoreAcpSchema(this.db);
+    runLocalCoreMigrations(this.db);
+    this.sandboxResources = new SqliteSandboxResourceStore(this.db);
+    try {
+      const evidencePolicy = resolveWorkspaceEvidencePolicy(options.evidencePolicy);
+      this.evidenceStore = new SqliteWorkspaceEvidenceStore(this.db);
+      this.artifactStore = new FileSystemArtifactStore({
+        rootDir: join(userDataPath, 'artifacts'),
+        maxArtifactBytes: evidencePolicy.maxArtifactBytes,
+        maxPreviewBytes: evidencePolicy.maxPreviewBytes,
+      });
+      this.evidence = new WorkspaceEvidenceService({
+        store: this.evidenceStore,
+        artifactStore: this.artifactStore,
+        policy: evidencePolicy,
+        getWorkspaceRootPath: (workspaceId) => this.workspaceRegistry.get(workspaceId)?.path,
+      });
+    } catch (error) {
+      this.db.close();
+      throw error;
+    }
+    this.runStore = new SqliteRunStore(this.db, {
+      verifyArtifactBlob: (sha256) => this.artifactStore.verifySync(sha256),
+    });
+    this.runCoordinator = new DefaultRunCoordinator(this.runStore);
+    this.managedRuns = new ManagedRunAuthority(this.runCoordinator, {
+      openRunReconciliationCase: (input) => this.operations.coordinator.openRunReconciliationCase(input),
+    });
+    this.contextProjection = new SqliteContextProjectionService(this.db);
+    this.usageReservations = new SqliteUsageReservationService(this.db);
+    this.runOrchestrator = new SqliteRunOrchestrator(this.db, {
+      coordinator: this.runCoordinator,
+    });
+    this.operations = new LocalCoreOperationRuntime(this.security, this.db);
+    this.secrets = new SecretStore(new SecretStoreRepository(this.db), keyProvider);
+    try {
+      this.modelProviders = new LocalModelProviderStore(this.db, this.secrets);
+      this.runtimeConfig = new LocalRuntimeConfigStore(this.db, dbPath, this.secrets);
+    } catch (error) {
+      this.db.close();
+      throw error;
+    }
     this.channelCommands = new ChannelCommandStore(this.db);
     this.deliveries = new DeliveryOutboxStore(this.db, (record) => {
-      this.handleDeliveryOutboxUpdate(record);
+      handleDeliveryOutboxUpdate(this.db, this.automations, this.scheduler, record);
     });
     this.submissions = new LocalSubmissionStore(this.db);
     this.butler = new ButlerStore(this.db);
-    this.runtimeConfig = new LocalRuntimeConfigStore(this.db, dbPath);
     let startupExpired: ExpiredAcpPermission[] = [];
     this.threadRuntime = new LocalThreadRuntimeStore(this.db, (expired) => { startupExpired = expired; });
     this.butlerApprovalLifecycle = new ButlerApprovalLifecycle({ butler: this.butler, security: this.security,
@@ -182,64 +256,24 @@ export class LocalCoreAcpStore {
     this.reconcileButlerApprovalReminders();
   }
 
-  private handleDeliveryOutboxUpdate(record: DeliveryRecord): void {
-    if (record.ownerKind === 'automation') {
-      this.handleAutomationDeliveryUpdate(record);
-    } else if (this.scheduler.getRun(record.ownerRunId)) {
-      this.handleSchedulerDeliveryUpdate(record);
-    }
-  }
-
-  private handleAutomationDeliveryUpdate(record: DeliveryRecord): void {
-    const runRow = this.db.prepare('SELECT id, automation_id FROM automation_runs WHERE id = ?').get(record.ownerRunId) as { id: string; automation_id: string } | undefined;
-    if (!runRow) return;
-
-    const isFailed = record.status === 'failed';
-    const isDelivered = record.status === 'delivered';
-    this.automations.updateRun(record.ownerRunId, {
-      deliveryStatus: record.status === 'sending' ? 'delivering' : record.status,
-      ...(record.error ? { deliveryError: record.error } : {}),
-      ...(isFailed && record.error ? { error: record.error } : {}),
-    });
-
-    if (isFailed && record.error) {
-      this.handleAutomationDeliveryFailure(runRow.automation_id, record.error);
-    } else if (isDelivered) {
-      this.handleAutomationDeliverySuccess(runRow.automation_id);
-    }
-  }
-
-  private handleAutomationDeliveryFailure(automationId: string, error: string): void {
-    const automation = this.automations.get(automationId);
-    if (automation && automation.health !== 'blocked') {
-      this.automations.updateState(automationId, {
-        health: 'degraded',
-        blockedReason: `Delivery failed: ${error}`,
-      });
-    }
-  }
-
-  private handleAutomationDeliverySuccess(automationId: string): void {
-    const automation = this.automations.get(automationId);
-    if (automation && automation.health === 'degraded') {
-      this.automations.updateState(automationId, {
-        health: 'healthy',
-        blockedReason: null,
-      });
-    }
-  }
-
-  private handleSchedulerDeliveryUpdate(record: DeliveryRecord): void {
-    this.scheduler.updateRun(record.ownerRunId, {
-      deliveryStatus: record.status === 'delivered' ? 'succeeded' : record.status,
-      deliveryError: record.error || '',
-      platformMessageIds: record.messageIds,
-    });
-  }
-
-
   getThreadExecutionSnapshot(threadId: string, knowledgeBaseIds: string[] = [], options?: ThreadGetOptions) {
     return readThreadExecutionSnapshot(this.db, this.threadRuntime, threadId, () => this.getThread(threadId, knowledgeBaseIds, options));
+  }
+
+  readRunSnapshotState<T>(
+    runId: string,
+    readAdditional: (threadId: string) => T,
+  ): LocalCoreRunSnapshotState<T> {
+    return readLocalCoreRunSnapshotState(
+      {
+        db: this.db,
+        runStore: this.runStore,
+        threads: this.threads,
+        agentTasks: this.agentTasks,
+      },
+      runId,
+      readAdditional,
+    );
   }
 
   close() {
@@ -303,24 +337,17 @@ export class LocalCoreAcpStore {
   }
 
   appendRunFinalMessage(runId: string, threadId: string, content: string) {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const existing = this.submissions.getFinal(runId);
-      if (existing) {
-        if (existing.threadId !== threadId || existing.content !== content) throw new Error('Run already has a different final result.');
-        this.threadRuntime.clearPartial(threadId, runId);
-        this.db.exec('COMMIT');
-        return undefined;
-      }
-      const message = this.threads.appendMessageInTransaction(threadId, 'assistant', content, 'final');
-      this.submissions.saveFinal(runId, threadId, content, message.id);
-      this.threadRuntime.clearPartial(threadId, runId);
-      this.db.exec('COMMIT');
-      return message;
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    return appendLocalCoreRunFinalMessage(
+      {
+        db: this.db,
+        submissions: this.submissions,
+        threads: this.threads,
+        threadRuntime: this.threadRuntime,
+      },
+      runId,
+      threadId,
+      content,
+    );
   }
 
   getActiveRunForThread(threadId: string) {
@@ -382,8 +409,16 @@ export class LocalCoreAcpStore {
     return this.modelProviders.list();
   }
 
+  listModelProvidersPublic(): DesktopModelProvider[] {
+    return this.modelProviders.listPublic();
+  }
+
   getModelProvider(providerId: string): DesktopModelProvider | undefined {
     return this.modelProviders.get(providerId);
+  }
+
+  getModelProviderPublic(providerId: string): DesktopModelProvider | undefined {
+    return this.modelProviders.getPublic(providerId);
   }
 
   upsertModelProvider(input: DesktopModelProviderInput): DesktopModelProvider {
@@ -406,6 +441,15 @@ export class LocalCoreAcpStore {
 
   readRuntimeConfig() {
     return this.runtimeConfig.read();
+  }
+
+  getRuntimeMetricsReport() { return deriveRuntimeMetricsReport(this.db); }
+  recordAuditEvent(input: Parameters<LocalSecurityStore['createAuditEvent']>[0]) {
+    return this.security.createAuditEvent(input);
+  }
+
+  readRuntimeConfigPublic() {
+    return this.runtimeConfig.readPublic();
   }
 
   saveRuntimeConfig(config: DesktopConnectConfig) {
@@ -460,9 +504,8 @@ export class LocalCoreAcpStore {
     this.butlerApprovalLifecycle.reconcileReminders();
   }
 
-  resolveApprovalRequest(approvalId: string, input: ApprovalRequestResolveInput): ApprovalRequest {
-    return this.security.resolveApprovalRequest(approvalId, input);
-  }
+  resolveApprovalRequest = (approvalId: string, input: ApprovalRequestResolveInput): ApprovalRequest =>
+    this.operations.resolveApprovalRequest(approvalId, input);
 
   createAuditEvent(input: {
     type: AuditEventType;
@@ -899,9 +942,7 @@ export class LocalCoreAcpStore {
     this.threads.clearWorkspaceSessions(workspaceId);
   }
 
-  createPairingRequest(input: Omit<LocalPlatformPairingRow, 'platform'> & { platform?: string }) {
-    this.platform.createPairingRequest(input);
-  }
+  createPairingRequest(input: Omit<LocalPlatformPairingRow, 'platform'> & { platform?: string }) { this.platform.createPairingRequest(input); }
 
   listPendingPairings(workspaceId?: string) {
     return this.platform.listPendingPairings(workspaceId);
@@ -911,13 +952,9 @@ export class LocalCoreAcpStore {
     return this.platform.getPairingRequest(code);
   }
 
-  updatePairingStatus(code: string, status: LocalPlatformPairingRow['status']) {
-    this.platform.updatePairingStatus(code, status);
-  }
+  updatePairingStatus(code: string, status: LocalPlatformPairingRow['status']) { this.platform.updatePairingStatus(code, status); }
 
-  expirePendingPairings(nowIso = new Date().toISOString()) {
-    this.platform.expirePendingPairings(nowIso);
-  }
+  expirePendingPairings(nowIso = new Date().toISOString()) { this.platform.expirePendingPairings(nowIso); }
 
   getAuthorizedUser(workspaceId: string, platformUserId: string, platform = 'lark') {
     return this.platform.getAuthorizedUser(workspaceId, platformUserId, platform);
@@ -927,17 +964,11 @@ export class LocalCoreAcpStore {
     return this.platform.listAuthorizedUsers(workspaceId, platform);
   }
 
-  createAuthorizedUser(input: Omit<LocalPlatformUserRow, 'platform'> & { platform?: string }) {
-    this.platform.createAuthorizedUser(input);
-  }
+  createAuthorizedUser(input: Omit<LocalPlatformUserRow, 'platform'> & { platform?: string }) { this.platform.createAuthorizedUser(input); }
 
-  updateAuthorizedUserThread(workspaceId: string, platformUserId: string, threadId: string, platform = 'lark') {
-    this.platform.updateAuthorizedUserThread(workspaceId, platformUserId, threadId, platform);
-  }
+  updateAuthorizedUserThread(workspaceId: string, platformUserId: string, threadId: string, platform = 'lark') { this.platform.updateAuthorizedUserThread(workspaceId, platformUserId, threadId, platform); }
 
-  clearAuthorizedUserThreadByThreadId(threadId: string) {
-    this.platform.clearAuthorizedUserThreadByThreadId(threadId);
-  }
+  clearAuthorizedUserThreadByThreadId(threadId: string) { this.platform.clearAuthorizedUserThreadByThreadId(threadId); }
 
   getPlatformThreadBinding(workspaceId: string, chatId: string, platformUserId: string, platform = 'lark') {
     return this.platform.getPlatformThreadBinding(workspaceId, chatId, platformUserId, platform);
@@ -947,45 +978,19 @@ export class LocalCoreAcpStore {
     return this.platform.getPlatformThreadBindingByThreadId(threadId);
   }
 
-  deletePlatformThreadBindingsByThreadId(threadId: string) {
-    this.platform.deletePlatformThreadBindingsByThreadId(threadId);
-  }
+  deletePlatformThreadBindingsByThreadId(threadId: string) { this.platform.deletePlatformThreadBindingsByThreadId(threadId); }
 
-  upsertPlatformThreadBinding(input: Omit<LocalPlatformThreadBindingRow, 'platform'> & { platform?: string }) {
-    this.platform.upsertPlatformThreadBinding(input);
-  }
+  upsertPlatformThreadBinding(input: Omit<LocalPlatformThreadBindingRow, 'platform'> & { platform?: string }) { this.platform.upsertPlatformThreadBinding(input); }
 
-  updatePlatformThreadPreferredAgent(
-    workspaceId: string,
-    chatId: string,
-    platformUserId: string,
-    agentType: string | null,
-    platform = 'lark',
-  ) {
-    this.platform.updatePlatformThreadPreferredAgent(workspaceId, chatId, platformUserId, agentType, platform);
-  }
+  updatePlatformThreadPreferredAgent(workspaceId: string, chatId: string, platformUserId: string, agentType: string | null, platform = 'lark') { this.platform.updatePlatformThreadPreferredAgent(workspaceId, chatId, platformUserId, agentType, platform); }
 
-  updatePlatformThreadPreferredProvider(
-    workspaceId: string,
-    chatId: string,
-    platformUserId: string,
-    providerId: string | null,
-    platform = 'lark',
-  ) {
-    this.platform.updatePlatformThreadPreferredProvider(workspaceId, chatId, platformUserId, providerId, platform);
-  }
+  updatePlatformThreadPreferredProvider(workspaceId: string, chatId: string, platformUserId: string, providerId: string | null, platform = 'lark') { this.platform.updatePlatformThreadPreferredProvider(workspaceId, chatId, platformUserId, providerId, platform); }
 
   updatePlatformThreadMessageId(workspaceId: string, chatId: string, platformUserId: string, messageId: string, platform = 'lark') {
     this.platform.updatePlatformThreadMessageId(workspaceId, chatId, platformUserId, messageId, platform);
   }
 
-  clearPlatformThreadMessageId(workspaceId: string, chatId: string, platformUserId: string, platform = 'lark') {
-    this.platform.clearPlatformThreadMessageId(workspaceId, chatId, platformUserId, platform);
-  }
+  clearPlatformThreadMessageId(workspaceId: string, chatId: string, platformUserId: string, platform = 'lark') { this.platform.clearPlatformThreadMessageId(workspaceId, chatId, platformUserId, platform); }
 
-  listPairingRequests(workspaceId?: string, platform?: string): LocalCorePairingRequest[] {
-    return this.platform.listPairingRequests(workspaceId, platform);
-  }
+  listPairingRequests(workspaceId?: string, platform?: string): LocalCorePairingRequest[] { return this.platform.listPairingRequests(workspaceId, platform); }
 }
-
-export { redactSecrets } from './utils.js';
