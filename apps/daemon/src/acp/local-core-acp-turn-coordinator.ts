@@ -38,6 +38,10 @@ import { resolveAgentAcpBehavior } from '../agents/index.js';
 import type { AgentAcpProgressKind } from '../agents/shared/acp-behavior.js';
 import type { LocalCoreTraceStore } from './store/trace-store.js';
 import { AcpTraceProjector, type TokenUsage } from './local-core-acp-trace-projector.js';
+import type {
+  LocalCoreAcpManagedOperations,
+  ManagedPermissionPreparation,
+} from './local-core-acp-managed-operations.js';
 
 type LocalCoreAcpTurnCoordinatorOptions = {
   saveAssistantPartial?: (threadId: string, runId: string, messageId: string, content: string) => void;
@@ -53,6 +57,9 @@ type LocalCoreAcpTurnCoordinatorOptions = {
    * to rows written before the running turn started. */
   hasPriorToolMessage?: (threadId: string, needle: string, beforeIso: string) => boolean;
   updateRunStatus: (runId: string, threadId: string, status: 'awaiting_input') => void;
+  onManagedApprovalRequested?: (runId: string, threadId: string) => void;
+  managedOperations?: LocalCoreAcpManagedOperations;
+  log?: (message: string) => void;
   createApprovalRequest?: (input: PermissionApprovalInput) => string | undefined;
   getThreadAgentMode?: (threadId: string) => string;
   hasThreadAllowAll?: (threadId: string) => boolean;
@@ -256,10 +263,93 @@ export class LocalCoreAcpTurnCoordinator {
       });
       return;
     }
-    const buttonRows = toPermissionButtonRows(options, normalizeDesktopBridgeButtonOption);
+    const managed = this.options.managedOperations;
+    if (managed) {
+      const preparation = managed.prepareExplicitPermission({
+        session,
+        runId: currentRunId,
+        payload,
+        parsedOptions: options,
+        toolTitle,
+      });
+      if (isPromiseLike(preparation)) {
+        void Promise.resolve(preparation).then(
+          (result) => this.completePermissionRequest(session, payload, currentRunId, options, toolTitle, result),
+          (error) => {
+            this.options.log?.(`Managed permission preparation rejected: ${String(error)}`);
+            this.options.sendRaw(session, cancelledPermissionPayload(payload.id));
+          },
+        );
+        return;
+      }
+      this.completePermissionRequest(session, payload, currentRunId, options, toolTitle, preparation);
+      return;
+    }
+    this.requestLegacyPermission(session, payload, currentRunId, options, toolTitle);
+  }
+
+  private completePermissionRequest(
+    session: AcpSessionState,
+    payload: any,
+    runId: string,
+    options: RunningPermissionRequest['options'],
+    toolTitle: string,
+    preparation: ManagedPermissionPreparation,
+  ) {
+    if (preparation.kind === 'legacy') {
+      this.requestLegacyPermission(session, payload, runId, options, toolTitle);
+      return;
+    }
+    if (preparation.kind === 'fail_closed') {
+      this.options.log?.(`Managed permission request failed closed: ${preparation.reason}`);
+      this.options.sendRaw(session, cancelledPermissionPayload(payload.id));
+      return;
+    }
+    const staleReason = this.permissionRequestStaleReason(session, runId);
+    if (staleReason) {
+      this.options.log?.(`Managed permission request became stale before presentation: ${staleReason}`);
+      void this.options.managedOperations?.abandonPreparedPermission(preparation.approvalId, staleReason)
+        .catch((error) => {
+          this.options.log?.(`Managed permission abandonment failed: ${String(error)}`);
+        });
+      this.options.sendRaw(session, cancelledPermissionPayload(payload.id));
+      return;
+    }
+    const permissionRequest = createRunningPermissionRequest({
+      requestId: payload.id,
+      toolTitle,
+      options,
+      approvalId: preparation.approvalId,
+    });
+    applyPendingPermissionRequest({
+      session,
+      runId,
+      permissionRequest,
+      resolveFallbackToolCall,
+      syncLegacyPendingToolCall,
+    });
+    this.options.onManagedApprovalRequested?.(runId, session.threadId);
+    this.emitPermissionRequestCard(session, runId, toolTitle, options);
+  }
+
+  private permissionRequestStaleReason(session: AcpSessionState, runId: string): string | undefined {
+    if (session.closed || session.closeReason) return 'permission_session_closed';
+    if (session.currentRunId !== runId) return 'permission_run_changed';
+    if (session.currentTurn?.runId !== runId) return 'permission_turn_changed';
+    if (session.pendingPermissionByRun.has(runId)) return 'permission_already_pending';
+    return undefined;
+  }
+
+  private requestLegacyPermission(
+    session: AcpSessionState,
+    payload: any,
+    runId: string,
+    options: RunningPermissionRequest['options'],
+    toolTitle: string,
+  ) {
     const approvalId = this.options.createApprovalRequest?.(createPermissionApprovalInput({
       threadId: session.threadId,
-      runId: currentRunId,
+      runId,
       toolTitle,
       options,
     }));
@@ -271,18 +361,28 @@ export class LocalCoreAcpTurnCoordinator {
     });
     applyPendingPermissionRequest({
       session,
-      runId: currentRunId,
+      runId,
       permissionRequest,
       resolveFallbackToolCall,
       syncLegacyPendingToolCall,
     });
-    this.options.updateRunStatus(currentRunId, session.threadId, 'awaiting_input');
+    this.options.updateRunStatus(runId, session.threadId, 'awaiting_input');
+    this.emitPermissionRequestCard(session, runId, toolTitle, options);
+  }
+
+  private emitPermissionRequestCard(
+    session: AcpSessionState,
+    runId: string,
+    toolTitle: string,
+    options: RunningPermissionRequest['options'],
+  ) {
+    const buttonRows = toPermissionButtonRows(options, normalizeDesktopBridgeButtonOption);
     const permissionPrompt = createPermissionPrompt(toolTitle);
     this.options.appendMessage(session.threadId, 'assistant', permissionPrompt, 'progress', undefined, 'permission', 'awaiting_input');
     this.options.emitBridge({
       type: 'buttons',
       sessionKey: session.bridgeSessionKey,
-      replyCtx: currentRunId,
+      replyCtx: runId,
       bridgeKind: 'permission',
       bridgeStatus: 'awaiting_input',
       content: permissionPrompt,
@@ -496,6 +596,7 @@ export class LocalCoreAcpTurnCoordinator {
       session.schedulerJobCreatedByRun.set(currentRunId, true);
     }
     const view = resolveToolUpdateView(currentTurn, update, { title, status, content });
+    this.recordManagedToolLifecycle(currentRunId, view);
     if (view.isEmpty) {
       clearRunningToolCallState(currentTurn, view.toolCall);
       syncLegacyPendingToolCall(currentTurn, resolveFallbackToolCall(currentTurn));
@@ -517,10 +618,16 @@ export class LocalCoreAcpTurnCoordinator {
 
   private projectToolCallTrace(currentRunId: string, view: ResolvedToolUpdate) {
     if (isTerminalToolStatus(view.status)) {
+      const normalized = view.status.trim().toLowerCase();
+      const observedStatus = normalized === 'failed' || normalized === 'error'
+        ? 'failed'
+        : normalized === 'cancelled' || normalized === 'canceled'
+          ? 'unknown'
+          : 'completed';
       this.traceProjector?.onToolCallEnd(
         currentRunId,
         view.effectiveToolName,
-        view.status === 'failed' ? 'failed' : 'completed',
+        observedStatus,
         view.content || view.input,
         view.effectiveCallId,
       );
@@ -532,6 +639,19 @@ export class LocalCoreAcpTurnCoordinator {
         view.effectiveCallId,
       );
     }
+  }
+
+  private recordManagedToolLifecycle(runId: string, view: ResolvedToolUpdate) {
+    const managed = this.options.managedOperations;
+    if (!managed || !view.explicitCallId) return;
+    const normalized = view.status.trim().toLowerCase();
+    const status = normalized === 'completed' ? 'completed'
+      : normalized === 'failed' || normalized === 'error' ? 'failed'
+        : normalized === 'cancelled' || normalized === 'canceled' ? 'canceled'
+          : normalized === 'running' ? 'running'
+            : undefined;
+    if (!status) return;
+    managed.recordToolLifecycle({ runId, toolCallId: view.explicitCallId, status });
   }
 
   private recordAndEmitToolProgress(session: AcpSessionState, currentTurn: RunningTurn, currentRunId: string, view: ResolvedToolUpdate) {
@@ -687,6 +807,22 @@ export class LocalCoreAcpTurnCoordinator {
       message.kind === 'tool' && message.content.includes(needle));
   }
 
+}
+
+function isPromiseLike<T>(value: T | Promise<T>): value is Promise<T> {
+  return Boolean(value && typeof (value as { then?: unknown }).then === 'function');
+}
+
+function cancelledPermissionPayload(requestId: number | string) {
+  return {
+    jsonrpc: '2.0',
+    id: requestId,
+    result: {
+      outcome: {
+        outcome: 'cancelled',
+      },
+    },
+  };
 }
 
 async function executeMeshFilesystemRequest(executeMesh: NonNullable<LocalCoreAcpTurnCoordinatorOptions['executeMesh']>,

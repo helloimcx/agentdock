@@ -6,6 +6,13 @@ import { registerOpenAiHandler } from '../../apps/daemon/src/runtime/handlers/op
 
 const RUN_ID = 'run:agentdock::3f6c2b1a-9d4e-4c77-8a51-2b0f6e9d1234:1790812800000';
 const THREAD_ID = 'thread:external-2f1a::7c1d9e42-5b3a-4f88-b2c6-9d0e1a4f7c55';
+const CONTEXT = {
+  principal: {
+    kind: 'external' as const,
+    via: 'bearer' as const,
+    principalId: 'principal:external',
+  },
+};
 
 type FakeAgentTask = { taskId: string; runId: string; status: string; threadId: string };
 
@@ -107,7 +114,7 @@ test('non-streaming completions poll run status and hydrate the thread snapshot 
     stream: false,
     metadata: { user_id: 'user-42', project_id: 'demo-project' },
     messages: [{ role: 'user', content: '汇总今天的运行结果' }],
-  }), res);
+  }), res, new URL('http://127.0.0.1/api/local/v1/openai/chat/completions'), CONTEXT);
 
   assert.equal(res.statusCode, 200);
   assert.ok(calls.getRunStatus >= 2, `expected task-status polls, saw ${calls.getRunStatus}`);
@@ -134,7 +141,7 @@ test('a run that is already terminal skips polling and hydrates the snapshot onc
     stream: false,
     metadata: { user_id: 'user-42', project_id: 'demo-project' },
     messages: [{ role: 'user', content: '汇总今天的运行结果' }],
-  }), res);
+  }), res, new URL('http://127.0.0.1/api/local/v1/openai/chat/completions'), CONTEXT);
 
   assert.equal(res.statusCode, 200);
   assert.equal(calls.getRunStatus, 1);

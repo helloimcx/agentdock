@@ -5,16 +5,39 @@ import type { DecisionLogService } from '../../automation/decision-log-service.j
 import type { AutomationMonitorCreateInput, AutomationMonitorUpdateInput } from '@cc/superai-contracts';
 import { validateBody } from '../request-validation.js';
 
-function extractWebhookToken(req: Parameters<RouteHandler>[1], url?: URL): string {
-  const authHeader = String(req.headers?.authorization || '').trim();
+function firstHeaderValue(
+  headers: Parameters<RouteHandler>[1]['headers'],
+  name: string,
+): string {
+  const value = headers?.[name];
+  const first = Array.isArray(value) ? value[0] : value;
+  return typeof first === 'string' ? first.trim() : '';
+}
+
+function extractWebhookToken(req: Parameters<RouteHandler>[1]): string {
+  const authHeader = firstHeaderValue(req.headers, 'authorization');
   if (authHeader.toLowerCase().startsWith('bearer ')) {
     return authHeader.slice(7).trim();
   }
-  const xHookToken = req.headers?.['x-hook-token'];
-  if (xHookToken) {
-    return String(xHookToken).trim();
+  return firstHeaderValue(req.headers, 'x-hook-token');
+}
+
+const WEBHOOK_CREDENTIAL_QUERY_KEY_PATTERN =
+  /(?:^|_)(?:token|tokens|access_?token|auth_?token|hook_?token|api_?key|apikey|key|secrets?|client_?secret|password|passwd|credentials?|signature|sig|authorization|auth|bearer|jwt)(?:_|$)/;
+
+function hasWebhookCredentialQueryParam(url: URL): boolean {
+  for (const rawKey of url.searchParams.keys()) {
+    const normalized = rawKey
+      .trim()
+      .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    if (normalized && WEBHOOK_CREDENTIAL_QUERY_KEY_PATTERN.test(normalized)) {
+      return true;
+    }
   }
-  return String(url?.searchParams.get('token') || '').trim();
+  return false;
 }
 
 async function readWebhookPayload(req: Parameters<RouteHandler>[1]): Promise<unknown> {
@@ -136,7 +159,13 @@ export function registerAutomationHandlers(
   registerMonitorRoutes(map, automationMonitors, decisionLogService);
   map.set('automation.hooks.trigger', async (route, req, res, url) => {
     const hookId = (route as { hookId: string }).hookId;
-    const token = extractWebhookToken(req, url);
+    if (hasWebhookCredentialQueryParam(url)) {
+      rawJson(res, 401, {
+        error: 'Invalid or missing webhook token. Provide it only in the Authorization or X-Hook-Token header.',
+      });
+      return;
+    }
+    const token = extractWebhookToken(req);
 
     // Authenticate before consuming the request body so unauthenticated
     // requests never pay (or abuse) the full 1 MiB buffering cost. The body

@@ -1,0 +1,372 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "AgentDock Managed External Run 执行、事件游标与重启/关闭对账",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "animation": "trace",
+    "output": "docs/architecture/managed-external-execution.html",
+    "views": [
+      {
+        "id": "trusted-admission",
+        "label": "认证、接纳与执行权",
+        "focus": [
+          "client",
+          "auth",
+          "admit",
+          "attempt",
+          "authority"
+        ],
+        "note": "external/OpenAI 需 external bearer；公共路由拒绝 runtime_env；权限仅可收窄；RouteOwnershipGuard 串行准入并阻止跨模式切换；managed dispatch 建 prompt reservation。"
+      },
+      {
+        "id": "managed-events",
+        "label": "Managed 执行与事件游标",
+        "focus": [
+          "authority",
+          "acp",
+          "events",
+          "view"
+        ],
+        "note": "并发显式 ACP permission 合并为 fenced Operation batch 并逐张审批；ContextProjection、child settle/parent wake 已接线；auto observed-only；终态结算 usage。"
+      },
+      {
+        "id": "restart-recovery",
+        "label": "重启/关闭与对账",
+        "focus": [
+          "attempt",
+          "acp",
+          "restart",
+          "parked"
+        ],
+        "note": "重启/优雅关闭停泊 owned active Run 并停心跳；重启取消未派发审批、已执行转 unknown；启动先 reconcileTerminalChildren，父 Run wait→queued；不盲目重放，对账走带版本 HTTP。"
+      }
+    ]
+  },
+  "lanes": [
+    {
+      "id": "client",
+      "label": "一、外部客户端与恢复视图"
+    },
+    {
+      "id": "control",
+      "label": "二、认证、幂等接纳与执行权"
+    },
+    {
+      "id": "execution",
+      "label": "三、Managed ACP 与持久事件"
+    },
+    {
+      "id": "recovery",
+      "label": "四、重启/优雅关闭与对账",
+      "variant": "exception"
+    }
+  ],
+  "phases": [
+    {
+      "id": "admission",
+      "label": "可信接纳与所有权 fencing",
+      "fromCol": 0,
+      "toCol": 3
+    },
+    {
+      "id": "events",
+      "label": "持久事件与游标恢复",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "emphasis"
+    }
+  ],
+  "mainPath": [
+    "client",
+    "auth",
+    "admit",
+    "attempt",
+    "authority",
+    "acp",
+    "events",
+    "view"
+  ],
+  "semanticChecks": {
+    "allowedRoots": [
+      "client"
+    ],
+    "allowedTerminals": [
+      "view",
+      "parked"
+    ],
+    "requiredEdges": [
+      {
+        "from": "client",
+        "to": "auth"
+      },
+      {
+        "from": "auth",
+        "to": "admit"
+      },
+      {
+        "from": "admit",
+        "to": "attempt"
+      },
+      {
+        "from": "attempt",
+        "to": "authority"
+      },
+      {
+        "from": "authority",
+        "to": "acp"
+      },
+      {
+        "from": "acp",
+        "to": "events"
+      },
+      {
+        "from": "events",
+        "to": "view"
+      },
+      {
+        "from": "acp",
+        "to": "restart"
+      },
+      {
+        "from": "restart",
+        "to": "parked"
+      }
+    ],
+    "requiredPaths": [
+      {
+        "from": "client",
+        "to": "view"
+      },
+      {
+        "from": "client",
+        "to": "parked"
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "client",
+      "lane": "client",
+      "col": 0,
+      "type": "frontend",
+      "label": "外部 / OpenAI 客户端",
+      "sublabel": "Bearer 主体 · 幂等键",
+      "width": 140
+    },
+    {
+      "id": "auth",
+      "lane": "control",
+      "col": 1,
+      "type": "security",
+      "label": "认证与路由策略",
+      "sublabel": "route policy · 权限收窄",
+      "width": 130
+    },
+    {
+      "id": "admit",
+      "lane": "control",
+      "col": 2,
+      "type": "database",
+      "label": "幂等接纳",
+      "sublabel": "Submission→Run · 幂等摘要",
+      "width": 130
+    },
+    {
+      "id": "attempt",
+      "lane": "control",
+      "col": 3,
+      "type": "backend",
+      "label": "Attempt claim / lease",
+      "sublabel": "epoch · lease · heartbeat",
+      "width": 145
+    },
+    {
+      "id": "authority",
+      "lane": "control",
+      "col": 4,
+      "type": "backend",
+      "label": "ManagedRunAuthority",
+      "sublabel": "lease renew · shutdown park",
+      "width": 145
+    },
+    {
+      "id": "acp",
+      "lane": "execution",
+      "col": 4,
+      "type": "backend",
+      "label": "ACP Run 执行",
+      "sublabel": "explicit perm · checkpoint",
+      "width": 142
+    },
+    {
+      "id": "events",
+      "lane": "execution",
+      "col": 5,
+      "type": "database",
+      "label": "run_events 追加",
+      "sublabel": "intent/state · seq",
+      "width": 120
+    },
+    {
+      "id": "view",
+      "lane": "client",
+      "col": 5,
+      "type": "frontend",
+      "label": "Snapshot / SSE",
+      "sublabel": "snapshot · seq 游标",
+      "width": 120
+    },
+    {
+      "id": "restart",
+      "lane": "recovery",
+      "col": 4,
+      "type": "backend",
+      "label": "重启 / 优雅关闭",
+      "sublabel": "取消未派发 · 停泊 active",
+      "width": 140
+    },
+    {
+      "id": "parked",
+      "lane": "recovery",
+      "col": 5,
+      "type": "security",
+      "label": "待对账",
+      "sublabel": "停泊 · 不重放",
+      "width": 120
+    }
+  ],
+  "edges": [
+    {
+      "id": "client-auth",
+      "from": "client",
+      "to": "auth",
+      "label": "受保护请求",
+      "role": "main",
+      "route": "drop",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "auth-admit",
+      "from": "auth",
+      "to": "admit",
+      "label": "external bearer",
+      "role": "main"
+    },
+    {
+      "id": "admit-attempt",
+      "from": "admit",
+      "to": "attempt",
+      "label": "幂等 + 原子领取",
+      "role": "main"
+    },
+    {
+      "id": "attempt-authority",
+      "from": "attempt",
+      "to": "authority",
+      "label": "fenced 所有权",
+      "role": "main"
+    },
+    {
+      "id": "authority-acp",
+      "from": "authority",
+      "to": "acp",
+      "label": "allowlist · projection fence",
+      "role": "main",
+      "route": "drop",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "acp-events",
+      "from": "acp",
+      "to": "events",
+      "label": "捕获 + 同事务追加",
+      "role": "main"
+    },
+    {
+      "id": "events-view",
+      "from": "events",
+      "to": "view",
+      "label": "seq 续传 / 溢出 resync",
+      "role": "main"
+    },
+    {
+      "id": "acp-restart",
+      "from": "acp",
+      "to": "restart",
+      "label": "重启/关闭 · 取消未派发审批",
+      "role": "error",
+      "route": "drop",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "security"
+    },
+    {
+      "id": "restart-parked",
+      "from": "restart",
+      "to": "parked",
+      "label": "未派发取消 · 停泊 active Run",
+      "role": "error",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "认证与密钥边界",
+      "items": [
+        "默认 required：health 与 /auth/session 公开；控制面 Bearer 常量时间比较，Cookie 变更需 X-AgentDock-CSRF，CORS 只允许精确来源",
+        "Desktop main 在启动前预生成/校验 owner-only runtime/secrets.key 与 0600 api-token，并向 daemon 注入 Authorization/AGENTDOCK_SECRETS_KEY_FILE；renderer / preload 不持有凭据",
+        "external/OpenAI 需 external bearer principal；user_id 必须匹配 principal，服务端权限策略只允许请求收窄",
+        "SecretStore 使用 AES-256-GCM + 随机 nonce + AAD；provider key、runtime credentials、Weixin 以 ref/ciphertext 保存，API 只返回脱敏元数据"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "幂等接纳与 canonical 执行权",
+      "items": [
+        "Migrations 001–010 建立 runs、run_attempts（单活跃 Attempt）、append-only run_events（连续 run_id, seq）、usage_reservations、workspace evidence、context_projections / run_relationships 与 tool_operations.sandbox_resource_id（migration 010-operation-sandbox-binding）；单 IMMEDIATE 事务与 checksum 校验，真实双连接锁竞争在 busy_timeout 内等待或零残留失败关闭",
+        "接纳绑定 principal + scope idempotency digest；请求 user_id 需匹配 principal；冲突返回稳定 409 域错误",
+        "managed external 可声明 acceptance.required_verifications（1–32 项，默认 require_artifact=true），归一化结果纳入幂等摘要；完成事务要求每类最新验证 passed、Workspace manifest 对齐且满足工件约束，满足后记录 acceptanceEvidence，否则回滚 RUN_ACCEPTANCE_NOT_SATISFIED",
+        "RunCoordinator + SqliteRunStore 校验 run / attempt / epoch / owner / lease / state fence；ManagedRunAuthority 活跃续租，终态停止心跳，同 worker 过期 Attempt 同步续租或重新 claim；优雅关闭先排空 sweep/Operation，再停泊 owned active Run 并停心跳（queued/waiting_dependency 保留）",
+        "拒绝本地 slash command；活动 Run 存在时切换执行账本模式被 409 阻止；RouteOwnershipGuard 串行化同 thread 准入并阻止跨模式切换",
+        "各路由显式映射外层→内层身份：external、ACP、Automation、Scheduler、Butler、Pi Durable、Mesh 均校验身份域，不可互相替代",
+        "管理分发创建 request-keyed prompt usage reservation；RunOrchestrator 依据 cost_events 事务创建/结算 child budget（缺失 usage 记为 unknown）；终态（完成/取消/失败/中断）与对账放弃同事务结算：known→applied，pending→unknown 并记录 run_terminal_without_usage_settlement",
+        "ContextProjection 在 dispatch 前写入 fenced projection，ACP 只对匹配 active Attempt 的投影前置 bounded NON-AUTHORITATIVE checkpoint（原始 contentParts 不变，异常回退 raw prompt）；RunOrchestrator 已接子 Run 结算、父 Run waiting_dependency→queued 唤醒、启动 reconcileTerminalChildren、递归取消与 child budget；无自主 child-spawn 生产调用方"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Managed 与兼容路径",
+      "items": [
+        "仅 AGENTDOCK_EXECUTION_LEDGER_MODE=managed 时接管：external 直接合格，其余路由须列入 AGENTDOCK_MANAGED_ROUTE_ALLOWLIST（默认仅 external）；runtime 须在 AGENTDOCK_MANAGED_RUNTIME_ALLOWLIST（默认 localcore-acp, pi, pi-durable）",
+        "公共 external API 拒绝非空 runtime_env；可信内部调用（OpenAI 适配器）保留瞬态 env，Core/凭据/loader 键大小写不敏感过滤且可信 Core 值最后覆盖",
+        "managed SSE 无 Last-Event-ID 时先发 snapshot（id=lastEventSeq）再续传 seq 事件；携带 Last-Event-ID 时直接重放 external.run.event；游标越界/非连续或慢客户端溢出时发 external.run.resync_required，其 id/afterSeq/lastEventSeq 与新 snapshot 对齐，持续阻塞客户端有界关闭",
+        "GET /external/runs/:runId/snapshot 返回 lifecycleState / attempt / lastEventSeq / eventsStartSeq / continuity / recovery",
+        "并发显式 managed ACP permission 在短窗口合并为一个 fenced Operation batch + approval：审批卡仅在意图持久化后逐张发出，展示与解析写入均须通过权威 Run/Attempt/epoch/owner/boot/lease 围栏，全部成员决定且批次校验通过后才在 dispatchBatch provider 回调内释放 transport；拒绝/取消/fence 丢失/transport close/resume 失败均阻止释放；auto-approved（bypassPermissions/remember-all/自动审批）与 Mesh lookup 保持 observed-only（observationMode=observed，toolReplaySafe=false）",
+        "Operation REST 已接线：GET /external/runs/:runId/operations、GET .../reconciliation-cases、POST .../reconciliation-cases/:caseId/resolve、POST .../approvals/:approvalId/resolve；绑定 Operation 的审批走权威解析，未绑定审批保留 legacy resolveApprovalRequest",
+        "GET /diagnostics/metrics 从权威 Run 事件与 sandbox 资源派生队列时长、租约、lease loss、未知 Operation、最老停泊 Run、Sandbox ready/reclaim/orphan 与单成功任务成本；不使用 Run/principal 标签",
+        "默认 compatibility 模式保留 legacy message 投影回放；客户端携带 cursor 时报告 resync_required"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "已接线、边界与限制",
+      "items": [
+        "已接线：SandboxManager 在配置 AGENTDOCK_SANDBOX_DB_PATH 迁移数据库时经 SandboxResourceController（migration 003）执行 health→provision→reconcile→endpoint；operator HTTP 提供 GET /sandboxes、GET /sandboxes/:id、POST /sandboxes/:id/reconcile 与 POST /sandboxes/gc（apply 显式、默认 dry-run，跳过 unknown/unresolved/active/unconfirmed，全程审计）",
+        "Operation→Sandbox：managed/observed Operation 解析并持久化 sandbox_resource_id（显式优先，否则活跃 Run 绑定或线程/工作区/主体匹配），operation.intent 与 operation.state_changed 事件携带该 ID；Sandbox destroy/未确认取消阻塞按该列或匹配 Run 过滤，保护 per_thread 资源上的活跃/未知 Operation",
+        "OpenSandbox provider 能力：lookupByResourceId=true、strongLookupConsistency=false、confirmedDestroy=true、detectsProviderReplacement=false；create 写入 agentdockProviderInstance，观测保留 marker 供对账；markerless create/lookup/observe/preflight-destroy 与跨 instance/provider 标记均 fail-closed 停放 unknown（SANDBOX_PROVIDER_IDENTITY_MISMATCH / SANDBOX_PROVIDER_ID_MISMATCH），不删除也不释放容量；per_thread（stateScope 非 run）复用线程级稳定资源并剥离 runId env/metadata，独占线程绑定串行并发 Run 且拒绝跨工作区/主体，清理 reconcile 后释放租约而非销毁，per_run 保持隔离并在确认删除后 tombstone；无服务端替换证明，未确认删除仍保留状态与容量",
+        "已接线：ThreadSubmissionDispatcher 调用 WorkspaceEvidenceService（migration 008）捕获 managed 完成 manifest 并校验 DeliveryIntent.evidence；stale Workspace 仅允许显式非空且钉选到该版本的 artifact_ids/artifactIds；证据 HTTP（/evidence/workspace-versions、/evidence/artifacts、/evidence/verifications、/runs/:runId/evidence）已接线；自动 verification/artifact 生产者仍未接线",
+        "已接线：并发显式 managed ACP permission 合并持久化 fenced Operation batch+审批并逐张发卡，批准经权威重验、全部成员决定且批次校验通过后仅在 dispatchBatch provider 回调释放 transport；completed/failed/canceled 终止屏障同时阻断未决 observed Operations，cancel 同事务先关闭活跃 observed 投影（unknown/managed 仍阻断）；重启取消未派发 waiting_approval/accepted（process_restart_before_dispatch），已派发/运行转 unknown+needs_reconciliation；auto/allow-all/bypass 与 Mesh lookup 仅 observed-only",
+        "边界与限制：显式并发 permission 批次已接线并被逐张审批门控，但无自主多工具派发或重放；外部非本地审批无法释放 live ACP transport；ACP approval binding 为内存态且无主动过期 sweeper；未绑定审批保留 legacy 路径",
+        "Sandbox 凭证：managed/durable 边界剥离 provider 与自定义控制面凭证、拒绝字面凭据参数并在 sandbox 模式抑制 Pi/Hermes host-only provider materialization；legacy OpenSandbox 仍可能 materialize。credentialIsolation=false 因无 run-scoped model proxy，managed model calls fail closed；warm_pool_size 仅保留配置并告警",
+        "已接线：ContextProjection 在 dispatch 前持久化 fenced projection 并向匹配 active Attempt 的 live ACP prompt 注入 bounded NON-AUTHORITATIVE checkpoint；RunOrchestrator 接 child settle、parent wake、startup reconcileTerminalChildren、递归取消与 child budget（缺失 usage 为 unknown），write child 要求 validated_merge、serial 且已配置 merge validator，否则 fail-closed；无自主 child-spawn 生产调用方",
+        "Usage 创建与结算：managed dispatch 建 request-keyed prompt reservation，orchestrator 事务创建/结算 child budget；无通用公开 reservation 创建路由；确定性评估 harness 仍为独立测试工具",
+        "未实现/阻塞：[N/A] PostgreSQL 适配器；真实 OpenSandbox provider 故障注入 [BLOCKED]"
+      ]
+    }
+  ]
+}

@@ -26,6 +26,11 @@ export const LOCAL_SLASH_COMMANDS: SlashCommandDefinition[] = [
   { names: ['del', 'delete', 'rm'], usage: '/del <编号 | id前缀 | 标题> [--confirm]', summary: '删除会话。', group: 'session' },
 ];
 
+export function isLocalSubmissionCommand(content: string) {
+  const name = /^\/([a-z]+)(?:\s|$)/i.exec(content.trim())?.[1]?.toLowerCase();
+  return LOCAL_SLASH_COMMANDS.some((command) => command.names.includes(name || ''));
+}
+
 export type ThreadSlashCommandContext = {
   threadId: string;
   workspaceId: string;

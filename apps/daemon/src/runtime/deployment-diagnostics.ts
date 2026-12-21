@@ -6,7 +6,10 @@ import {
   type LocalCoreDoctorCheck,
   type LocalCoreDoctorResult,
 } from '@cc/superai-contracts';
-import { defaultOpenSandboxServerUrl } from '../sandbox/sandbox-config.js';
+import {
+  defaultOpenSandboxServerUrl,
+  describeSandboxCapabilities,
+} from '../sandbox/sandbox-config.js';
 import { AnthropicSandboxRunner } from '../automation/scripts/anthropic-sandbox-runner.js';
 import type { SandboxCapabilityProbe } from '../automation/scripts/sandbox-runner.js';
 
@@ -42,6 +45,7 @@ export async function runDeploymentDiagnostics(input: {
     workspacePathCheck(config, profile.id),
     allowlistCheck(config, env),
     sandboxImageCheck(config),
+    ...sandboxCapabilityChecks(config),
     ...(await automationSandboxChecks()),
     await opensandboxHealthCheck(opensandboxUrl, sandboxProvider.api_key_env, env),
   ];
@@ -50,6 +54,29 @@ export async function runDeploymentDiagnostics(input: {
     checkedAt,
     checks,
   };
+}
+
+function sandboxCapabilityChecks(config: DesktopConnectConfig): LocalCoreDoctorCheck[] {
+  const capabilities = describeSandboxCapabilities(config);
+  const isolationWarning = capabilities.warnings.find((warning) => warning.includes('credentialIsolation=false'));
+  return [
+    {
+      id: 'sandbox.credential-isolation',
+      label: 'Sandbox credential isolation',
+      status: isolationWarning ? 'warn' : 'pass',
+      summary: isolationWarning
+        ? `credentialIsolation=${String(capabilities.credentialIsolation)}. ${isolationWarning}`
+        : `credentialIsolation=${String(capabilities.credentialIsolation)}; no sandbox project is enabled.`,
+    },
+    {
+      id: 'sandbox.warm-pool',
+      label: 'Sandbox warm pool',
+      status: capabilities.configuredWarmPoolSize > 0 ? 'warn' : 'pass',
+      summary: capabilities.configuredWarmPoolSize > 0
+        ? `warmPool=false; configured warm_pool_size=${capabilities.configuredWarmPoolSize} is reserved and ignored (effective=0).`
+        : 'warmPool=false; warm_pool_size is reserved and unsupported (effective=0).',
+    },
+  ];
 }
 
 async function automationSandboxChecks(): Promise<LocalCoreDoctorCheck[]> {

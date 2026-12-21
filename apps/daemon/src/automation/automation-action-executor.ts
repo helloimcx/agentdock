@@ -7,11 +7,13 @@ import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
 import type { RunFinalResult } from '../acp/store/submission-store.js';
 import type { WorkspaceRouter } from '../router/workspace-router.js';
 import type { CostService } from '../cost/cost-service.js';
+import { createWorkspaceEvidenceDeliveryCheck } from '../evidence/delivery-evidence-gate.js';
 import { BACKGROUND_AGENT_EXECUTION_TIMEOUT_MS } from '../agents/shared/execution-timeouts.js';
 import { ScheduledBridgeSession, type ScheduledBridgeSessionHandle } from '../scheduler/scheduled-bridge-session.js';
 import { buildPlatformRuntimeEnv, getChannelPlatformBase } from '../scheduler/scheduled-job-route.js';
 import { waitForRunCompletion } from '../scheduler/run-polling.js';
 import { threadExists } from '../scheduler/thread-resolution.js';
+import { mapAutomationRunIdentity } from '../execution/route-execution.js';
 
 // Narrow contract supplied by Core submission admission (kept separate from delivery ownership).
 
@@ -189,6 +191,8 @@ async function dispatchAndWaitRun(
     threadId: string;
     prompt: string;
     automationRunId?: string;
+    automationId: string;
+    workspaceId: string;
     platform: string;
     route: DeliveryIntent['route'];
     originKind?: AutomationDefinition['originKind'];
@@ -196,12 +200,24 @@ async function dispatchAndWaitRun(
     onRunAdmitted: (runId: string) => void;
   },
 ): Promise<{ runId: string; final: RunFinalResult }> {
+  const executionRoute = options.originKind === 'scheduled-job' ? 'scheduler' : 'automation';
+  const requestId = options.automationRunId ? `automation:${options.automationRunId}` : undefined;
   const sendResult = await options.workspaceRouter.sendThreadMessage(options.threadId, options.prompt, {
-    ...(options.automationRunId ? { requestId: `automation:${options.automationRunId}` } : {}),
+    ...(requestId ? { requestId } : {}),
     permissionMode: AUTOMATION_RUN_PERMISSION_MODE,
     runtimeEnv: buildPlatformRuntimeEnv(options.platform, options.route),
+    executionRoute,
     onRunAdmitted: options.onRunAdmitted,
   });
+  if (options.automationRunId) {
+    mapAutomationRunIdentity({
+      automation: { automationId: options.automationId, workspaceId: options.workspaceId },
+      automationRunId: options.automationRunId,
+      acpRunId: sendResult.runId,
+      ...(requestId ? { requestId } : {}),
+      route: executionRoute,
+    });
+  }
   const run = await waitForRunCompletion({
     store: options.store,
     runId: sendResult.runId,
@@ -221,6 +237,9 @@ export class AutomationActionExecutor {
   private readonly decisionService: DecisionLogService;
 
   constructor(private readonly options: AutomationActionExecutorOptions) {
+    const evidenceCheck = options.store.evidence
+      ? createWorkspaceEvidenceDeliveryCheck(options.store.evidence)
+      : undefined;
     this.deliveryService = new DeliveryOutboxService(options.store.deliveries, options.getChannelRuntime, (record) => {
       const thread = options.store.getThreadRow(record.threadId);
       if (!thread || thread.workspace_id !== record.workspaceId) {
@@ -244,7 +263,7 @@ export class AutomationActionExecutor {
         return { valid: false, reason: `Channel platform runtime "${record.platform}" is unavailable` };
       }
       return { valid: true };
-    });
+    }, evidenceCheck);
     this.decisionService = options.decisionLogService ?? new DecisionLogService(options.store);
   }
 
@@ -303,6 +322,8 @@ export class AutomationActionExecutor {
         threadId,
         prompt,
         automationRunId: input.automationRunId,
+        automationId: automation.id,
+        workspaceId: automation.workspaceId,
         platform: automation.delivery.platform,
         route: automation.delivery.route,
         originKind: automation.originKind,

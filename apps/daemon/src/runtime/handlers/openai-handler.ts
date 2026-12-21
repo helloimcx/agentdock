@@ -1,7 +1,14 @@
 import type { ServerResponse } from 'node:http';
-import type { RouteHandler } from '../server-helpers.js';
-import type { ExternalService } from '../external-service.js';
-import { runStartedAtMs } from '../external-service.js';
+import type { RouteHandler, RouteHandlerContext } from '../server-helpers.js';
+import type { ExternalRequestContext, ExternalService } from '../external-service.js';
+import {
+  ExternalExecutionModeError,
+  ExternalPrincipalError,
+  runStartedAtMs,
+} from '../external-service.js';
+import { ExternalPermissionPolicyError } from '../external-permission-policy.js';
+import { ExecutionAuthorityError } from '../../execution/run-contracts.js';
+import { RequestValidationError } from '../request-validation.js';
 import {
   json,
   rawJson,
@@ -327,18 +334,14 @@ function extractMetadataValue(metadata: Record<string, unknown>, key: string) {
   return String(value === undefined || value === null ? '' : value).trim();
 }
 
-function parseOpenAiChatCompletionRequest(input: OpenAiChatCompletionRequest): ParsedOpenAiChatCompletion {
-  const metadata = input.metadata && typeof input.metadata === 'object' && !Array.isArray(input.metadata)
-    ? input.metadata
-    : {};
-  const userId = extractMetadataValue(metadata, 'user_id') || String(input.user || '').trim();
-  const projectId = extractMetadataValue(metadata, 'project_id');
-  if (!userId) {
-    throw new Error('metadata.user_id is required.');
+function resolveOpenAiMetadata(input: OpenAiChatCompletionRequest): Record<string, unknown> {
+  if (input.metadata && typeof input.metadata === 'object' && !Array.isArray(input.metadata)) {
+    return input.metadata;
   }
-  if (!projectId) {
-    throw new Error('metadata.project_id is required.');
-  }
+  return {};
+}
+
+function assertSupportedOpenAiChatFields(input: OpenAiChatCompletionRequest): void {
   const unsupported = [
     input.tools !== undefined ? 'tools' : '',
     input.tool_choice !== undefined ? 'tool_choice' : '',
@@ -349,9 +352,15 @@ function parseOpenAiChatCompletionRequest(input: OpenAiChatCompletionRequest): P
   if (unsupported.length > 0) {
     throw new Error(`Unsupported OpenAI chat field(s): ${unsupported.join(', ')}.`);
   }
+}
+
+function assertSupportedOpenAiChoiceCount(input: OpenAiChatCompletionRequest): void {
   if (input.n !== undefined && Number(input.n) !== 1) {
     throw new Error('Only n=1 is supported.');
   }
+}
+
+function extractOpenAiPrompt(input: OpenAiChatCompletionRequest): string {
   const messages = Array.isArray(input.messages) ? input.messages : [];
   if (messages.length === 0) {
     throw new Error('messages must contain at least one text message.');
@@ -363,29 +372,61 @@ function parseOpenAiChatCompletionRequest(input: OpenAiChatCompletionRequest): P
   if (!prompt.trim()) {
     throw new Error('messages must contain text content.');
   }
-  const progressMode = extractMetadataValue(metadata, 'agentdock_progress_mode') === 'content'
-    ? 'content'
-    : 'extension';
-  const model = String(input.model || extractMetadataValue(metadata, 'model') || '').trim();
-  const externalRun: ExternalRunCreateInput = {
-    user_id: userId,
+  return prompt;
+}
+
+function optionalOpenAiMetadataValue(
+  metadata: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  return extractMetadataValue(metadata, key) || undefined;
+}
+
+function buildOpenAiExternalRun(
+  userId: string,
+  projectId: string,
+  prompt: string,
+  model: string,
+  metadata: Record<string, unknown>,
+): ExternalRunCreateInput {
+  return {
+    ...(userId ? { user_id: userId } : {}),
     external_project_id: projectId,
-    external_thread_id: extractMetadataValue(metadata, 'thread_id') || undefined,
-    display_name: extractMetadataValue(metadata, 'display_name') || undefined,
-    agent_type: extractMetadataValue(metadata, 'agent_type') || 'pi',
-    provider_id: extractMetadataValue(metadata, 'provider_id') || undefined,
+    external_thread_id: optionalOpenAiMetadataValue(metadata, 'thread_id'),
+    display_name: optionalOpenAiMetadataValue(metadata, 'display_name'),
+    agent_type: optionalOpenAiMetadataValue(metadata, 'agent_type') || 'pi',
+    provider_id: optionalOpenAiMetadataValue(metadata, 'provider_id'),
     model: model || undefined,
-    title: extractMetadataValue(metadata, 'title') || undefined,
+    title: optionalOpenAiMetadataValue(metadata, 'title'),
     metadata: {
       ...metadata,
       openai_compatible: true,
     },
     prompt,
-    permission_mode: 'bypassPermissions',
+    permission_mode: optionalOpenAiMetadataValue(metadata, 'permission_mode')
+      || optionalOpenAiMetadataValue(metadata, 'agentdock_permission_mode')
+      || undefined,
     runtime_env: {
       AGENTDOCK_OPENAI_COMPAT: '1',
     },
   };
+}
+
+function parseOpenAiChatCompletionRequest(input: OpenAiChatCompletionRequest): ParsedOpenAiChatCompletion {
+  const metadata = resolveOpenAiMetadata(input);
+  const userId = extractMetadataValue(metadata, 'user_id') || String(input.user || '').trim();
+  const projectId = extractMetadataValue(metadata, 'project_id');
+  if (!projectId) {
+    throw new Error('metadata.project_id is required.');
+  }
+  assertSupportedOpenAiChatFields(input);
+  assertSupportedOpenAiChoiceCount(input);
+  const prompt = extractOpenAiPrompt(input);
+  const progressMode = extractMetadataValue(metadata, 'agentdock_progress_mode') === 'content'
+    ? 'content'
+    : 'extension';
+  const model = String(input.model || extractMetadataValue(metadata, 'model') || '').trim();
+  const externalRun = buildOpenAiExternalRun(userId, projectId, prompt, model, metadata);
   return {
     externalRun,
     model: model || externalRun.agent_type || 'agentdock',
@@ -450,7 +491,7 @@ export function registerOpenAiHandler(
   externalService: ExternalService,
   streamReg: OpenAiStreamRegistration,
 ) {
-  map.set('openai.chat.completions', async (_route, req, res) => {
+  map.set('openai.chat.completions', async (_route, req, res, _url, context) => {
     let parsed: ParsedOpenAiChatCompletion;
     try {
       parsed = parseOpenAiChatCompletionRequest(await readJsonBody(req) as OpenAiChatCompletionRequest);
@@ -458,11 +499,21 @@ export function registerOpenAiHandler(
       openAiJsonError(res, 400, error instanceof Error ? error.message : String(error));
       return;
     }
-    if (parsed.stream) {
-      await handleStreaming(externalService, streamReg, parsed, res);
+    const principalId = String(context?.principal?.principalId || '').trim();
+    if (!principalId) {
+      openAiJsonError(
+        res,
+        401,
+        'Authenticated external principal is required.',
+        'external_principal_required',
+      );
       return;
     }
-    await handleNonStreaming(externalService, parsed, res);
+    if (parsed.stream) {
+      await handleStreaming(externalService, streamReg, parsed, res, { principalId });
+      return;
+    }
+    await handleNonStreaming(externalService, parsed, res, { principalId });
   });
 }
 
@@ -471,9 +522,10 @@ async function handleStreaming(
   streamReg: OpenAiStreamRegistration,
   parsed: ParsedOpenAiChatCompletion,
   res: ServerResponse,
+  context: ExternalRequestContext,
 ) {
   try {
-    const created = await externalService.createRun(parsed.externalRun);
+    const created = await externalService.createRun(parsed.externalRun, context);
     const adapter = new OpenAiChatCompletionStreamAdapter({
       runId: created.run_id,
       model: parsed.model,
@@ -488,13 +540,13 @@ async function handleStreaming(
     res.on('close', () => {
       streamReg.removeAdapter(created.run_id, adapter);
     });
-    const snapshot = await externalService.getRunSnapshot(created.run_id);
+    const snapshot = await externalService.getRunSnapshot(created.run_id, context);
     replayOpenAiRunMessages(adapter, snapshot);
     if (isTerminalAgentTaskStatus(snapshot.task?.status)) {
       adapter.finish('stop', { event: 'run_finished', kind: 'status' });
     }
   } catch (error) {
-    openAiJsonError(res, 500, error instanceof Error ? error.message : String(error), 'agentdock_run_error');
+    respondOpenAiRunError(res, error);
   }
 }
 
@@ -502,24 +554,25 @@ async function handleNonStreaming(
   externalService: ExternalService,
   parsed: ParsedOpenAiChatCompletion,
   res: ServerResponse,
+  context: ExternalRequestContext,
 ) {
   let created: ExternalRunCreateResponse;
   try {
-    created = await externalService.createRun(parsed.externalRun);
+    created = await externalService.createRun(parsed.externalRun, context);
   } catch (error) {
-    openAiJsonError(res, 500, error instanceof Error ? error.message : String(error), 'agentdock_run_error');
+    respondOpenAiRunError(res, error);
     return;
   }
   const started = Date.now();
   const timeoutMs = 10 * 60 * 1000;
   // Poll the task row only; hydrating the full thread snapshot per poll costs
   // O(messages) on every tick, so it happens once after the run goes terminal.
-  let task = await externalService.getRunStatus(created.run_id);
+  let task = await externalService.getRunStatus(created.run_id, context);
   while (!isTerminalAgentTaskStatus(task?.status) && Date.now() - started < timeoutMs) {
     await new Promise((resolve) => setTimeout(resolve, 500));
-    task = await externalService.getRunStatus(created.run_id);
+    task = await externalService.getRunStatus(created.run_id, context);
   }
-  const snapshot = await externalService.getRunSnapshot(created.run_id);
+  const snapshot = await externalService.getRunSnapshot(created.run_id, context);
   if (!isTerminalAgentTaskStatus(snapshot.task?.status)) {
     openAiJsonError(res, 504, 'OpenAI-compatible chat completion timed out waiting for the agent run.', 'run_timeout');
     return;
@@ -581,4 +634,28 @@ function replayOpenAiRunMessages(adapter: OpenAiChatCompletionStreamAdapter, sna
       toolCall: message.toolCall as DesktopBridgeEvent['toolCall'],
     });
   }
+}
+
+function respondOpenAiRunError(res: ServerResponse, error: unknown) {
+  if (error instanceof ExternalPermissionPolicyError) {
+    openAiJsonError(res, error.status, error.message, error.code);
+    return;
+  }
+  if (error instanceof ExternalPrincipalError) {
+    openAiJsonError(res, error.status, error.message, error.code);
+    return;
+  }
+  if (error instanceof ExternalExecutionModeError) {
+    openAiJsonError(res, error.status, error.message, error.code);
+    return;
+  }
+  if (error instanceof ExecutionAuthorityError) {
+    openAiJsonError(res, error.statusCode, error.message, error.code);
+    return;
+  }
+  if (error instanceof RequestValidationError) {
+    openAiJsonError(res, 400, error.message, 'invalid_request_error');
+    return;
+  }
+  openAiJsonError(res, 500, error instanceof Error ? error.message : String(error), 'agentdock_run_error');
 }

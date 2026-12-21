@@ -3,20 +3,25 @@ import { useTranslation } from 'react-i18next';
 import { Button, Card, Input, Modal, PageHeader } from '@/components/ui';
 import type { MeshNode, TailscalePeer } from '@cc/superai-contracts';
 import type { TailscaleConnection } from '@cc/superai-contracts/mesh-onboarding';
+import {
+  clearMeshAdminToken,
+  getMeshAdminToken,
+  setMeshAdminToken,
+} from '@cc/core-sdk/runtime';
 import { OnboardingDialog } from './OnboardingDialog';
 import { useMesh } from './useMesh';
 
 function AdminTokenCard({ onTokenChange }: { onTokenChange: () => void }) {
   const { t } = useTranslation();
   const [tokenInput, setTokenInput] = useState('');
-  const [hasToken, setHasToken] = useState(() => Boolean(localStorage.getItem('agentdock_mesh_token') || localStorage.getItem('agentdock_token')));
+  const [hasToken, setHasToken] = useState(() => Boolean(getMeshAdminToken()));
   const [isEditing, setIsEditing] = useState(false);
 
   const handleSave = (e?: React.FormEvent) => {
     e?.preventDefault();
     const trimmed = tokenInput.trim();
     if (trimmed) {
-      localStorage.setItem('agentdock_mesh_token', trimmed);
+      setMeshAdminToken(trimmed);
       setHasToken(true);
       setIsEditing(false);
       setTokenInput('');
@@ -25,7 +30,7 @@ function AdminTokenCard({ onTokenChange }: { onTokenChange: () => void }) {
   };
 
   const handleClear = () => {
-    localStorage.removeItem('agentdock_mesh_token');
+    clearMeshAdminToken();
     setHasToken(false);
     setIsEditing(false);
     setTokenInput('');

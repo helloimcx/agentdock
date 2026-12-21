@@ -8,8 +8,10 @@ import type { DesktopProjectConfig, RuntimeConfigState } from '../../packages/co
 import {
   DEFAULT_SANDBOX_STATE_HOST_ROOT_ENV,
   defaultOpenSandboxServerUrl,
+  describeSandboxCapabilities,
   normalizeSandboxLaunchConfig,
   resolveSandboxStateHostPath,
+  sanitizePathSegment,
   sandboxProxyLaunchEnv,
 } from '../../apps/daemon/src/sandbox/sandbox-config.js';
 import { toLocalCoreProjectConfig } from '../../apps/daemon/src/router/workspace-route-config.js';
@@ -68,6 +70,7 @@ test('sandbox config normalizes project scoped Pi defaults', () => {
     });
 
     assert.equal(sandbox?.enabled, true);
+    assert.equal(sandbox?.providerId, 'opensandbox-default');
     assert.equal(sandbox?.serverUrl, 'http://127.0.0.1:8080');
     assert.equal(sandbox?.image, 'agentdock/pi-acp:local');
     assert.equal(sandbox?.transport, 'http-ndjson');
@@ -75,6 +78,12 @@ test('sandbox config normalizes project scoped Pi defaults', () => {
     assert.equal(sandbox?.lifecycle, 'per_thread');
     assert.equal(sandbox?.idleSeconds, 900);
     assert.equal(sandbox?.warmPoolSize, 0);
+    assert.deepEqual(sandbox?.sandboxCapabilities, {
+      credentialIsolation: false,
+      warmPool: false,
+      configuredWarmPoolSize: 0,
+      effectiveWarmPoolSize: 0,
+    });
     assert.equal(sandbox?.workspaceMountPath, '/workspace');
     assert.equal(sandbox?.stateMountPath, '/agent-state');
     assert.deepEqual(sandbox?.stateMount, {
@@ -91,8 +100,109 @@ test('sandbox config normalizes project scoped Pi defaults', () => {
     assert.deepEqual(sandbox?.runtimeArgs, []);
     assert.equal(sandbox?.runtimeEnv.PI_CODING_AGENT_DIR, '/agent-state/pi');
     assert.equal(sandbox?.runtimeEnv.PI_ACP_PI_COMMAND, '/usr/local/bin/pi');
-    assert.equal(sandbox?.runtimeEnv.OPENAI_API_KEY, 'secret');
+    assert.equal(sandbox?.runtimeEnv.OPENAI_API_KEY, undefined);
+    assert.equal(JSON.stringify(sandbox).includes('"secret"'), false);
+    assert.equal(JSON.stringify(sandboxProxyLaunchEnv(sandbox!)).includes('"secret"'), false);
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('legacy non-durable sandbox config keeps explicit provider credential exposure marked', () => {
+  const root = mkdtempSync(join(tmpdir(), 'agentdock-sandbox-legacy-'));
+  try {
+    const legacyState = {
+      ...configState(join(root, 'runtime', 'config.toml')),
+      databasePath: '',
+    };
+    const sandbox = normalizeSandboxLaunchConfig({
+      configState: legacyState,
+      project: project({ enabled: true }),
+      launchConfig: launchConfig(),
+    });
+    assert.ok(sandbox);
+    assert.equal(sandbox.runtimeEnv.OPENAI_API_KEY, 'secret');
+    assert.equal(sandbox.sandboxCapabilities?.credentialIsolation, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('sandbox config carries the resolved provider identity', () => {
+  const root = mkdtempSync(join(tmpdir(), 'agentdock-sandbox-provider-'));
+  try {
+    const state = configState(join(root, 'runtime', 'config.toml'));
+    state.config = {
+      projects: [],
+      sandbox_providers: [{
+        id: 'team-opensandbox',
+        type: 'opensandbox',
+        name: 'Team OpenSandbox',
+        server_url: 'https://sandbox.example.test',
+        api_key_env: 'TEAM_OPEN_SANDBOX_KEY',
+      }],
+    };
+    const sandbox = normalizeSandboxLaunchConfig({
+      configState: state,
+      project: project({ enabled: true, provider_id: 'team-opensandbox' }),
+      launchConfig: launchConfig(),
+    });
+
+    assert.equal(sandbox?.providerId, 'team-opensandbox');
+    assert.equal(sandbox?.provider, 'opensandbox');
+    assert.equal(sandbox?.serverUrl, 'https://sandbox.example.test');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('sandbox capabilities report unsupported warm pool and explicit legacy credential exposure', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'agentdock-sandbox-capabilities-'));
+  const originalFetch = globalThis.fetch;
+  try {
+    const sandbox = normalizeSandboxLaunchConfig({
+      configState: configState(join(root, 'runtime', 'config.toml')),
+      project: project({ enabled: true, warm_pool_size: 3 }),
+      launchConfig: launchConfig(),
+    });
+    assert.equal(sandbox?.warmPoolSize, 3);
+    assert.equal(sandbox?.sandboxCapabilities?.warmPool, false);
+    assert.equal(sandbox?.sandboxCapabilities?.configuredWarmPoolSize, 3);
+    assert.equal(sandbox?.sandboxCapabilities?.effectiveWarmPoolSize, 0);
+    assert.equal(sandbox?.sandboxCapabilities?.credentialIsolation, false);
+
+    const capabilities = describeSandboxCapabilities({
+      projects: [{
+        ...project({ enabled: true, warm_pool_size: 3 }),
+        name: 'warm-project',
+      }],
+    });
+    assert.equal(capabilities.warmPool, false);
+    assert.equal(capabilities.configuredWarmPoolSize, 3);
+    assert.equal(capabilities.effectiveWarmPoolSize, 0);
+    assert.equal(capabilities.credentialIsolation, false);
+    assert.match(capabilities.warnings.join('\n'), /warm_pool_size=3 is reserved and unsupported/);
+    assert.match(capabilities.warnings.join('\n'), /credentialIsolation=false/);
+
+    globalThis.fetch = (async () => new Response('{}', { status: 200 })) as typeof fetch;
+    const diagnostics = await runDeploymentDiagnostics({
+      config: {
+        deployment_profile: 'desktop',
+        projects: [{
+          ...project({ enabled: true, warm_pool_size: 3 }),
+          name: 'warm-project',
+        }],
+      },
+      env: {},
+    });
+    const warmPool = diagnostics.checks.find((check) => check.id === 'sandbox.warm-pool');
+    const isolation = diagnostics.checks.find((check) => check.id === 'sandbox.credential-isolation');
+    assert.equal(warmPool?.status, 'warn');
+    assert.match(warmPool?.summary || '', /reserved and ignored/);
+    assert.equal(isolation?.status, 'warn');
+    assert.match(isolation?.summary || '', /credentialIsolation=false/);
+  } finally {
+    globalThis.fetch = originalFetch;
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -196,12 +306,28 @@ test('workspace route launches sandbox proxy when sandbox is enabled', () => {
     assert.equal(route.sandbox?.proxyCwd, join(root, 'runtime'));
     assert.equal(route.sandbox?.image, 'agentdock/pi-acp:local');
     assert.equal(JSON.parse(route.env.AGENTDOCK_SANDBOX_CONFIG).image, 'agentdock/pi-acp:local');
+    assert.equal(JSON.parse(route.env.AGENTDOCK_SANDBOX_CONFIG).providerId, 'opensandbox-default');
+    assert.equal(route.env.AGENTDOCK_SANDBOX_DB_PATH, join(root, 'runtime', 'local-core.db'));
+    assert.equal(route.sandbox?.runtimeEnv.AGENTDOCK_SANDBOX_DB_PATH, undefined);
+    assert.equal(route.sandbox?.runtimeEnv.OPENAI_API_KEY, undefined);
+    assert.equal(route.env.AGENTDOCK_SANDBOX_CONFIG.includes('secret'), false);
+    assert.equal(
+      buildOpenSandboxCreateInput(route.sandbox!, {}).env.AGENTDOCK_SANDBOX_DB_PATH,
+      undefined,
+    );
   } finally {
     if (previousUserDataDir !== undefined) {
       process.env.AI_WORKSTATION_USER_DATA_DIR = previousUserDataDir;
     }
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('sandbox path sanitizer rejects dot segments that could collapse state namespaces', () => {
+  assert.equal(sanitizePathSegment('.', 'project'), 'project');
+  assert.equal(sanitizePathSegment('..', 'run'), 'run');
+  assert.equal(sanitizePathSegment('...', 'fallback'), '...');
+  assert.equal(sanitizePathSegment('../escape', 'fallback'), '..-escape');
 });
 
 test('legacy sandbox image overrides without transport use the generic HTTP bridge', () => {

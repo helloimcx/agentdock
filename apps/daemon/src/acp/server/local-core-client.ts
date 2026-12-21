@@ -1,5 +1,5 @@
 import type { LocalCoreEvent } from '@cc/superai-contracts';
-import { request } from '../../cli/cli-helpers.js';
+import { request, withCliAuthorizationHeaders } from '../../cli/cli-helpers.js';
 
 export interface LocalCoreClientOptions {
   baseUrl: string;
@@ -101,7 +101,7 @@ export class LocalCoreApiClient {
   private async readEventStream(controller: AbortController, handlers: LocalCoreStreamHandlers) {
     const response = await this.fetchImpl(`${this.options.baseUrl}/events`, {
       signal: controller.signal,
-      headers: { Accept: 'text/event-stream' },
+      headers: withCliAuthorizationHeaders({ Accept: 'text/event-stream' }),
     });
     if (!response.ok || !response.body) {
       throw new Error(`Local AI Core event stream failed: HTTP ${response.status}`);

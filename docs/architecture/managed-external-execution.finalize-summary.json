@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/managed-external-execution.workflow.json",
+    "sha256": "53c0fe616684e742ebdafa0c83ba6c72c67d699cefc0ad4805272c69dcc55372",
+    "bytes": 16649
+  },
+  "artifact": {
+    "path": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/managed-external-execution.html",
+    "sha256": "dbd18833005ec4e767bcc4dd8e59d40c8ac989d2b251b08367d274c077b8635a",
+    "bytes": 836994
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/managed-external-execution.finalize.json",
+    "summaryReceipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/managed-external-execution.finalize-summary.json",
+    "browserCheckReceipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/managed-external-execution.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.4.0",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.4.0",
+    "severity": "normal",
+    "summary": "Ships offline Direct Edit, four hand-drawn presets, Direction 1 icons, .pptx/.excalidraw export, Big-3 layout upgrades, and Kotlin/TS fixes.",
+    "checkedAt": "2026-12-20T06:02:29.811Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.4.0. A previous check at 2026-12-20T06:02:29.811Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.4.0. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:559015d0ad1e863ad381d6fe42c0b7362a966a5d3ac41b161681603213dfa799"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1557,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

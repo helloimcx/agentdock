@@ -11,10 +11,18 @@ import {
 } from '../shared/launch-utils.js';
 
 export function materializePiProviderConfig(input: AgentLaunchResolverInput): Record<string, string> {
+  if (isSandboxProject(input.project)) {
+    return {};
+  }
   return {
     ...collectPiProviderEnv(input.providers),
     ...writePiProviderRuntimeConfig(input),
   };
+}
+
+function isSandboxProject(project: AgentLaunchResolverInput['project']): boolean {
+  const sandbox = (project.agent?.options as { sandbox?: { enabled?: boolean } } | undefined)?.sandbox;
+  return Boolean(sandbox?.enabled);
 }
 
 export function collectPiProviderEnv(providers: DesktopProviderConfig[]) {

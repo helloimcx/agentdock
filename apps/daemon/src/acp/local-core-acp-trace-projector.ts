@@ -1,6 +1,7 @@
 import type { LocalCoreTraceStore } from './store/trace-store.js';
 import type { TokenUsage, RunSpan } from '@cc/superai-contracts';
 import { redactSecrets } from './store/utils.js';
+import type { ObservedAcpToolEvent } from './local-core-acp-observed-operations.js';
 
 export type { TokenUsage };
 
@@ -9,10 +10,12 @@ const MAX_PAYLOAD_CHARS = 20000;
 
 export class AcpTraceProjector {
   private activeRunSpans = new Map<string, Map<string, string>>(); // runId -> (key -> spanId)
+  private activeToolCalls = new Map<string, { runId: string; toolName: string; callId: string }>();
 
   constructor(
     private readonly traceStore: LocalCoreTraceStore,
     private readonly onUsageRecorded?: (runId: string, modelName: string, usage: TokenUsage) => void,
+    private readonly onObservedTool?: (event: ObservedAcpToolEvent) => void,
   ) {}
 
   startRun(runId: string): string {
@@ -100,6 +103,10 @@ export class AcpTraceProjector {
 
     const key = callId ? `tool:${callId}` : `tool:${toolName}:${span.id}`;
     keyMap.set(key, span.id);
+    if (callId) {
+      this.activeToolCalls.set(span.id, { runId, toolName, callId });
+      this.onObservedTool?.({ runId, toolName, callId, status: 'running' });
+    }
     return span;
   }
 
@@ -117,7 +124,7 @@ export class AcpTraceProjector {
   onToolCallEnd(
     runId: string,
     toolName: string,
-    status: 'completed' | 'failed' = 'completed',
+    status: 'completed' | 'failed' | 'unknown' = 'completed',
     output?: unknown,
     callId?: string
   ): RunSpan | undefined {
@@ -148,9 +155,19 @@ export class AcpTraceProjector {
 
     const sanitizedOutput = sanitizePayload(output);
     const updated = this.traceStore.updateSpan(spanId, {
-      status,
+      status: status === 'completed' ? 'completed' : 'failed',
       outputJson: sanitizedOutput || null,
     });
+    const toolCall = this.activeToolCalls.get(spanId);
+    if (toolCall) {
+      this.activeToolCalls.delete(spanId);
+      this.onObservedTool?.({
+        runId: toolCall.runId,
+        toolName: toolCall.toolName,
+        callId: toolCall.callId,
+        status,
+      });
+    }
 
     return updated;
   }
@@ -183,6 +200,16 @@ export class AcpTraceProjector {
 
     for (const [, spanId] of keyMap.entries()) {
       this.traceStore.updateSpan(spanId, { status });
+    }
+    for (const [spanId, toolCall] of this.activeToolCalls) {
+      if (toolCall.runId !== runId) continue;
+      this.activeToolCalls.delete(spanId);
+      this.onObservedTool?.({
+        runId: toolCall.runId,
+        toolName: toolCall.toolName,
+        callId: toolCall.callId,
+        status: status === 'completed' ? 'completed' : 'unknown',
+      });
     }
 
     this.activeRunSpans.delete(runId);

@@ -12,6 +12,7 @@ import process from 'node:process';
 import type { AutomationService } from '../../automation/automation-service.js';
 import type { LocalCoreAcpStore } from '../../acp/local-core-acp-store.js';
 import { createAnthropicSandboxRunner } from '../../automation/scripts/anthropic-sandbox-runner.js';
+import { publicAutomationDefinition } from '../../automation/public-automation.js';
 import { json, readJsonBody, type RouteHandler } from '../server-helpers.js';
 import { RequestValidationError, validateBody, type BodySchema } from '../request-validation.js';
 
@@ -38,7 +39,9 @@ export function registerUnifiedAutomationHandlers(map: Map<string, RouteHandler>
   map.set('automations.list', async (_route, _req, res, url) => {
     const workspaceId = requiredWorkspace(url);
     const channelId = url.searchParams.get('channel_id') || undefined;
-    json(res, 200, { automations: automations.list(workspaceId, undefined, channelId) });
+    json(res, 200, {
+      automations: automations.list(workspaceId, undefined, channelId).map(publicAutomationDefinition),
+    });
   });
   map.set('automations.create', async (_route, req, res) => {
     const body = await strictBody<AutomationCreateInput>(req, {
@@ -46,10 +49,10 @@ export function registerUnifiedAutomationHandlers(map: Map<string, RouteHandler>
       activation: { kind: 'object', required: true }, condition: { kind: 'object', required: true },
       action: { kind: 'object', required: true }, delivery: { kind: 'object', required: true }, policies: { kind: 'object', required: true },
     });
-    json(res, 200, automations.create(body));
+    json(res, 200, publicAutomationDefinition(automations.create(body)));
   });
   map.set('automation.get', async (route, _req, res, url) => {
-    json(res, 200, requireAutomation(automations, automationId(route), requiredWorkspace(url)));
+    json(res, 200, publicAutomationDefinition(requireAutomation(automations, automationId(route), requiredWorkspace(url))));
   });
   map.set('automation.update', async (route, req, res, url) => {
     requireAutomation(automations, automationId(route), requiredWorkspace(url));
@@ -57,7 +60,7 @@ export function registerUnifiedAutomationHandlers(map: Map<string, RouteHandler>
       title: 'string', enabled: 'boolean', activation: 'object', condition: 'object', action: 'object', delivery: 'object', policies: 'object',
     });
     if (Object.keys(body).length === 0) throw new RequestValidationError('Request body must update at least one writable Automation field.');
-    json(res, 200, automations.update(automationId(route), body));
+    json(res, 200, publicAutomationDefinition(automations.update(automationId(route), body)));
   });
   map.set('automation.delete', async (route, _req, res, url) => {
     requireAutomation(automations, automationId(route), requiredWorkspace(url));

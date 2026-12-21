@@ -35,6 +35,8 @@ function mapRow(row: SubmissionRow): ThreadSubmission {
 }
 
 export class LocalSubmissionStore {
+  private readonly hasCanonicalRunsTable: boolean;
+
   constructor(private readonly db: DatabaseSync) {
     db.exec(`CREATE TABLE IF NOT EXISTS thread_submissions (
       id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, request_id TEXT NOT NULL, operation_kind TEXT NOT NULL, runtime_type TEXT NOT NULL,
@@ -44,6 +46,9 @@ export class LocalSubmissionStore {
       UNIQUE(thread_id, operation_kind, request_id));
       CREATE INDEX IF NOT EXISTS idx_thread_submissions_pending ON thread_submissions(status, thread_id);
       CREATE TABLE IF NOT EXISTS run_final_results (run_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, content TEXT NOT NULL, message_id TEXT, updated_at TEXT NOT NULL);`);
+    this.hasCanonicalRunsTable = Boolean(
+      db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'runs'").get(),
+    );
   }
 
   admit(input: { threadId: string; requestId?: string; operationKind?: string; runtimeType?: string; payload: unknown; identity?: unknown }, effects: (submission: ThreadSubmission) => { messageId?: string; taskId?: string; runId?: string }) {
@@ -72,9 +77,62 @@ export class LocalSubmissionStore {
       throw error;
     }
   }
+  attachPreAdmitted(
+    input: {
+      threadId: string;
+      requestId: string;
+      operationKind: string;
+      runtimeType: string;
+      runId: string;
+      submissionId: string;
+    },
+    effects: (submission: ThreadSubmission) => { messageId?: string; taskId?: string },
+  ) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const row = this.db.prepare(`
+        SELECT * FROM thread_submissions
+        WHERE id = ? AND run_id = ? AND thread_id = ? AND operation_kind = ? AND request_id = ?
+      `).get(
+        input.submissionId,
+        input.runId,
+        input.threadId,
+        input.operationKind,
+        input.requestId,
+      ) as SubmissionRow | undefined;
+      if (!row) {
+        throw new SubmissionConflictError('Canonical admission does not match this thread submission.');
+      }
+      if (row.runtime_type !== input.runtimeType) {
+        throw new SubmissionConflictError('Canonical admission runtime does not match the thread runtime.');
+      }
+      const submission = mapRow(row);
+      if (row.message_id) {
+        this.db.exec('COMMIT');
+        return { submission, deduplicated: true };
+      }
+      const writes = effects(submission);
+      this.db.prepare('UPDATE thread_submissions SET message_id = ?, task_id = ?, updated_at = ? WHERE id = ?')
+        .run(writes.messageId ?? null, writes.taskId ?? null, new Date().toISOString(), row.id);
+      this.db.exec('COMMIT');
+      return {
+        submission: { ...submission, messageId: writes.messageId, taskId: writes.taskId },
+        deduplicated: false,
+      };
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
   get(id: string) {
     const row = this.db.prepare('SELECT * FROM thread_submissions WHERE id = ?').get(id) as SubmissionRow | undefined;
     return row ? mapRow(row) : undefined;
+  }
+  digestFor(id: string): string | undefined {
+    const row = this.db.prepare('SELECT digest FROM thread_submissions WHERE id = ?').get(id) as
+      | { digest: string }
+      | undefined;
+    return row?.digest;
   }
   lookup(input: { threadId: string; operationKind?: string; requestId: string; identity: unknown }) {
     const row = this.db.prepare('SELECT * FROM thread_submissions WHERE thread_id = ? AND operation_kind = ? AND request_id = ?').get(input.threadId, input.operationKind ?? 'message', input.requestId) as SubmissionRow | undefined;
@@ -101,9 +159,25 @@ export class LocalSubmissionStore {
     return rows.map(mapRow);
   }
   claim(id: string, bypassQueue = false) {
+    if (!this.hasCanonicalRunsTable) {
+      return this.db.prepare(`UPDATE thread_submissions SET status = 'dispatching', updated_at = ? WHERE id = ? AND status = 'pending'
+        AND (? OR NOT EXISTS (SELECT 1 FROM thread_submissions prior WHERE prior.thread_id = thread_submissions.thread_id
+          AND (prior.status IN ('dispatching', 'running') OR (prior.status = 'pending' AND prior.rowid < thread_submissions.rowid))))`).run(new Date().toISOString(), id, bypassQueue ? 1 : 0).changes === 1;
+    }
     return this.db.prepare(`UPDATE thread_submissions SET status = 'dispatching', updated_at = ? WHERE id = ? AND status = 'pending'
-      AND (? OR NOT EXISTS (SELECT 1 FROM thread_submissions prior WHERE prior.thread_id = thread_submissions.thread_id
-        AND (prior.status IN ('dispatching', 'running') OR (prior.status = 'pending' AND prior.rowid < thread_submissions.rowid))))`).run(new Date().toISOString(), id, bypassQueue ? 1 : 0).changes === 1;
+      AND (? OR NOT EXISTS (
+        SELECT 1 FROM thread_submissions prior
+        LEFT JOIN runs prior_run ON prior_run.id = prior.run_id
+        WHERE prior.thread_id = thread_submissions.thread_id
+          AND (
+            prior.status IN ('dispatching', 'running')
+            OR (
+              prior.status = 'pending'
+              AND prior.rowid < thread_submissions.rowid
+              AND COALESCE(prior_run.lifecycle_state, '') NOT IN ('waiting_dependency', 'needs_reconciliation')
+            )
+          )
+      ))`).run(new Date().toISOString(), id, bypassQueue ? 1 : 0).changes === 1;
   }
   finish(id: string, status: SubmissionStatus, result?: unknown, error?: string) {
     const previous = this.db.prepare('SELECT error FROM thread_submissions WHERE id=?').get(id) as { error: string | null } | undefined;

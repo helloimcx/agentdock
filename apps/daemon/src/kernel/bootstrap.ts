@@ -23,6 +23,8 @@ import type {
   ThreadKnowledgeAttachmentStore,
 } from '@cc/plugin-sdk';
 import { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
+import { migrateWeixinLegacyCredentials } from '../channel/weixin/config.js';
+import type { WeixinSecretStore } from '../channel/weixin/types.js';
 import { LocalCoreCapabilityRegistry } from './capability-registry.js';
 
 import { LocalCoreDiagnostics } from './diagnostics.js';
@@ -219,6 +221,16 @@ export function bootstrapLocalCoreRuntime(options: {
     disabledPluginIds,
   });
   const store = new LocalCoreAcpStore(options.userDataPath);
+  const weixinSecretStore: WeixinSecretStore = store.secrets;
+  try {
+    migrateWeixinLegacyCredentials(
+      store.readRuntimeConfigPublic().config as DesktopConnectConfig | null | undefined,
+      weixinSecretStore,
+      options.log,
+    );
+  } catch {
+    options.log?.('localcore-weixin legacy credential migration skipped.');
+  }
   const localCoreAgentPlugin = kernel.plugins.get('builtin.agent-localcore-acp');
   if (!isAgentPlugin(localCoreAgentPlugin)) {
     throw new Error('Missing built-in LocalCore ACP agent plugin.');
@@ -228,11 +240,45 @@ export function bootstrapLocalCoreRuntime(options: {
   let weixinChannelRuntime!: ChannelRuntime;
   const channelPlugins = createRuntimeChannelPlugins({
     store,
+    weixinSecretStore,
     readConfig: async () => {
       const configState = store.readRuntimeConfig();
       return configState.config as DesktopConnectConfig | null | undefined;
     },
-
+    persistLarkQrCredentials: async (input) => {
+      const configState = store.readRuntimeConfig();
+      const next = JSON.parse(JSON.stringify(configState.config || { projects: [] }));
+      const projects = Array.isArray(next.projects) ? next.projects : [];
+      next.projects = projects;
+      const project = projects.find((entry: any) =>
+        String(entry?.workspace_id || entry?.name || '') === input.workspaceId,
+      );
+      if (!project) {
+        throw new Error(`Workspace "${input.workspaceId}" is not present in runtime config.`);
+      }
+      const platforms = Array.isArray(project.platforms) ? project.platforms : [];
+      project.platforms = platforms;
+      const targetInstanceId = String(input.instanceId || 'default').trim() || 'default';
+      let platform = platforms.find((entry: any) =>
+        entry?.type === 'lark'
+        && String(entry?.options?.instance_id || 'default').trim() === targetInstanceId,
+      );
+      if (!platform) {
+        platform = { type: 'lark', options: {} };
+        platforms.push(platform);
+      }
+      const options = platform.options && typeof platform.options === 'object' ? platform.options : {};
+      platform.options = {
+        ...options,
+        instance_id: targetInstanceId,
+        app_id: input.appId,
+        app_secret: input.appSecret,
+        card_actions: options.card_actions ?? true,
+        subscribed_events: options.subscribed_events || 'im.message.receive_v1 card.action.trigger',
+        subscribed_callbacks: options.subscribed_callbacks || 'card.action.trigger',
+      };
+      store.saveRuntimeConfig(next);
+    },
     getWorkspaceRouter: () => workspaceRouter,
     log: options.log,
   });

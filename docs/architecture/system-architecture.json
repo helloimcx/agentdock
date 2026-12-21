@@ -14,20 +14,26 @@
           "electron",
           "renderer",
           "core_api",
+          "auth_policy",
+          "secret_store",
           "kernel"
         ],
-        "note": "Electron 壳启动伴生 Core，React 渲染层通过 HTTP/SSE 驱动会话"
+        "note": "Electron 壳以主进程 token 启动伴生 Core；渲染层经认证的 HTTP/SSE 驱动会话，SecretStore 只暴露引用"
       },
       {
         "id": "agent-execution",
         "label": "Agent 会话与沙箱执行",
         "focus": [
           "kernel",
+          "execution_authority",
+          "context_orchestration",
+          "workspace_evidence",
           "acp_engine",
           "local_agents",
-          "opensandbox"
+          "opensandbox",
+          "sqlite"
         ],
-        "note": "Pi Durable writes stay Core-approved; remote Mesh workspaces expose host LAC through MCP while ordinary Shell remains node-bound."
+        "note": "Fenced Runs; batched ACP approval; child wake; shutdown park; Operation→Sandbox binding; per_thread reuse; markerless fail-closed."
       },
       {
         "id": "automation-channels",
@@ -144,7 +150,7 @@
       "id": "sqlite",
       "type": "database",
       "label": "SQLite 本地持久化",
-      "sublabel": "线程 · 调度 · outbox",
+      "sublabel": "线程 · context · sandbox",
       "pos": [
         560,
         120
@@ -172,7 +178,7 @@
       "id": "acp_engine",
       "type": "backend",
       "label": "ACP 会话运行时",
-      "sublabel": "会话管理 · 权限治理 · 桥接",
+      "sublabel": "显式权限 Operation · checkpoint",
       "pos": [
         790,
         295
@@ -214,7 +220,7 @@
       "id": "opensandbox",
       "type": "cloud",
       "label": "OpenSandbox 容器",
-      "sublabel": "隔离容器 · 状态挂载 · NDJSON",
+      "sublabel": "隔离容器 · 去凭证 · NDJSON",
       "pos": [
         980,
         320
@@ -231,7 +237,7 @@
       "sublabel": "配对 · Shell 授权",
       "pos": [
         560,
-        570
+        790
       ],
       "size": [
         160,
@@ -245,7 +251,7 @@
       "sublabel": "Mac / Linux / Windows / Termux",
       "pos": [
         980,
-        570
+        790
       ],
       "size": [
         180,
@@ -259,7 +265,7 @@
       "sublabel": "Private SQLite · bounded receipts",
       "pos": [
         980,
-        690
+        910
       ],
       "size": [
         180,
@@ -293,6 +299,76 @@
         190,
         70
       ]
+    },
+    {
+      "id": "auth_policy",
+      "type": "security",
+      "label": "认证与路由策略",
+      "sublabel": "Bearer · Cookie/CSRF",
+      "pos": [
+        330,
+        170
+      ],
+      "size": [
+        190,
+        64
+      ]
+    },
+    {
+      "id": "secret_store",
+      "type": "database",
+      "label": "SecretStore 密钥库",
+      "sublabel": "AES-256-GCM · 引用脱敏",
+      "pos": [
+        790,
+        600
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "execution_authority",
+      "type": "backend",
+      "label": "Canonical 执行账本",
+      "sublabel": "fenced lease · shutdown park",
+      "pos": [
+        560,
+        600
+      ],
+      "size": [
+        190,
+        64
+      ]
+    },
+    {
+      "id": "context_orchestration",
+      "type": "backend",
+      "label": "Context / Orchestrator",
+      "sublabel": "checkpoint · child wake · cancel",
+      "pos": [
+        240,
+        600
+      ],
+      "size": [
+        190,
+        64
+      ]
+    },
+    {
+      "id": "workspace_evidence",
+      "type": "database",
+      "label": "Workspace evidence",
+      "sublabel": "dispatcher capture · delivery gate",
+      "pos": [
+        560,
+        710
+      ],
+      "size": [
+        190,
+        64
+      ]
     }
   ],
   "boundaries": [
@@ -307,9 +383,14 @@
     },
     {
       "kind": "region",
-      "label": "AgentDock Daemon (本地服务进程 127.0.0.1:9831)",
+      "label": "AgentDock Daemon (本地服务进程 127.0.0.1:9831 · 默认强认证)",
       "wraps": [
         "core_api",
+        "auth_policy",
+        "secret_store",
+        "execution_authority",
+        "context_orchestration",
+        "workspace_evidence",
         "sqlite",
         "kernel",
         "acp_engine",
@@ -343,40 +424,52 @@
       "id": "electron-to-core",
       "from": "electron",
       "to": "core_api",
-      "label": "伴生拉起",
+      "label": "伴生拉起 · 注入 token",
       "variant": "dashed"
     },
     {
       "id": "renderer-to-core",
       "from": "renderer",
       "to": "core_api",
-      "label": "REST & SSE",
+      "label": "REST/SSE · Bearer 或会话 Cookie",
+      "labelDx": -80,
       "variant": "emphasis"
     },
     {
       "id": "channels-to-core",
       "from": "channels",
       "to": "core_api",
-      "label": "Webhook 接入"
+      "label": "Webhook 哈希 / 能力鉴权"
     },
     {
       "id": "external-to-core",
       "from": "external_client",
       "to": "core_api",
-      "label": "API 调用 · Webhook 触发"
+      "label": "外部 Bearer 主体 · 幂等请求"
+    },
+    {
+      "id": "core-to-auth",
+      "from": "core_api",
+      "to": "auth_policy",
+      "label": "路由鉴权",
+      "variant": "emphasis"
     },
     {
       "id": "core-to-kernel",
       "from": "core_api",
       "to": "kernel",
-      "label": "请求路由",
+      "label": "鉴权后请求路由",
       "variant": "emphasis"
     },
     {
       "id": "kernel-to-sqlite",
       "from": "kernel",
       "to": "sqlite",
-      "label": "状态持久化"
+      "label": "状态 · evidence · 有序迁移 001–010",
+      "labelAt": [
+        520,
+        248
+      ]
     },
     {
       "id": "kernel-to-acp",
@@ -410,11 +503,75 @@
       "label": "Core write approval"
     },
     {
+      "id": "kernel-to-execution",
+      "from": "kernel",
+      "to": "execution_authority",
+      "label": "Canonical Run 协调",
+      "variant": "emphasis"
+    },
+    {
+      "id": "execution-to-sqlite",
+      "from": "execution_authority",
+      "to": "sqlite",
+      "label": "runs / attempts / events · usage 结算",
+      "labelAt": [
+        810,
+        498
+      ]
+    },
+    {
+      "id": "kernel-to-secrets",
+      "from": "kernel",
+      "to": "secret_store",
+      "label": "密钥引用/脱敏"
+    },
+    {
       "id": "acp-to-sandbox",
       "from": "acp_engine",
       "to": "opensandbox",
-      "label": "NDJSON 桥接",
+      "label": "durable lifecycle · 去凭证 · NDJSON",
+      "labelAt": [
+        1080,
+        286
+      ],
       "variant": "emphasis"
+    },
+    {
+      "id": "acp-to-context",
+      "from": "acp_engine",
+      "to": "context_orchestration",
+      "label": "fenced projection · checkpoint",
+      "variant": "emphasis"
+    },
+    {
+      "id": "acp-to-execution",
+      "from": "acp_engine",
+      "to": "execution_authority",
+      "label": "显式许可批次 · Operation 先于审批卡 · 重启取消/停泊",
+      "variant": "emphasis"
+    },
+    {
+      "id": "context-to-execution",
+      "from": "context_orchestration",
+      "to": "execution_authority",
+      "label": "settle · wake"
+    },
+    {
+      "id": "execution-to-evidence",
+      "from": "workspace_evidence",
+      "to": "execution_authority",
+      "label": "completion evidence ref",
+      "variant": "emphasis"
+    },
+    {
+      "id": "acp-to-sqlite-sandbox",
+      "from": "acp_engine",
+      "to": "sqlite",
+      "label": "sandbox_resources · tombstone / capacity",
+      "labelAt": [
+        840,
+        220
+      ]
     },
     {
       "id": "core-to-mesh",
@@ -465,21 +622,26 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "多端接入与桌面外壳",
+      "title": "多端接入与认证边界",
       "items": [
-        "Electron 仅负责桌面窗口生命周期与伴生 AgentDock Daemon 拉起",
-        "React 19 渲染端通过 Core SDK 访问 REST API 与实时 SSE 流",
-        "内置原生飞书与企业微信渠道网关，开放 Webhook 事件驱动"
+        "Electron 主进程在启动前预生成/校验 owner-only secrets.key 与 0600 api-token，并以 AGENTDOCK_API_TOKEN_FILE/AGENTDOCK_SECRETS_KEY_FILE 注入伴生 Daemon；渲染端不接触凭证",
+        "默认要求认证：REST/CLI/SDK 使用 Bearer，同源浏览器使用 HttpOnly 会话 Cookie + CSRF，CORS 仅允许精确来源",
+        "外部与 OpenAI 兼容入口绑定认证主体；服务端权限策略可被请求收窄，但不可被放大"
       ]
     },
     {
       "dot": "emerald",
       "title": "AgentDock Daemon 核心层",
       "items": [
-        "统一管理 Workspace 隔离、Thread 线程、Run 执行与工件产物",
-        "工作区列表逐项解析；路由失败只标记该条目不可用，并附原因",
-        "确定性技能路由引擎（Skill Router）、权限动态继承与开放式 Monitor 事件源（行情 / Webhook）",
-        "内置 SQLite 本地持久化与工作区会话状态管理"
+        "统一管理 Workspace、Thread、Run 与 ACP 会话；工作区列表逐项解析，路由失败只标记该条目不可用",
+        "Migration 001–010 在单 IMMEDIATE 事务中校验 checksum；真实双连接锁竞争在 busy_timeout 内等待或零残留失败关闭；migration 009 新增 context_projections 与 run_relationships，migration 010-operation-sandbox-binding 为 tool_operations 增加 sandbox_resource_id 与部分索引；SecretStore 以 AES-256-GCM 保存密钥引用，API 与日志只返回脱敏信息",
+        "managed Run 由 runs / run_attempts / run_events 的 lease、epoch fencing 与活跃续租驱动；并发显式 ACP permission 在短窗口合并为一个 fenced Operation batch，审批卡仅在意图持久化后逐张发出，全部决定并通过批次校验后才释放 transport；展示/解析写入需过 Run/Attempt/epoch/owner/boot/lease 围栏；重启取消未派发审批、将已派发/运行中 Run 停泊为 needs_reconciliation；优雅关闭先排空 sweep/Operation，再停泊 owned active Run 并停止心跳；queued/waiting_dependency 保留",
+        "managed/observed Operation 解析并持久化 sandbox_resource_id（显式优先，否则活跃 Run 绑定或线程/工作区/主体匹配），operation.intent 与 operation.state_changed 事件携带该 ID；Sandbox destroy 与未确认取消阻塞按该列或匹配 Run 过滤，保护 per_thread 资源上的活跃/未知 Operation",
+        "managed external 可声明 acceptance.required_verifications 并纳入幂等摘要；完成事务要求每类最新验证 passed、Workspace manifest 对齐且满足工件约束，否则以 RUN_ACCEPTANCE_NOT_SATISFIED 回滚",
+        "终态与对账放弃在同一事务结算 usage reservations（known→applied，pending→unknown 而非 0）；managed dispatch 创建 request-keyed prompt reservation，orchestrator 依据 cost_events 事务创建/结算 child budget（缺失 usage 为 unknown）",
+        "AGENTDOCK_MANAGED_ROUTE_ALLOWLIST 默认 external；RouteOwnershipGuard 按 thread 串行准入并阻止活动 Run 跨模式切换；external/ACP/Automation/Scheduler/Butler/Pi Durable/Mesh 使用显式外层→内层身份映射",
+        "ContextProjection 在 dispatch 前写入 fenced projection，ACP 只对匹配 active Attempt 的投影前置 bounded NON-AUTHORITATIVE checkpoint（原始 contentParts 不变，异常回退 raw prompt）；RunOrchestrator 已接入子 Run 结算、父 Run wait→queued 唤醒、启动 reconcileTerminalChildren、递归取消与 child budget，write child 缺 merge validator 或非 serial 时 fail-closed；无自主 child-spawn 生产调用方",
+        "GET /diagnostics/metrics 从权威 Run 事件与 sandbox 资源派生队列时长、活跃/过期租约、lease loss、未知 Operation、最老停泊 Run、Sandbox ready/reclaim/orphan 与单成功任务成本；不使用 Run/principal 标签"
       ]
     },
     {
@@ -487,9 +649,13 @@
       "title": "执行环境与安全沙箱",
       "items": [
         "ACP 协议运行时解耦多种本地模型（Codex/Claude/Pi/Hermes）",
-        "支持基于 OpenSandbox 的云端安全隔离容器与状态持久挂载",
-        "定时调度器打通自动化执行与渠道消息流式结果主动投递",
-        "Core ACP 按任务续租 Android 亮屏并反馈"
+        "定时调度与渠道投递沿用持久 outbox 单一权威；managed 外部 SSE 无游标初连发 snapshot，Last-Event-ID 重连直放 event；游标越界/溢出发对齐新 snapshot 的 resync_required，慢客户端有界缓冲并最终断开",
+        "OpenSandbox 启动在配置 AGENTDOCK_SANDBOX_DB_PATH 迁移数据库时经 SandboxManager 使用 durable resource controller；operator HTTP 提供 list/get/reconcile/GC（apply 显式、默认 dry-run，跳过 unknown 与未决创建）；create 写入 agentdockProviderInstance，观测保留 marker；markerless create/lookup/observe/preflight-destroy 与 cross-instance/provider 标记均 fail-closed 停放 unknown（SANDBOX_PROVIDER_IDENTITY_MISMATCH / SANDBOX_PROVIDER_ID_MISMATCH），不删除也不释放容量；per_thread（stateScope 非 run）复用线程级稳定资源并剥离 runId env/metadata，独占线程绑定串行并发 Run 且拒绝跨工作区/主体，清理 reconcile 后释放租约而非销毁，per_run 保持隔离并在确认删除后 tombstone；provider 报告 confirmedDestroy=true、detectsProviderReplacement=false，未确认删除保留状态与容量",
+        "Workspace evidence（migration 008）在 managed Run 完成时捕获 manifest，并在投递意图携带 binding 时执行当前版本/工件钉选校验；stale Workspace 仅允许显式非空且钉选到该版本的 artifact_ids/artifactIds；证据 HTTP 已接线，自动 verification/artifact 生产者仍未接线",
+        "并发显式 managed ACP permission 在短窗口合并为一个 fenced Operation batch + approval：审批卡仅在意图持久化后逐张发出，展示/解析写入需过权威 fence，全部成员决定并通过批次校验后才在 dispatchBatch provider 回调内释放 transport；拒绝/取消/fence 丢失/transport close/resume 失败均阻止释放；auto-approved（bypassPermissions/remember-all/自动审批）与 Mesh lookup 仍为 observed-only（observationMode=observed，toolReplaySafe=false）；重启取消未派发 waiting_approval/accepted，已派发/运行转 unknown+needs_reconciliation；无自主多工具派发/重放",
+        "/external/runs/:runId 的 operations、reconciliation-cases 与 approvals resolve HTTP 已接线；completed/failed/canceled 终止屏障同时拒绝未决 observed/ managed Operations、批次与对账 case，cancel 同事务先关闭活跃 observed 投影；ACP binding 为内存态，外部非本地审批无法释放 live ACP transport，也无主动过期 sweeper",
+        "Managed/durable sandbox 在 launch/create env、参数与控制面配置边界剥离 provider 与自定义控制面凭证并拒绝字面凭据参数，sandbox 模式下抑制 Pi/Hermes host-only provider materialization；legacy OpenSandbox 仍可能 materialize provider key。credentialIsolation=false 因无 run-scoped model proxy，managed model calls fail closed；warm_pool_size 仅保留配置并产生告警",
+        "确定性评估 harness 仍为独立测试工具；ContextProjection 与 RunOrchestrator 已接入 live ACP/dispatcher（无自主 child spawn），usage reservation 由 managed dispatch 与 child budget 创建且无通用公开创建路由；无 PostgreSQL 适配器（[N/A]），真实 provider 故障注入为 [BLOCKED]"
       ]
     }
   ]

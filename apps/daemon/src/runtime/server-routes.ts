@@ -1,8 +1,13 @@
 import { parseButlerRoute, type ButlerRoute } from './butler-routes.js';
+import { parseExternalRoute, type ExternalRoute } from './external-routes.js';
 
 export type LocalAiCoreRoute =
   | ButlerRoute
+  | ExternalRoute
   | { name: 'health' }
+  | { name: 'auth.session.get' }
+  | { name: 'auth.session.create' }
+  | { name: 'auth.session.delete' }
   | { name: 'runtime.status' }
   | { name: 'runtime.service.start' }
   | { name: 'runtime.service.stop' }
@@ -78,6 +83,7 @@ export type LocalAiCoreRoute =
 
   | { name: 'runs.trace.get'; runId: string }
   | { name: 'runs.spans.list'; runId: string }
+  | { name: 'runs.evidence.get'; runId: string }
   | { name: 'costs.summary' }
   | { name: 'costs.events' }
   | { name: 'costs.top-runs' }
@@ -150,11 +156,19 @@ export type LocalAiCoreRoute =
   | { name: 'diagnostics.errors' }
   | { name: 'diagnostics.doctor' }
   | { name: 'diagnostics.deployment' }
+  | { name: 'diagnostics.metrics' }
   | { name: 'plugins.diagnostics' }
   | { name: 'workspace.streaming-probe'; workspaceId: string }
-  | { name: 'external.project.ensure' }
-  | { name: 'external.run.create' }
-  | { name: 'external.run.events'; runId: string }
+  | { name: 'sandbox.resources.list' }
+  | { name: 'sandbox.garbage-collect' }
+  | { name: 'sandbox.resource.get'; resourceId: string }
+  | { name: 'sandbox.resource.reconcile'; resourceId: string }
+  | { name: 'evidence.workspace-versions.list' }
+  | { name: 'evidence.workspace-version.create' }
+  | { name: 'evidence.artifacts.create' }
+  | { name: 'evidence.artifact.get'; artifactId: string }
+  | { name: 'evidence.verifications.create' }
+  | { name: 'evidence.verification.delivery-check'; verificationId: string }
   | { name: 'openai.chat.completions' }
   | { name: 'events.stream' }
   | { name: 'platform.gateways.list'; platform: string }
@@ -176,6 +190,9 @@ const API_PREFIX = '/api/local/v1';
 
 const STATIC_LOCALCORE_ROUTES: Record<string, LocalAiCoreRoute> = {
   'GET /health': { name: 'health' },
+  'GET /auth/session': { name: 'auth.session.get' },
+  'POST /auth/session': { name: 'auth.session.create' },
+  'DELETE /auth/session': { name: 'auth.session.delete' },
   'GET /runtime': { name: 'runtime.status' },
   'POST /runtime/service/start': { name: 'runtime.service.start' },
   'POST /runtime/service/stop': { name: 'runtime.service.stop' },
@@ -189,6 +206,12 @@ const STATIC_LOCALCORE_ROUTES: Record<string, LocalAiCoreRoute> = {
   'POST /runtime/settings': { name: 'runtime.settings.save' },
   'GET /fs/directories': { name: 'fs.directories' },
   'POST /fs/directories': { name: 'fs.directories' },
+  'GET /sandboxes': { name: 'sandbox.resources.list' },
+  'POST /sandboxes/gc': { name: 'sandbox.garbage-collect' },
+  'GET /evidence/workspace-versions': { name: 'evidence.workspace-versions.list' },
+  'POST /evidence/workspace-versions': { name: 'evidence.workspace-version.create' },
+  'POST /evidence/artifacts': { name: 'evidence.artifacts.create' },
+  'POST /evidence/verifications': { name: 'evidence.verifications.create' },
 };
 
 export function parseLocalAiCoreRoute(method: string | undefined, path: string): LocalAiCoreRoute | null {
@@ -249,6 +272,8 @@ const SEGMENT_ROUTE_PARSERS: Record<string, SegmentRouteParser> = {
   costs: parseCostsRoute,
   budgets: parseBudgetsRoute,
   platforms: parsePlatformsRoute,
+  sandboxes: parseSandboxesRoute,
+  evidence: parseEvidenceRoute,
 };
 
 function parseAutomationActionRoute(method: string, automationId: string, action: string): LocalAiCoreRoute | null {
@@ -324,20 +349,6 @@ function parseAutomationScriptsRoute(method: string, segments: string[]): LocalA
 function parseOpenAiRoute(method: string, segments: string[]): LocalAiCoreRoute | null {
   if (method === 'POST' && segments.length === 3 && segments[1] === 'chat' && segments[2] === 'completions') {
     return { name: 'openai.chat.completions' };
-  }
-  return null;
-}
-
-function parseExternalRoute(method: string, segments: string[]): LocalAiCoreRoute | null {
-  if (method === 'POST' && segments.length === 2 && segments[1] === 'projects') {
-    return { name: 'external.project.ensure' };
-  }
-  if (method === 'POST' && segments.length === 2 && segments[1] === 'runs') {
-    return { name: 'external.run.create' };
-  }
-  if (method === 'GET' && segments.length === 4 && segments[1] === 'runs' && segments[3] === 'events') {
-    const runId = decodeURIComponent(segments[2] || '').trim();
-    return runId ? { name: 'external.run.events', runId } : null;
   }
   return null;
 }
@@ -491,17 +502,67 @@ function parseThreadsRoute(method: string, segments: string[]): LocalAiCoreRoute
 }
 
 
+const RUN_ACTION_ROUTES: Readonly<
+  Record<string, Readonly<Record<string, (runId: string) => LocalAiCoreRoute>>>
+> = {
+  POST: {
+    interrupt: (runId) => ({ name: 'run.interrupt', runId }),
+  },
+  GET: {
+    trace: (runId) => ({ name: 'runs.trace.get', runId }),
+    spans: (runId) => ({ name: 'runs.spans.list', runId }),
+    evidence: (runId) => ({ name: 'runs.evidence.get', runId }),
+  },
+};
+
 function parseRunsRoute(method: string, segments: string[]): LocalAiCoreRoute | null {
   const runId = segments.length >= 2 ? decodeURIComponent(segments[1] || '') : '';
-  if (!runId) return null;
-  if (method === 'POST' && segments.length === 3 && segments[2] === 'interrupt') {
-    return { name: 'run.interrupt', runId };
+  const action = RUN_ACTION_ROUTES[method]?.[segments[2] || ''];
+  if (!runId || segments.length !== 3 || !action) return null;
+  return action(runId);
+}
+
+function parseSandboxesRoute(method: string, segments: string[]): LocalAiCoreRoute | null {
+  const resourceId = segments.length >= 2 ? decodeURIComponent(segments[1] || '') : '';
+  if (!resourceId) return null;
+  if (method === 'GET' && segments.length === 2) {
+    return { name: 'sandbox.resource.get', resourceId };
   }
-  if (method === 'GET' && segments.length === 3 && segments[2] === 'trace') {
-    return { name: 'runs.trace.get', runId };
+  if (method === 'POST' && segments.length === 3 && segments[2] === 'reconcile') {
+    return { name: 'sandbox.resource.reconcile', resourceId };
   }
-  if (method === 'GET' && segments.length === 3 && segments[2] === 'spans') {
-    return { name: 'runs.spans.list', runId };
+  return null;
+}
+
+function parseEvidenceRoute(method: string, segments: string[]): LocalAiCoreRoute | null {
+  if (segments[1] === 'artifacts') return parseArtifactsRoute(method, segments);
+  if (segments[1] === 'verifications') return parseVerificationsRoute(method, segments);
+  return null;
+}
+
+function parseArtifactsRoute(method: string, segments: string[]): LocalAiCoreRoute | null {
+  if (segments.length === 2 && segments[1] === 'artifacts' && method === 'POST') {
+    return { name: 'evidence.artifacts.create' };
+  }
+  if (segments.length === 3 && segments[1] === 'artifacts' && method === 'GET') {
+    const artifactId = decodeURIComponent(segments[2] || '').trim();
+    return artifactId ? { name: 'evidence.artifact.get', artifactId } : null;
+  }
+  return null;
+}
+
+function parseVerificationsRoute(method: string, segments: string[]): LocalAiCoreRoute | null {
+  if (segments.length === 2 && segments[1] === 'verifications' && method === 'POST') {
+    return { name: 'evidence.verifications.create' };
+  }
+  if (method === 'GET'
+    && segments.length === 4
+    && segments[1] === 'verifications'
+    && segments[3] === 'delivery-check') {
+    const verificationId = decodeURIComponent(segments[2] || '').trim();
+    return verificationId
+      ? { name: 'evidence.verification.delivery-check', verificationId }
+      : null;
   }
   return null;
 }
@@ -798,6 +859,9 @@ function parseDiagnosticsRoute(method: string, segments: string[]): LocalAiCoreR
   }
   if (method === 'POST' && segments.length === 2 && segments[1] === 'doctor') {
     return { name: 'diagnostics.doctor' };
+  }
+  if (method === 'GET' && segments.length === 2 && segments[1] === 'metrics') {
+    return { name: 'diagnostics.metrics' };
   }
   return null;
 }

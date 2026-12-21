@@ -1,1 +1,2 @@
-export { LocalCoreAcpStore, redactSecrets } from './store/local-core-acp-store.js';
+export { LocalCoreAcpStore } from './store/local-core-acp-store.js';
+export { redactSecrets } from './store/utils.js';

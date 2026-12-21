@@ -232,7 +232,7 @@ export class SchedulerService extends EventEmitter {
         throw new Error(`No scheduler executor is available for delivery target "${job.platform}"`);
       }
       this.runLifecycle.markRunning(run.id);
-      const result = await executor.execute({ job, triggeredAt });
+      const result = await executor.execute({ job, triggeredAt, outerRunId: run.id });
       return this.runLifecycle.markSucceeded(job, run.id, result, !manual && job.triggerType === 'once');
     } catch (error) {
       const failed = this.runLifecycle.markFailed(job.id, run.id, error instanceof Error ? error.message : String(error));

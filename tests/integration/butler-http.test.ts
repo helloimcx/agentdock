@@ -108,7 +108,7 @@ test('real Butler HTTP and CLI delegate through ACP processes, persist facts, sc
   service = new ButlerService(store, router, { channels });
   router.setButlerThreadPredicate((threadId) => service.isButlerThread(threadId));
   const controller = new EventEmitter();
-  const server = new LocalAiCoreServer({ controller, store, workspaceRouter: router, butler: service } as any, { port: 0 });
+  const server = new LocalAiCoreServer({ controller, store, workspaceRouter: router, butler: service } as any, { port: 0, auth: { mode: 'off' } });
   try {
     await server.start();
     const base = `http://127.0.0.1:${(server as any).server.address().port}/api/local/v1`;

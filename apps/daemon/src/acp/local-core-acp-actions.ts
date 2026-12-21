@@ -7,6 +7,8 @@ import type { LocalCoreAcpStore } from './local-core-acp-store.js';
 import type { LocalCoreAcpSessionCoordinator } from './local-core-acp-session-coordinator.js';
 import type { LocalCoreAcpTransport } from './local-core-acp-transport.js';
 import { SubmissionConflictError, type SubmissionStatus } from './store/submission-store.js';
+import type { LocalCoreAcpManagedOperations } from './local-core-acp-managed-operations.js';
+import { OperationStateConflictError } from '../execution/operation-exports.js';
 
 export class LocalCoreAcpActions {
   constructor(private readonly options: {
@@ -14,6 +16,7 @@ export class LocalCoreAcpActions {
     eventBus: import('@cc/plugin-sdk').EventBus;
     sessions: LocalCoreAcpSessionCoordinator;
     transport: LocalCoreAcpTransport;
+    managedOperations?: LocalCoreAcpManagedOperations;
     threadAllowAll: Set<string>;
     emitBridge: (event: DesktopBridgeEvent) => void;
     resolveDurableWriteApproval?: (input: { threadId: string; approvalId: string; runId?: string; decision: string }) => Promise<{ runId: string; submissionId?: string; status?: SubmissionStatus; deduplicated?: boolean } | undefined>;
@@ -38,17 +41,17 @@ export class LocalCoreAcpActions {
       runId: options.expectedRunId, decision: content });
   }
 
-  private dispatchThreadAction(threadId: string, content: string, config: LocalCoreProjectConfig | undefined,
+  private async dispatchThreadAction(threadId: string, content: string, config: LocalCoreProjectConfig | undefined,
     options: SendThreadMessageOptions, identity: unknown) {
     const session = this.options.sessions.getSession(threadId);
     const pending = session?.currentRunId ? session.pendingPermissionByRun.get(session.currentRunId) : undefined;
     assertPermissionActionTarget(options, session, pending);
-    if (session && pending) return this.answerKeyedPermission(session, pending, threadId, content, options, identity);
+    if (session && pending) return await this.answerKeyedPermission(session, pending, threadId, content, options, identity);
     if (this.options.threadAllowAll.has(threadId) && isThreadAllowAllRevokeIntent(content)) return this.revokeThreadAllowAll(threadId, content);
-    return this.options.sendThreadMessage(threadId, content, config, { ...options, operationKind: 'action' });
+    return await this.options.sendThreadMessage(threadId, content, config, { ...options, operationKind: 'action' });
   }
 
-  private answerKeyedPermission(session: AcpSessionState, pending: RunningPermissionRequest, threadId: string,
+  private async answerKeyedPermission(session: AcpSessionState, pending: RunningPermissionRequest, threadId: string,
     content: string, options: SendThreadMessageOptions, identity: unknown) {
     const admission = this.options.store.submissions.admit({ threadId, requestId: options.requestId,
       operationKind: 'action', runtimeType: this.options.store.getThreadRow(threadId)?.agent_type,
@@ -56,7 +59,7 @@ export class LocalCoreAcpActions {
     }, () => ({}));
     if (!this.options.store.submissions.claim(admission.submission.id, true)) return { runId: session.currentRunId || '', submissionId: admission.submission.id, status: admission.submission.status, deduplicated: true };
     try {
-      const result = this.answerPendingPermission(session, pending, threadId, content);
+      const result = await this.answerPendingPermission(session, pending, threadId, content);
       this.options.store.submissions.finish(admission.submission.id, 'completed', result);
       return { ...result, submissionId: admission.submission.id, status: 'completed' as const, deduplicated: admission.deduplicated };
     } catch (error) {
@@ -65,7 +68,7 @@ export class LocalCoreAcpActions {
     }
   }
 
-  private answerPendingPermission(session: AcpSessionState, pending: RunningPermissionRequest, threadId: string, content: string): { runId: string; unavailableAction?: string } {
+  private async answerPendingPermission(session: AcpSessionState, pending: RunningPermissionRequest, threadId: string, content: string): Promise<{ runId: string; unavailableAction?: string }> {
     const action = String(content || '').trim().toLowerCase();
     const matched = pending.options.find((option) => option.normalizedAction === action || option.optionId === action);
     if (!matched) {
@@ -80,9 +83,16 @@ export class LocalCoreAcpActions {
       }
       throw new Error(`Unknown permission option: ${content}`);
     }
-    if (pending.approvalId) this.options.store.resolveApprovalRequest(pending.approvalId, {
-      status: matched.normalizedAction === 'deny' ? 'rejected' : 'approved', resolvedBy: 'local', resolution: matched.name || matched.optionId,
-    });
+    if (pending.approvalId && this.options.store.operations.isApprovalBound(pending.approvalId)) {
+      return await this.answerManagedPermission(session, pending, threadId, matched);
+    }
+    if (pending.approvalId) {
+      this.options.store.resolveApprovalRequest(pending.approvalId, {
+        status: matched.normalizedAction === 'deny' ? 'rejected' : 'approved',
+        resolvedBy: 'local',
+        resolution: matched.name || matched.optionId,
+      });
+    }
     if (matched.normalizedAction === 'allow all') {
       this.options.threadAllowAll.add(threadId);
       this.postAssistantNotice(threadId, session.bridgeSessionKey,
@@ -94,6 +104,63 @@ export class LocalCoreAcpActions {
     const runId = session.currentRunId || '';
     session.pendingPermissionByRun.delete(runId);
     this.options.emitBridge({ type: 'typing_start', sessionKey: session.bridgeSessionKey, replyCtx: runId });
+    return { runId };
+  }
+
+  private async answerManagedPermission(
+    session: AcpSessionState,
+    pending: RunningPermissionRequest,
+    threadId: string,
+    matched: RunningPermissionRequest['options'][number],
+  ): Promise<{ runId: string }> {
+    const approvalId = pending.approvalId!;
+    const managed = this.options.managedOperations;
+    if (!managed?.isManagedApproval(approvalId) || !session.currentRunId) {
+      throw new OperationStateConflictError(
+        'APPROVAL_BINDING_UNAVAILABLE',
+        `Approval ${approvalId} has no actionable managed tool binding.`,
+      );
+    }
+    const decision = matched.normalizedAction === 'deny'
+      ? 'deny'
+      : matched.normalizedAction === 'allow all'
+        ? 'allow_all'
+        : 'allow';
+    let result;
+    try {
+      result = await managed.resolveApproval({
+        approvalId,
+        decision,
+        optionId: matched.optionId,
+        optionName: matched.name || matched.optionId,
+        resolvedBy: 'local',
+        runId: session.currentRunId,
+        session,
+        requestId: pending.requestId,
+      });
+    } catch (error) {
+      session.pendingPermissionByRun.delete(session.currentRunId);
+      void managed.activateNextApproval(session.currentRunId).catch(() => undefined);
+      throw error;
+    }
+    const runId = session.currentRunId;
+    session.pendingPermissionByRun.delete(runId);
+    if (result.blocked || (!result.transportReleased && !result.deferred)) {
+      throw new Error(
+        `Managed approval ${approvalId} did not release the transport (operationState: ${result.operationState ?? 'unknown'}).`,
+      );
+    }
+    if (decision === 'allow_all') {
+      this.options.threadAllowAll.add(threadId);
+      this.postAssistantNotice(threadId, session.bridgeSessionKey,
+        '已记住本会话的“始终允许”：后续工具确认将自动通过，回复 deny / 拒绝 / 撤销 可恢复逐次确认。', false);
+    } else if (decision === 'deny') {
+      this.options.threadAllowAll.delete(threadId);
+    }
+    if (!result.deferred) {
+      this.options.emitBridge({ type: 'typing_start', sessionKey: session.bridgeSessionKey, replyCtx: runId });
+    }
+    await managed.activateNextApproval(runId);
     return { runId };
   }
 

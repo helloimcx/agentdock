@@ -163,8 +163,44 @@ test('local core route parser handles external project and run routes', () => {
     name: 'external.run.events',
     runId: 'run/one',
   });
+  assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/external/runs/run%2Fone/snapshot'), {
+    name: 'external.run.snapshot',
+    runId: 'run/one',
+  });
+  assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/external/runs/run%2Fone/operations'), {
+    name: 'external.run.operations.list',
+    runId: 'run/one',
+  });
+  assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/external/runs/run%2Fone/reconciliation-cases'), {
+    name: 'external.run.reconciliation.list',
+    runId: 'run/one',
+  });
+  assert.deepEqual(
+    parseLocalAiCoreRoute(
+      'POST',
+      '/api/local/v1/external/runs/run%2Fone/reconciliation-cases/reconciliation%2Fone/resolve',
+    ),
+    {
+      name: 'external.run.reconciliation.resolve',
+      runId: 'run/one',
+      caseId: 'reconciliation/one',
+    },
+  );
+  assert.deepEqual(
+    parseLocalAiCoreRoute(
+      'POST',
+      '/api/local/v1/external/runs/run%2Fone/approvals/approval%2Fone/resolve',
+    ),
+    {
+      name: 'external.run.approval.resolve',
+      runId: 'run/one',
+      approvalId: 'approval/one',
+    },
+  );
   assert.equal(parseLocalAiCoreRoute('GET', '/api/local/v1/external/projects'), null);
   assert.equal(parseLocalAiCoreRoute('POST', '/api/local/v1/external/runs/run-1/events'), null);
+  assert.equal(parseLocalAiCoreRoute('GET', '/api/local/v1/external/runs/run-1/operations/extra'), null);
+  assert.equal(parseLocalAiCoreRoute('POST', '/api/local/v1/external/runs/run-1/operations'), null);
 });
 
 test('local core route parser handles OpenAI-compatible chat completions route', () => {
@@ -173,6 +209,46 @@ test('local core route parser handles OpenAI-compatible chat completions route',
   });
   assert.equal(parseLocalAiCoreRoute('GET', '/api/local/v1/openai/chat/completions'), null);
   assert.equal(parseLocalAiCoreRoute('POST', '/api/local/v1/openai/completions'), null);
+});
+
+test('local core route parser keeps evidence, run evidence and sandbox operator routes bounded', () => {
+  assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/evidence/workspace-versions'), {
+    name: 'evidence.workspace-versions.list',
+  });
+  assert.deepEqual(parseLocalAiCoreRoute('POST', '/api/local/v1/evidence/artifacts'), {
+    name: 'evidence.artifacts.create',
+  });
+  assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/evidence/artifacts/artifact%2Fone'), {
+    name: 'evidence.artifact.get',
+    artifactId: 'artifact/one',
+  });
+  assert.deepEqual(
+    parseLocalAiCoreRoute('GET', '/api/local/v1/evidence/verifications/verification%2Fone/delivery-check'),
+    {
+      name: 'evidence.verification.delivery-check',
+      verificationId: 'verification/one',
+    },
+  );
+  assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/runs/run%2Fone/evidence'), {
+    name: 'runs.evidence.get',
+    runId: 'run/one',
+  });
+  assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/sandboxes'), {
+    name: 'sandbox.resources.list',
+  });
+  assert.deepEqual(parseLocalAiCoreRoute('POST', '/api/local/v1/sandboxes/gc'), {
+    name: 'sandbox.garbage-collect',
+  });
+  assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/sandboxes/sandbox%2Fone'), {
+    name: 'sandbox.resource.get',
+    resourceId: 'sandbox/one',
+  });
+  assert.deepEqual(parseLocalAiCoreRoute('POST', '/api/local/v1/sandboxes/sandbox%2Fone/reconcile'), {
+    name: 'sandbox.resource.reconcile',
+    resourceId: 'sandbox/one',
+  });
+  assert.equal(parseLocalAiCoreRoute('POST', '/api/local/v1/evidence/artifacts/artifact%2Fone'), null);
+  assert.equal(parseLocalAiCoreRoute('GET', '/api/local/v1/sandboxes/sandbox%2Fone/extra'), null);
 });
 
 test('local core route parser keeps approval resolution separate from approval detail', () => {
@@ -241,6 +317,8 @@ test('local core route parser recognizes capability, plugin, and event routes', 
   assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/capabilities'), { name: 'capabilities.read' });
   assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/capabilities/snapshot'), { name: 'capabilities.snapshot' });
   assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/plugins/diagnostics'), { name: 'plugins.diagnostics' });
+  assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/diagnostics/metrics'), { name: 'diagnostics.metrics' });
+  assert.equal(parseLocalAiCoreRoute('POST', '/api/local/v1/diagnostics/metrics'), null);
   assert.deepEqual(parseLocalAiCoreRoute('GET', '/api/local/v1/events'), { name: 'events.stream' });
   assert.equal(parseLocalAiCoreRoute('POST', '/api/local/v1/events'), null);
 });

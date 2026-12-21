@@ -1142,7 +1142,7 @@ test('server QR routes dispatch through generic channel bindings', async () => {
     },
   };
   const bindings = { controller, channelService } as any;
-  const server = new LocalAiCoreServer(bindings, { port: 0 });
+  const server = new LocalAiCoreServer(bindings, { port: 0, auth: { mode: 'off' } });
   const qrResponse = await invokeServer(server, 'POST', '/api/local/v1/platforms/slack/workspace-1/qrcode?instance_id=bot-1');
   assert.equal(qrResponse.body.data.ticket, 'ticket-1');
   const statusResponse = await invokeServer(server, 'GET', '/api/local/v1/platforms/slack/workspace-1/qrcode/status?ticket=ticket-1&instance_id=bot-1');
@@ -1156,7 +1156,7 @@ test('server QR routes dispatch through generic channel bindings', async () => {
 test('server unknown routes return structured error responses', async () => {
   const controller = new EventEmitter() as any;
   const bindings = { controller } as any;
-  const server = new LocalAiCoreServer(bindings, { port: 0 });
+  const server = new LocalAiCoreServer(bindings, { port: 0, auth: { mode: 'off' } });
   const response = await invokeServer(server, 'GET', '/api/local/v1/not-found');
 
   assert.equal(response.statusCode, 404);
@@ -1175,7 +1175,7 @@ test('server rejects malformed endpoint input with a 400 response before domain 
       return {};
     },
   };
-  const server = new LocalAiCoreServer({ controller, workspaceRouter } as any, { port: 0 });
+  const server = new LocalAiCoreServer({ controller, workspaceRouter } as any, { port: 0, auth: { mode: 'off' } });
   const response = await invokeServer(server, 'POST', '/api/local/v1/threads', { workspaceId: 42 });
 
   assert.equal(response.statusCode, 400);
@@ -1196,7 +1196,7 @@ test('server validates the actual desktop settings contract before dispatch', as
     dispatched = true;
     return {};
   };
-  const server = new LocalAiCoreServer({ controller } as any, { port: 0 });
+  const server = new LocalAiCoreServer({ controller } as any, { port: 0, auth: { mode: 'off' } });
 
   const invalidPlugins = await invokeServer(server, 'POST', '/api/local/v1/runtime/settings', { plugins: [] });
   assert.equal(invalidPlugins.statusCode, 400);
@@ -1262,7 +1262,7 @@ test('server diagnostics routes dispatch through generic bindings', async () => 
     },
   };
   const bindings = { controller, errorReporter } as any;
-  const server = new LocalAiCoreServer(bindings, { port: 0 });
+  const server = new LocalAiCoreServer(bindings, { port: 0, auth: { mode: 'off' } });
   const errorsResponse = await invokeServer(server, 'GET', '/api/local/v1/diagnostics/errors');
   const doctorResponse = await invokeServer(server, 'POST', '/api/local/v1/diagnostics/doctor');
   const deploymentResponse = await invokeServer(server, 'POST', '/api/local/v1/diagnostics/deployment');
@@ -1273,7 +1273,7 @@ test('server diagnostics routes dispatch through generic bindings', async () => 
   assert.deepEqual(calls, ['errors', 'doctor', 'deployment']);
 });
 
-test('server OpenAI-compatible chat route maps metadata to sandbox yolo external run', async () => {
+test('server OpenAI-compatible chat route never infers bypass permissions for external runs', async () => {
   let externalInput: any;
   const controller = new EventEmitter() as any;
   const completedTask = {
@@ -1326,7 +1326,7 @@ test('server OpenAI-compatible chat route maps metadata to sandbox yolo external
     }),
   };
   const bindings = { controller, externalService } as any;
-  const server = new LocalAiCoreServer(bindings, { port: 0 });
+  const server = new LocalAiCoreServer(bindings, { port: 0, auth: { mode: 'off' } });
 
   const response = await invokeServer(server, 'POST', '/api/local/v1/openai/chat/completions', {
     model: 'model-1',
@@ -1349,7 +1349,7 @@ test('server OpenAI-compatible chat route maps metadata to sandbox yolo external
   assert.equal(externalInput.user_id, 'user-1');
   assert.equal(externalInput.external_project_id, 'project-1');
   assert.equal(externalInput.external_thread_id, 'thread-1');
-  assert.equal(externalInput.permission_mode, 'bypassPermissions');
+  assert.equal(externalInput.permission_mode, undefined);
   assert.equal(externalInput.runtime_env.AGENTDOCK_OPENAI_COMPAT, '1');
   assert.match(externalInput.prompt, /\[system\]\nBe concise\./);
   assert.match(externalInput.prompt, /Hello/);

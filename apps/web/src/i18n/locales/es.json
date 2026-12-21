@@ -274,7 +274,7 @@
     "path": "Path within the approved directory",
     "program": "Program",
     "arguments": "Arguments as a JSON array",
-    "authenticationHelp": "Enter the Mesh administrator token configured on your server. It stays in this page’s memory only.",
+    "authenticationHelp": "Introduce el token de administrador de Mesh configurado en el servidor. Solo permanece en la memoria JavaScript de esta página y se borra al recargar o cerrar la página.",
     "adminToken": "Mesh administrator token",
     "connect": "Connect",
     "disconnect": "Disconnect",

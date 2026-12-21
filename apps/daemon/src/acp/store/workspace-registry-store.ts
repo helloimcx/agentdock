@@ -7,6 +7,7 @@ import type {
 } from '@cc/superai-contracts';
 import type { LocalWorkspaceRegistryRow } from './acp-store-types.js';
 import { parseJson } from './utils.js';
+import { redactSecretsInValue } from '../../security/secret-redaction.js';
 
 const ACTIVE_AGENT_TASK_STATUSES = "'created', 'queued', 'running', 'waiting_for_user'";
 const RECENT_TASKS_PER_WORKSPACE = 8;
@@ -60,7 +61,7 @@ export class LocalWorkspaceRegistryStore {
       issues: [],
     };
     const git = input.git || existing?.git || { isRepo: false };
-    const metadata = input.metadata || existing?.metadata || {};
+    const metadata = redactSecretsInValue(input.metadata || existing?.metadata || {});
     const createdAt = existing?.createdAt || now;
     this.db.prepare(`
       INSERT INTO workspace_registry (
@@ -182,7 +183,7 @@ export class LocalWorkspaceRegistryStore {
       }),
       activeTaskCount,
       recentTaskIds,
-      metadata: parseJson(row.metadata_json, {}),
+      metadata: redactSecretsInValue(parseJson(row.metadata_json, {})),
     };
   }
 }

@@ -47,7 +47,13 @@ export abstract class BaseChannelScheduleAdapter implements SchedulerExecutorRun
       (nextJob) => this.resolveThread(nextJob),
       (nextJob) => this.preferredAgentFor(nextJob),
     );
-    const execution = await this.executor.execute(job, job.promptTemplate, executionPolicy);
+    const execution = await this.executor.execute(
+      job,
+      job.promptTemplate,
+      executionPolicy,
+      undefined,
+      context.outerRunId,
+    );
     return {
       threadId: execution.threadId,
       runId: execution.runId,

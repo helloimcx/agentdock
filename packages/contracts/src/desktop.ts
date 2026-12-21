@@ -113,6 +113,15 @@ export interface DesktopRuntimeStatus {
   runtimeConfig: RuntimeConfigState;
   logs: string[];
   pluginDiagnostics?: DesktopRuntimePluginDiagnostics;
+  sandboxCapabilities?: DesktopSandboxCapabilities;
+}
+
+export interface DesktopSandboxCapabilities {
+  credentialIsolation: boolean;
+  warmPool: boolean;
+  configuredWarmPoolSize: number;
+  effectiveWarmPoolSize: number;
+  warnings: string[];
 }
 
 export interface DesktopRuntimePluginDiagnostics {
@@ -400,6 +409,10 @@ export interface DesktopModelProvider extends DesktopProviderConfig {
   id: string;
   createdAt: string;
   updatedAt: string;
+  hasSecret?: boolean;
+  secretRef?: string;
+  envSecretRefs?: Record<string, string>;
+  credentialsRedacted?: boolean;
 }
 
 export interface DesktopModelProviderInput extends DesktopProviderConfig {

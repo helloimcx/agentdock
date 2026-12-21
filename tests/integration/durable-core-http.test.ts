@@ -25,7 +25,7 @@ test('real HTTP admission and SSE baseline recover across Core restart without r
   };
   const router = { getThread: async (threadId: string) => store.getThread(threadId, []),
     sendThreadMessage: (threadId: string, content: string, options: any) => backend.sendThreadMessage(threadId, content, config, options) };
-  let server = new LocalAiCoreServer({ controller, store, workspaceRouter: router } as any, { port: 0 });
+  let server = new LocalAiCoreServer({ controller, store, workspaceRouter: router } as any, { port: 0, auth: { mode: 'off' } });
   let stopped = false;
   try {
     await server.start();
@@ -62,7 +62,7 @@ test('real HTTP admission and SSE baseline recover across Core restart without r
     assert.equal(remoteSends, 1);
     assert.equal(store.deliveries.get(delivery.id)?.status, 'delivered');
     assert.equal(executionCount, 1);
-    server = new LocalAiCoreServer({ controller, store, workspaceRouter: router } as any, { port: 0 });
+    server = new LocalAiCoreServer({ controller, store, workspaceRouter: router } as any, { port: 0, auth: { mode: 'off' } });
     await server.start(); stopped = false;
     const recoveredBase = `http://127.0.0.1:${(server as any).server.address().port}/api/local/v1`;
     const recovered = await fetch(`${recoveredBase}/threads/${encodeURIComponent(thread.id)}/runtime-snapshot`).then((response) => response.json());

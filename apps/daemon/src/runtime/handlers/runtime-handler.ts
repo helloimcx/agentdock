@@ -14,6 +14,7 @@ type ControllerDeps = {
   getLogs(limit?: number): string[];
   getLogEntries(level?: string, limit?: number): AgentDockLogEntry[];
   readRuntimeConfig(): Promise<unknown>;
+  readRuntimeConfigPublic(): Promise<unknown>;
   saveRuntimeConfig(config: DesktopConnectConfig): Promise<unknown>;
   saveSettings(input: DesktopSettingsInput): Promise<unknown>;
   getPluginDiagnostics(): Promise<unknown>;
@@ -63,7 +64,7 @@ export function registerRuntimeHandlers(
     json(res, 200, { errors: await errorReporter.list() });
   });
   map.set('runtime.runtime-config.read', async (_route, _req, res) => {
-    json(res, 200, await controller.readRuntimeConfig());
+    json(res, 200, await controller.readRuntimeConfigPublic());
   });
   map.set('runtime.runtime-config.save', async (_route, req, res) => {
     const body = validateBody<{ config: DesktopConnectConfig }>(await readJsonBody(req), {

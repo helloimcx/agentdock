@@ -6,14 +6,14 @@
   "type": "architecture",
   "quality": "showcase",
   "specification": {
-    "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.json",
-    "sha256": "c054e1abb7cede4e32113518887a65083f9d87ad911caeffe1c5b4996ed81f62",
-    "bytes": 11352
+    "path": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.json",
+    "sha256": "ee6376ead403aa54ed2b5c88cb4891bd7389be6f76a157782911652d347ca7c5",
+    "bytes": 20770
   },
   "artifact": {
-    "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
-    "sha256": "6ac532f3bde74bb1b35a85cddca732783f80046bef3a5d3fe9d4f0cba25f3e9d",
-    "bytes": 851574
+    "path": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.html",
+    "sha256": "acb640516d06b48220adddcd0822215113b61f470d89e8381f8e095e8ba3d038",
+    "bytes": 878418
   },
   "gates": {
     "validate": "pass",
@@ -28,22 +28,25 @@
     "truncated": false
   },
   "evidence": {
-    "receipt": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.finalize.json",
-    "summaryReceipt": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.finalize-summary.json",
-    "browserCheckReceipt": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.browser-check.json"
+    "receipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.finalize.json",
+    "summaryReceipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.finalize-summary.json",
+    "browserCheckReceipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.browser-check.json"
   },
   "update": {
-    "status": "current",
+    "status": "update_available",
     "installedVersion": "3.2.0",
-    "availableVersion": "3.2.0",
-    "releaseNotes": null,
-    "checkedAt": "2026-11-14T11:51:40.178Z",
+    "availableVersion": "3.4.0",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.4.0",
+    "severity": "normal",
+    "summary": "Ships offline Direct Edit, four hand-drawn presets, Direction 1 icons, .pptx/.excalidraw export, Big-3 layout upgrades, and Kotlin/TS fixes.",
+    "checkedAt": "2026-12-20T06:02:29.811Z",
     "source": "cache",
-    "noticeRequired": false,
-    "noticeText": null
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.4.0. A previous check at 2026-12-20T06:02:29.811Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.4.0. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:559015d0ad1e863ad381d6fe42c0b7362a966a5d3ac41b161681603213dfa799"
   },
   "visualReview": "not-requested",
-  "durationMs": 1535,
+  "durationMs": 1480,
   "browserCheck": {
     "requested": true,
     "ran": true
@@ -51,48 +54,217 @@
   "visualReviewRecommendation": {
     "action": "inspect-route-readability",
     "signals": {
-      "resolvedCrossovers": 1,
-      "routesOverSuggestedBends": 2
+      "resolvedCrossovers": 18,
+      "routesOverSuggestedBends": 8,
+      "routesOverSuggestedStretch": 1
     },
     "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
     "affectedRoutes": {
       "crossings": [
         {
           "left": {
+            "id": "electron-to-core",
+            "from": "electron",
+            "to": "core_api",
+            "label": "伴生拉起 · 注入 token",
+            "collectionIndex": 0,
+            "artifactIndex": 1
+          },
+          "right": {
+            "id": "renderer-to-core",
+            "from": "renderer",
+            "to": "core_api",
+            "label": "REST/SSE · Bearer 或会话 Cookie",
+            "collectionIndex": 1,
+            "artifactIndex": 2
+          },
+          "point": [
+            224,
+            270.00000000000006
+          ],
+          "sharedNode": "core_api"
+        },
+        {
+          "left": {
             "id": "kernel-to-acp",
             "from": "kernel",
             "to": "acp_engine",
             "label": "驱动会话",
-            "collectionIndex": 6,
-            "artifactIndex": 7
+            "collectionIndex": 7,
+            "artifactIndex": 8
           },
           "right": {
             "id": "local-to-kernel-write-approval",
             "from": "local_agents",
             "to": "kernel",
             "label": "Core write approval",
+            "collectionIndex": 11,
+            "artifactIndex": 12
+          },
+          "point": [
+            766,
+            288
+          ],
+          "sharedNode": "kernel"
+        },
+        {
+          "left": {
+            "id": "kernel-to-acp",
+            "from": "kernel",
+            "to": "acp_engine",
+            "label": "驱动会话",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "execution-to-sqlite",
+            "from": "execution_authority",
+            "to": "sqlite",
+            "label": "runs / attempts / events · usage 结算",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "point": [
+            723,
+            271
+          ]
+        },
+        {
+          "left": {
+            "id": "kernel-to-scheduler",
+            "from": "kernel",
+            "to": "scheduler",
+            "label": "注册任务",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "right": {
+            "id": "execution-to-sqlite",
+            "from": "execution_authority",
+            "to": "sqlite",
+            "label": "runs / attempts / events · usage 结算",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "point": [
+            704,
+            387
+          ]
+        },
+        {
+          "left": {
+            "id": "kernel-to-scheduler",
+            "from": "kernel",
+            "to": "scheduler",
+            "label": "注册任务",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "right": {
+            "id": "acp-to-context",
+            "from": "acp_engine",
+            "to": "context_orchestration",
+            "label": "fenced projection · checkpoint",
+            "collectionIndex": 16,
+            "artifactIndex": 17
+          },
+          "point": [
+            704,
+            383
+          ]
+        },
+        {
+          "left": {
+            "id": "acp-to-local",
+            "from": "acp_engine",
+            "to": "local_agents",
+            "label": "ACP stdio · MCP tools",
             "collectionIndex": 10,
             "artifactIndex": 11
           },
+          "right": {
+            "id": "local-to-kernel-write-approval",
+            "from": "local_agents",
+            "to": "kernel",
+            "label": "Core write approval",
+            "collectionIndex": 11,
+            "artifactIndex": 12
+          },
           "point": [
-            744,
-            271
+            965,
+            166
           ],
-          "sharedNode": "kernel"
+          "sharedNode": "local_agents"
+        },
+        {
+          "left": {
+            "id": "local-to-kernel-write-approval",
+            "from": "local_agents",
+            "to": "kernel",
+            "label": "Core write approval",
+            "collectionIndex": 11,
+            "artifactIndex": 12
+          },
+          "right": {
+            "id": "execution-to-sqlite",
+            "from": "execution_authority",
+            "to": "sqlite",
+            "label": "runs / attempts / events · usage 结算",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "point": [
+            723,
+            316
+          ]
+        },
+        {
+          "left": {
+            "id": "local-to-kernel-write-approval",
+            "from": "local_agents",
+            "to": "kernel",
+            "label": "Core write approval",
+            "collectionIndex": 11,
+            "artifactIndex": 12
+          },
+          "right": {
+            "id": "acp-to-sqlite-sandbox",
+            "from": "acp_engine",
+            "to": "sqlite",
+            "label": "sandbox_resources · tombstone / capacity",
+            "collectionIndex": 20,
+            "artifactIndex": 21
+          },
+          "point": [
+            755,
+            288
+          ]
         }
       ],
       "detours": [
+        {
+          "relationship": {
+            "id": "core-to-kernel",
+            "from": "core_api",
+            "to": "kernel",
+            "label": "鉴权后请求路由",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "bends": 3,
+          "stretch": 1.284
+        },
         {
           "relationship": {
             "id": "kernel-to-acp",
             "from": "kernel",
             "to": "acp_engine",
             "label": "驱动会话",
-            "collectionIndex": 6,
-            "artifactIndex": 7
+            "collectionIndex": 7,
+            "artifactIndex": 8
           },
           "bends": 3,
-          "stretch": 1.288
+          "stretch": 1.264
         },
         {
           "relationship": {
@@ -100,20 +272,106 @@
             "from": "local_agents",
             "to": "kernel",
             "label": "Core write approval",
-            "collectionIndex": 10,
-            "artifactIndex": 11
+            "collectionIndex": 11,
+            "artifactIndex": 12
+          },
+          "bends": 6,
+          "stretch": 1.078
+        },
+        {
+          "relationship": {
+            "id": "execution-to-sqlite",
+            "from": "execution_authority",
+            "to": "sqlite",
+            "label": "runs / attempts / events · usage 结算",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "bends": 4,
+          "stretch": 1.313
+        },
+        {
+          "relationship": {
+            "id": "acp-to-context",
+            "from": "acp_engine",
+            "to": "context_orchestration",
+            "label": "fenced projection · checkpoint",
+            "collectionIndex": 16,
+            "artifactIndex": 17
           },
           "bends": 4,
           "stretch": 1
+        },
+        {
+          "relationship": {
+            "id": "acp-to-execution",
+            "from": "acp_engine",
+            "to": "execution_authority",
+            "label": "显式许可批次 · Operation 先于审批卡 · 重启取消/停泊",
+            "collectionIndex": 17,
+            "artifactIndex": 18
+          },
+          "bends": 3,
+          "stretch": 1.16
+        },
+        {
+          "relationship": {
+            "id": "core-to-mesh",
+            "from": "core_api",
+            "to": "mesh_gateway",
+            "label": "Read-only nodes · admin / scoped Shell auth",
+            "collectionIndex": 21,
+            "artifactIndex": 22
+          },
+          "bends": 5,
+          "stretch": 1.153
+        },
+        {
+          "relationship": {
+            "id": "mesh-to-kernel",
+            "from": "mesh_gateway",
+            "to": "kernel",
+            "label": "状态持久化",
+            "collectionIndex": 22,
+            "artifactIndex": 23
+          },
+          "bends": 6,
+          "stretch": 1.505,
+          "directCorridorBlockers": [
+            {
+              "id": "execution_authority",
+              "label": "Canonical 执行账本",
+              "box": [
+                560,
+                600,
+                190,
+                64
+              ]
+            },
+            {
+              "id": "workspace_evidence",
+              "label": "Workspace evidence",
+              "box": [
+                560,
+                710,
+                190,
+                64
+              ]
+            }
+          ]
         }
       ],
-      "truncated": false
+      "truncated": true
     },
     "hints": [
       "core_api has 4 relationships facing its left side, which fits 3 ports: make that side at least 74px, or move some of those neighbours so they face another side of core_api.",
+      "electron → core_api and renderer → core_api cross next to core_api: move node electron or renderer so the two reach core_api from different sides (for example one level with it, one directly above or below it).",
       "kernel → acp_engine and local_agents → kernel cross next to kernel: move node acp_engine or local_agents so the two reach kernel from different sides (for example one level with it, one directly above or below it).",
-      "kernel → acp_engine needs 3 bends: move node kernel or acp_engine so they share a row or column with matching centers, or sit diagonally with a clear corner.",
-      "local_agents → kernel needs 4 bends: move node local_agents or kernel so they share a row or column with matching centers, or sit diagonally with a clear corner."
+      "kernel → acp_engine crosses execution_authority → sqlite: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "kernel → scheduler crosses execution_authority → sqlite: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "kernel → scheduler crosses acp_engine → context_orchestration: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "acp_engine → local_agents and local_agents → kernel cross next to local_agents: move node acp_engine or kernel so the two reach local_agents from different sides (for example one level with it, one directly above or below it).",
+      "local_agents → kernel crosses execution_authority → sqlite: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor."
     ],
     "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
   }

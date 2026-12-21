@@ -1,5 +1,7 @@
 # Spec: Monitor Inbound Webhook Event Source (#102 Phase 1)
 
+> Security update (2026-12-20): webhook credentials are accepted only from authentication headers. URL query `?token=` is rejected and is never echoed in errors or written to logs.
+
 ## Goal
 开放 AgentDock 的自动化 Monitor 事件总线，引入首个推送型事件源——**Inbound Webhook**。使外部系统（如 CI/CD 流水线、GitHub Webhook、Grafana/Prometheus 告警、自建服务等）能够通过安全鉴权的 HTTP POST 端点直接向 AgentDock 推送事件，唤起对应的 Monitor 规则评估，驱动底层 Agent 会话深入诊断或执行动作，并将结果流式或主动回传到绑定渠道（Lark / 企业微信 / 桌面）。
 
@@ -13,7 +15,7 @@
    - 提供 `sourceConfig` 校验与默认值逻辑（自动生成 `hookId` 与安全 `token`）。
 3. **HTTP Inbound Webhook 端点**：
    - 在 `LocalAiCoreServer` 注册 `POST /api/local/v1/automation/hooks/:hookId`。
-   - 鉴权支持：`Authorization: Bearer <token>`、Header `X-Hook-Token: <token>` 以及 Query 参数 `?token=<token>`。
+   - 鉴权仅支持：`Authorization: Bearer <token>` 或 Header `X-Hook-Token: <token>`；绝不接受 URL Query `?token=<token>`，且错误响应与日志不得回显 token。
    - 请求体解析为 JSON payload（非 JSON 自动包装为 `{ raw: text }`），封装为标准 `AutomationMonitorEventSnapshot`。
    - 复用现有 Monitor 的生命周期与防护策略：检查 Monitor 启用状态（`enabled`），执行条件评估、并发跳过与 `cooldownMs` 冷却防抖。
 4. **条件引擎增强**：
@@ -36,8 +38,8 @@
 - **路径**：`POST /api/local/v1/automation/hooks/:hookId`
 - **鉴权**：
   - `Authorization: Bearer <token>` 或
-  - `X-Hook-Token: <token>` 或
-  - URL Query 参数 `?token=<token>`
+  - `X-Hook-Token: <token>`
+  - URL Query 参数 `?token=<token>` 不被接受；仅携带 query token 时按缺少凭据返回 `401`，错误响应与日志均不包含该值。
 - **请求体**：
   `application/json`，任意 JSON 对象，例如：
   ```json
@@ -78,13 +80,16 @@ interface AutomationMonitor {
   sourceType: 'webhook';
   sourceConfig: {
     hookId: string;       // 路由标识，如 "ci-deploy-alert" 或 "wh_a1b2c3d4"
-    token: string;        // 鉴权秘钥，如 "whsec_..."
+    token?: string;       // 仅在创建/轮换响应中一次性返回，不落盘、不在列表/详情中回显
+    tokenHash?: string;   // 持久化的单向摘要，如 "sha256:..."
   };
   condition: AutomationMonitorCondition; // 如 { metric: 'always', operator: '==', value: true } 或自定义表达式
   promptTemplate: string; // 提示词模板，支持注入 payload 变量
   ...
 }
 ```
+
+`sourceConfig.token` 只在创建或轮换 token 的响应中返回一次；持久化与后续公开读取只保留 `tokenHash` 与 `webhookTokenConfigured`。
 
 ## Constraints / Compatibility
 - **兼容性**：现有的 `stock.quote` 监控源保持 100% 行为一致与 API 向后兼容；历史 Monitor 数据无需迁移。
@@ -97,7 +102,7 @@ interface AutomationMonitor {
    - 匹配对应 webhook monitor 并成功执行条件判断。
    - 条件匹配且不在冷却期内时，状态转为 `triggered`，成功触发 Agent 运行。
    - 在冷却期内再次请求时，返回状态记录为 `skipped_cooldown`，不重复派发 Agent。
-3. 缺少或提供错误 token 时，端点返回 `401 Unauthorized`；不存在对应 hookId 或 monitor 禁用时返回 `404 Not Found`。
+3. 缺少或提供错误 token 时，端点返回 `401 Unauthorized`；仅通过 URL Query `?token=` 提供 token 同样返回 `401`，且错误响应与日志不泄露 token；不存在对应 hookId 或 monitor 禁用时返回 `404 Not Found`。
 4. 条件引擎支持 `--condition "always"` 以及基于 Webhook payload 字段（如 `event == "alert"`）的条件匹配。
 5. CLI 命令 `lac monitor add --source webhook ...` 能正确创建 Webhook Monitor，并友好输出接入 URL 与 Token。
 6. UI 页面 `MonitorList.tsx` 支持选择 Webhook 源、自动/手动填写 Hook 配置并展示 Webhook 详情卡片。

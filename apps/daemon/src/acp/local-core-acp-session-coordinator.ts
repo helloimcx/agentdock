@@ -9,6 +9,7 @@ import type { AcpSessionState, LocalCoreProjectConfig } from '../router/workspac
 import { getChannelPlatformBase, getChannelPlatformInstanceId, routeTypeForPlatform } from '../scheduler/scheduled-job-route.js';
 import { getPathEnv } from '../runtime/env-utils.js';
 import type { AgentMcpServerConfig } from '@cc/plugin-sdk';
+import { buildRunCapabilityEnv, stripDaemonPrivateEnv } from '../runtime/auth/agent-env.js';
 
 type AcpWireNameValue = { name: string; value: string };
 
@@ -57,6 +58,8 @@ type LocalCoreAcpSessionCoordinatorOptions = {
   emitBridge: (event: DesktopBridgeEvent) => void;
   log?: (message: string) => void;
   onRunStopped?: (runId: string) => void;
+  onBeforeInterrupt?: (runId: string, reason: string) => Promise<{ blocked: boolean; parked: number }>;
+  onSessionClosed?: (runId: string, reason: string) => Promise<{ blocked: boolean; parked: number }>;
 };
 
 type EnsureSessionOptions = {
@@ -65,17 +68,20 @@ type EnsureSessionOptions = {
   runId?: string;
 };
 
-const MESH_RUNTIME_RESERVED_ENV = new Set([
+const RUNTIME_RESERVED_ENV = new Set([
   'LOCAL_AI_CORE_BASE', 'LOCAL_AI_WORKSPACE_ID', 'LOCAL_AI_THREAD_ID', 'LOCAL_AI_WORKSPACE_PATH',
   'LOCAL_AI_PLATFORM', 'LOCAL_AI_PLATFORM_INSTANCE_ID', 'LOCAL_AI_CHAT_ID', 'LOCAL_AI_PLATFORM_USER_ID', 'LOCAL_AI_ROUTE_TYPE',
   'AGENTDOCK_SANDBOX_RUN_ID', 'AGENTDOCK_BUTLER_CONTEXT_TOKEN', 'AGENTDOCK_LOCAL_CORE_URL', 'AGENTDOCK_MESH_NODE_ID', 'AGENTDOCK_MESH_SHELL_TOKEN',
   'AGENTDOCK_MESH_ADMIN_TOKEN', 'AGENTDOCK_MESH_TIMEOUT_MS', 'AGENTDOCK_MESH_NODE_PLATFORM', 'AGENTDOCK_MESH_NODE_LABEL',
-  'AGENTDOCK_MESH_CWD_DIR', 'TMPDIR', 'TMP', 'TEMP', 'PATH', 'SHELL', 'CLAUDE_CODE_SHELL',
+  'AGENTDOCK_MESH_CWD_DIR', 'AGENTDOCK_RUN_TOKEN', 'AGENTDOCK_RUN_CAPABILITY_RUN_ID', 'AGENTDOCK_API_TOKEN', 'AGENTDOCK_API_TOKEN_FILE',
+  'AGENTDOCK_EXTERNAL_API_TOKEN', 'AGENTDOCK_EXTERNAL_API_TOKEN_FILE', 'AGENTDOCK_RUN_TOKEN_SECRET',
+  'AGENTDOCK_RUN_TOKEN_SECRET_FILE', 'AGENTDOCK_SECRETS_KEY', 'AGENTDOCK_SECRETS_KEY_FILE',
+  'AGENTDOCK_API_AUTH_MODE', 'AGENTDOCK_ALLOWED_ORIGINS', 'AGENTDOCK_COOKIE_SECURE',
+  'TMPDIR', 'TMP', 'TEMP', 'PATH', 'SHELL', 'CLAUDE_CODE_SHELL',
+  'NODE_OPTIONS', 'NODE_PATH', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT',
+  'BASH_ENV', 'ENV', 'SHELLOPTS', 'BASHOPTS', 'PYTHONSTARTUP', 'PYTHONPATH', 'PYTHONHOME',
+  'PERL5OPT', 'PERL5LIB', 'RUBYOPT', 'RUBYLIB', 'ELECTRON_RUN_AS_NODE',
 ]);
-
-function filterMeshRuntimeEnv(runtimeEnv: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(runtimeEnv).filter(([key]) => !MESH_RUNTIME_RESERVED_ENV.has(key)));
-}
 
 function buildMeshLaunchEnv(config?: LocalCoreProjectConfig): Record<string, string> {
   if (config?.execution?.mode !== 'mesh') return {};
@@ -109,10 +115,18 @@ function applyPlatformBindingEnv(env: Record<string, string>, binding: NonNullab
   env.LOCAL_AI_PLATFORM_USER_ID = binding.platform_user_id;
 }
 
-function filterRuntimeOverrides(runtimeEnv: Record<string, string>, isRemoteMesh: boolean): Record<string, string> {
-  return isRemoteMesh ? filterMeshRuntimeEnv(runtimeEnv) : Object.fromEntries(
-    Object.entries(runtimeEnv).filter(([key]) => key !== 'AGENTDOCK_BUTLER_CONTEXT_TOKEN'),
+function filterRuntimeOverrides(runtimeEnv: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(stripDaemonPrivateEnv(runtimeEnv))
+      .filter(([key]) => !isReservedRuntimeEnvKey(key)),
   );
+}
+
+function isReservedRuntimeEnvKey(key: string): boolean {
+  const normalized = key.toUpperCase();
+  return normalized.startsWith('LD_')
+    || normalized.startsWith('DYLD_')
+    || RUNTIME_RESERVED_ENV.has(normalized);
 }
 
 function bindMeshLacMcpContext(config: LocalCoreProjectConfig, runtimeEnv: Record<string, string>): LocalCoreProjectConfig {
@@ -120,7 +134,7 @@ function bindMeshLacMcpContext(config: LocalCoreProjectConfig, runtimeEnv: Recor
   const contextKeys = [
     'LOCAL_AI_CORE_BASE', 'LOCAL_AI_WORKSPACE_ID', 'LOCAL_AI_THREAD_ID', 'LOCAL_AI_PLATFORM',
     'LOCAL_AI_PLATFORM_INSTANCE_ID', 'LOCAL_AI_CHAT_ID', 'LOCAL_AI_PLATFORM_USER_ID', 'LOCAL_AI_ROUTE_TYPE', 'AGENTDOCK_SANDBOX_RUN_ID',
-    'AGENTDOCK_BUTLER_CONTEXT_TOKEN',
+    'AGENTDOCK_BUTLER_CONTEXT_TOKEN', 'AGENTDOCK_RUN_TOKEN',
   ];
   const contextEnv = Object.fromEntries(contextKeys.flatMap((key) => runtimeEnv[key] === undefined ? [] : [[key, runtimeEnv[key]]])) as Record<string, string>;
   return {
@@ -145,11 +159,12 @@ function resolveLaunchPermissionMode(store: LocalCoreAcpStore, threadId: string,
   return !mode || mode === 'default' ? '' : mode;
 }
 
-function buildRuntimeEnvKey(runtimeEnv: Record<string, string> = {}, butlerCapability = '') {
+function buildRuntimeEnvKey(runtimeEnv: Record<string, string> = {}, butlerCapability = '', runId = '') {
   return Object.keys(runtimeEnv)
     .sort()
     .map((key) => `${key}=${runtimeEnv[key]}`)
     .concat(butlerCapability ? [`AGENTDOCK_BUTLER_CONTEXT_TOKEN=${butlerCapability}`] : [])
+    .concat(runId ? [`AGENTDOCK_RUN_CAPABILITY_RUN_ID=${runId}`] : [])
     .join('\n');
 }
 
@@ -159,13 +174,14 @@ function buildAgentRuntimeEnv(store: LocalCoreAcpStore, threadId: string, existi
   const capability = runId && store.submissions.byRun(runId)?.threadId === threadId
     ? store.butler?.issueAgentCapability(threadId, runId)
     : undefined;
-  const isRemoteMesh = config?.execution?.mode === 'mesh';
-  const env = buildTrustedAgentEnv(store, threadId, existingPath, runId, localCoreBase, cliBinDir);
-  if (!env) return {};
+  const trustedEnv = buildTrustedAgentEnv(store, threadId, existingPath, runId, localCoreBase, cliBinDir);
+  if (!trustedEnv) return {};
   return {
-    ...env,
+    ...trustedEnv,
     ...buildMeshLaunchEnv(config),
-    ...filterRuntimeOverrides(runtimeEnv, isRemoteMesh),
+    ...filterRuntimeOverrides(runtimeEnv),
+    ...trustedEnv,
+    ...buildRunCapabilityEnv({ runId, threadId, workspaceId: config?.workspaceId }),
     ...(runId ? { AGENTDOCK_SANDBOX_RUN_ID: runId } : {}),
     LOCAL_AI_THREAD_ID: threadId,
     ...(capability ? { AGENTDOCK_BUTLER_CONTEXT_TOKEN: capability } : {}),
@@ -191,7 +207,11 @@ function resolveSessionLaunch(
     runtimeEnv,
     sessionConfig,
     configKey: buildLaunchConfigKey(sessionConfig),
-    runtimeEnvKey: buildRuntimeEnvKey(launchOptions.runtimeEnv, runtimeEnv.AGENTDOCK_BUTLER_CONTEXT_TOKEN),
+    runtimeEnvKey: buildRuntimeEnvKey(
+      launchOptions.runtimeEnv,
+      runtimeEnv.AGENTDOCK_BUTLER_CONTEXT_TOKEN,
+      launchOptions.runId || '',
+    ),
   };
 }
 
@@ -269,9 +289,11 @@ export class LocalCoreAcpSessionCoordinator {
 
   closeAll() {
     for (const session of this.sessions.values()) {
-      if (session.currentRunId) this.options.onRunStopped?.(session.currentRunId);
+      const runId = session.currentRunId;
+      if (runId) this.options.onRunStopped?.(runId);
       this.clearIdleClose(session);
       this.options.transport.closeSession(session);
+      this.sweepClosedSession(session, runId, 'session_closed_all');
     }
     this.sessions.clear();
   }
@@ -281,10 +303,22 @@ export class LocalCoreAcpSessionCoordinator {
     if (!session) {
       return;
     }
-    if (session.currentRunId) this.options.onRunStopped?.(session.currentRunId);
+    const runId = session.currentRunId;
+    if (runId) this.options.onRunStopped?.(runId);
     this.clearIdleClose(session);
     this.options.transport.closeSession(session);
     this.sessions.delete(threadId);
+    this.sweepClosedSession(session, runId, 'session_closed');
+  }
+
+  private sweepClosedSession(session: AcpSessionState, runId: string | null, reason: string) {
+    if (!runId) return;
+    session.pendingPermissionByRun?.delete(runId);
+    const callback = this.options.onSessionClosed;
+    if (!callback) return;
+    void Promise.resolve(callback(runId, reason)).catch((error) => {
+      this.options.log?.(`ACP session close operation sweep failed for ${runId}: ${String(error)}`);
+    });
   }
 
   releaseThreadSession(threadId: string, config: LocalCoreProjectConfig) {
@@ -442,28 +476,14 @@ export class LocalCoreAcpSessionCoordinator {
     if (!threadId) {
       return { interrupted: false };
     }
+    const parked = await this.beginInterrupt(runId);
     const run = this.options.store.getRun(runId);
     if (run && ['completed', 'failed', 'interrupted'].includes(run.status)) {
       return { interrupted: false };
     }
-    const session = this.sessions.get(threadId);
-    if (!session) {
-      this.markRunInterrupted(runId, threadId);
-      return { interrupted: false };
-    }
-    if (session.currentRunId && session.currentRunId !== runId) {
-      this.markRunInterrupted(runId, threadId);
-      return { interrupted: false };
-    }
-    if (!session.sessionId) {
-      this.markRunInterrupted(runId, threadId);
-      this.closeThreadSession(threadId);
-      return { interrupted: false };
-    }
-    if (!session.currentRunId) {
-      this.markRunInterrupted(runId, threadId);
-      return { interrupted: false };
-    }
+    const target = this.resolveInterruptSession(runId, threadId);
+    if (!target) return { interrupted: false };
+    const { session, sessionId } = target;
     const pendingPermission = session.pendingPermissionByRun.get(runId);
     if (pendingPermission) {
       this.options.transport.sendRaw(session, {
@@ -481,15 +501,50 @@ export class LocalCoreAcpSessionCoordinator {
       jsonrpc: '2.0',
       method: 'session/cancel',
       params: {
-        sessionId: session.sessionId,
+        sessionId,
       },
     });
-    if (!cancelled) {
-      this.markRunInterrupted(runId, threadId);
-      return { interrupted: false };
-    }
     this.markRunInterrupted(runId, threadId);
-    return { interrupted: true };
+    return { interrupted: cancelled && !parked };
+  }
+
+  private async beginInterrupt(runId: string): Promise<boolean> {
+    const managedRuns = this.options.store.managedRuns;
+    if (managedRuns && await managedRuns.isManagedRun(runId)) {
+      await managedRuns.requestCancellation(runId, 'cancelled_by_user');
+    }
+    try {
+      const swept = await this.options.onBeforeInterrupt?.(runId, 'cancelled_by_user');
+      return Boolean(swept?.blocked);
+    } catch (error) {
+      this.options.log?.(`ACP interrupt operation sweep failed for ${runId}: ${String(error)}`);
+      return true;
+    }
+  }
+
+  private resolveInterruptSession(
+    runId: string,
+    threadId: string,
+  ): { session: AcpSessionState; sessionId: string } | undefined {
+    const session = this.sessions.get(threadId);
+    if (!session) {
+      this.markRunInterrupted(runId, threadId);
+      return undefined;
+    }
+    if (session.currentRunId && session.currentRunId !== runId) {
+      this.markRunInterrupted(runId, threadId);
+      return undefined;
+    }
+    if (!session.sessionId) {
+      this.markRunInterrupted(runId, threadId);
+      this.closeThreadSession(threadId);
+      return undefined;
+    }
+    if (!session.currentRunId) {
+      this.markRunInterrupted(runId, threadId);
+      return undefined;
+    }
+    return { session, sessionId: session.sessionId };
   }
 
   private markRunInterrupted(runId: string, threadId: string) {
@@ -504,7 +559,7 @@ export class LocalCoreAcpSessionCoordinator {
     }
   }
 
-  handleTransportSessionClosed(session: AcpSessionState, error: Error) {
+  async handleTransportSessionClosed(session: AcpSessionState, error: Error): Promise<void> {
     if (session.closed) {
       return;
     }
@@ -512,17 +567,37 @@ export class LocalCoreAcpSessionCoordinator {
     if (activeRunId) this.options.onRunStopped?.(activeRunId);
     this.clearIdleClose(session);
     this.options.transport.closeSessionWithError(session, error);
+    if (this.sessions.get(session.threadId) === session) {
+      this.sessions.delete(session.threadId);
+    }
     if (activeRunId) {
-      this.options.store.updateRun(activeRunId, session.threadId, 'failed');
+      session.pendingPermissionByRun.delete(activeRunId);
+      if (!this.options.store.managedRuns.isKnownManagedRun(activeRunId)) {
+        this.options.store.updateRun(activeRunId, session.threadId, 'failed');
+        this.options.emitBridge({
+          type: 'typing_stop',
+          sessionKey: session.bridgeSessionKey,
+          replyCtx: activeRunId,
+        });
+        return;
+      }
+      let parked = false;
+      try {
+        const swept = await this.options.onSessionClosed?.(activeRunId, 'acp_session_closed');
+        parked = Boolean(swept?.blocked);
+      } catch (sweepError) {
+        parked = true;
+        this.options.log?.(`ACP session close operation sweep failed for ${activeRunId}: ${String(sweepError)}`);
+      }
+      if (!parked) {
+        this.options.store.updateRun(activeRunId, session.threadId, 'failed');
+      }
       this.options.emitBridge({
         type: 'typing_stop',
         sessionKey: session.bridgeSessionKey,
         replyCtx: activeRunId,
       });
       session.pendingPermissionByRun.delete(activeRunId);
-    }
-    if (this.sessions.get(session.threadId) === session) {
-      this.sessions.delete(session.threadId);
     }
   }
 

@@ -22,7 +22,11 @@ async function main() {
     }
     closed = true;
     abortController?.abort();
-    await manager.cleanup(run);
+    try {
+      await manager.cleanup(run);
+    } finally {
+      await manager.close();
+    }
   };
 
   const signalHandler = () => {

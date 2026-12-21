@@ -12,6 +12,7 @@ import type {
   ThreadSummary,
   WorkspaceStreamingProbeEvent,
 } from '@cc/superai-contracts';
+import type { ExecutionRoute, RouteExecutionMode } from '../execution/route-execution.js';
 import type {
   AgentRuntime,
   AgentLaunchConfig,
@@ -196,6 +197,14 @@ export type WorkspaceThreadMessageOptions = {
   expectedRunId?: string;
   expectedApprovalId?: string;
   requestId?: string;
+  executionRoute?: ExecutionRoute;
+  routeModeOverride?: RouteExecutionMode;
+  canonicalAdmission?: {
+    readonly runId: string;
+    readonly submissionId: string;
+    readonly requestId: string;
+    readonly operationKind: string;
+  };
   submissionIdentity?: unknown;
   permissionMode?: string;
   runtimeEnv?: Record<string, string>;

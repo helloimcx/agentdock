@@ -5,16 +5,16 @@
   "status": "pass",
   "type": "architecture",
   "quality": "showcase",
-  "startedAt": "2026-11-15T03:03:55.242Z",
+  "startedAt": "2026-12-20T17:00:40.182Z",
   "specification": {
-    "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.json",
-    "sha256": "c054e1abb7cede4e32113518887a65083f9d87ad911caeffe1c5b4996ed81f62",
-    "bytes": 11352
+    "path": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.json",
+    "sha256": "ee6376ead403aa54ed2b5c88cb4891bd7389be6f76a157782911652d347ca7c5",
+    "bytes": 20770
   },
   "artifact": {
-    "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
-    "sha256": "6ac532f3bde74bb1b35a85cddca732783f80046bef3a5d3fe9d4f0cba25f3e9d",
-    "bytes": 851574
+    "path": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.html",
+    "sha256": "acb640516d06b48220adddcd0822215113b61f470d89e8381f8e095e8ba3d038",
+    "bytes": 878418
   },
   "stages": {
     "validate": {
@@ -24,15 +24,15 @@
       "execution": "embedded-in-deliver",
       "command": [
         "/usr/local/bin/node",
-        "/private/tmp/agentdock-handler-38-archify/archify/bin/archify.mjs",
+        "/Users/momo/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "architecture",
-        "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.json",
-        "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
+        "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.json",
+        "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44",
+        "/Users/momo/.codex/worktrees/e694/agentdock",
         "--json"
       ],
       "receipt": {
@@ -40,8 +40,8 @@
         "ok": true,
         "command": "validate",
         "specification": {
-          "sha256": "c054e1abb7cede4e32113518887a65083f9d87ad911caeffe1c5b4996ed81f62",
-          "bytes": 11352
+          "sha256": "ee6376ead403aa54ed2b5c88cb4891bd7389be6f76a157782911652d347ca7c5",
+          "bytes": 20770
         },
         "validation": {
           "checksPassed": 9,
@@ -56,35 +56,35 @@
     "deliver": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 212,
+      "durationMs": 282,
       "command": [
         "/usr/local/bin/node",
-        "/private/tmp/agentdock-handler-38-archify/archify/bin/archify.mjs",
+        "/Users/momo/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "architecture",
-        "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.json",
-        "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
+        "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.json",
+        "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44",
+        "/Users/momo/.codex/worktrees/e694/agentdock",
         "--json"
       ],
       "receipt": {
         "schemaVersion": 1,
-        "receiptId": "750239d6-3258-4bd1-9293-cb76767bb588",
+        "receiptId": "089372a1-5e18-4f14-a948-6bdfaae0bd1e",
         "ok": true,
         "command": "deliver",
         "type": "architecture",
-        "input": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.json",
-        "output": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
+        "input": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.json",
+        "output": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.html",
         "specification": {
-          "sha256": "c054e1abb7cede4e32113518887a65083f9d87ad911caeffe1c5b4996ed81f62",
-          "bytes": 11352
+          "sha256": "ee6376ead403aa54ed2b5c88cb4891bd7389be6f76a157782911652d347ca7c5",
+          "bytes": 20770
         },
         "artifact": {
-          "sha256": "6ac532f3bde74bb1b35a85cddca732783f80046bef3a5d3fe9d4f0cba25f3e9d",
-          "bytes": 851574
+          "sha256": "acb640516d06b48220adddcd0822215113b61f470d89e8381f8e095e8ba3d038",
+          "bytes": 878418
         },
         "validation": {
           "checksPassed": 9,
@@ -110,20 +110,20 @@
     "check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 80,
+      "durationMs": 84,
       "command": [
         "/usr/local/bin/node",
-        "/private/tmp/agentdock-handler-38-archify/archify/bin/archify.mjs",
+        "/Users/momo/.agents/skills/archify/bin/archify.mjs",
         "check",
-        "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
+        "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.html",
         "--require-provenance"
       ],
       "receipt": {
         "ok": true,
-        "file": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
+        "file": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.html",
         "artifact": {
-          "sha256": "6ac532f3bde74bb1b35a85cddca732783f80046bef3a5d3fe9d4f0cba25f3e9d",
-          "bytes": 851574
+          "sha256": "acb640516d06b48220adddcd0822215113b61f470d89e8381f8e095e8ba3d038",
+          "bytes": 878418
         },
         "checks": [
           {
@@ -184,24 +184,24 @@
           },
           "metrics": {
             "properCrossings": 0,
-            "resolvedCrossovers": 1,
+            "resolvedCrossovers": 18,
             "ambiguousCorridors": 0,
             "arrowheadCollisions": 0,
             "containerBorderRuns": 0,
             "labelRouteClearanceIssues": 0,
             "labelCanvasOverflowIssues": 0,
-            "minLabelRouteClearance": 9.3,
+            "minLabelRouteClearance": 4.8,
             "desktopReadabilityIssues": 0,
             "viewportHeightIssues": 0,
             "minProjectedNodeTextPx": 6.118421052631579,
-            "maxBends": 4,
-            "routesOverSuggestedBends": 2,
-            "maxStretch": 1.288,
-            "routesOverSuggestedStretch": 0,
-            "minSegmentPx": 9,
-            "minInteriorSegmentPx": 17,
-            "shortSegmentCount": 3,
-            "shortEndpointSegmentCount": 3,
+            "maxBends": 6,
+            "routesOverSuggestedBends": 8,
+            "maxStretch": 1.505,
+            "routesOverSuggestedStretch": 1,
+            "minSegmentPx": 15,
+            "minInteriorSegmentPx": 16,
+            "shortSegmentCount": 6,
+            "shortEndpointSegmentCount": 6,
             "shortInteriorSegmentCount": 0,
             "microSegmentCount": 0
           },
@@ -215,26 +215,404 @@
             "crossings": [
               {
                 "left": {
+                  "id": "electron-to-core",
+                  "from": "electron",
+                  "to": "core_api",
+                  "label": "伴生拉起 · 注入 token",
+                  "collectionIndex": 0,
+                  "artifactIndex": 1
+                },
+                "right": {
+                  "id": "renderer-to-core",
+                  "from": "renderer",
+                  "to": "core_api",
+                  "label": "REST/SSE · Bearer 或会话 Cookie",
+                  "collectionIndex": 1,
+                  "artifactIndex": 2
+                },
+                "point": [
+                  224,
+                  270.00000000000006
+                ],
+                "sharedNode": "core_api"
+              },
+              {
+                "left": {
                   "id": "kernel-to-acp",
                   "from": "kernel",
                   "to": "acp_engine",
                   "label": "驱动会话",
-                  "collectionIndex": 6,
-                  "artifactIndex": 7
+                  "collectionIndex": 7,
+                  "artifactIndex": 8
                 },
                 "right": {
                   "id": "local-to-kernel-write-approval",
                   "from": "local_agents",
                   "to": "kernel",
                   "label": "Core write approval",
+                  "collectionIndex": 11,
+                  "artifactIndex": 12
+                },
+                "point": [
+                  766,
+                  288
+                ],
+                "sharedNode": "kernel"
+              },
+              {
+                "left": {
+                  "id": "kernel-to-acp",
+                  "from": "kernel",
+                  "to": "acp_engine",
+                  "label": "驱动会话",
+                  "collectionIndex": 7,
+                  "artifactIndex": 8
+                },
+                "right": {
+                  "id": "execution-to-sqlite",
+                  "from": "execution_authority",
+                  "to": "sqlite",
+                  "label": "runs / attempts / events · usage 结算",
+                  "collectionIndex": 13,
+                  "artifactIndex": 14
+                },
+                "point": [
+                  723,
+                  271
+                ]
+              },
+              {
+                "left": {
+                  "id": "kernel-to-scheduler",
+                  "from": "kernel",
+                  "to": "scheduler",
+                  "label": "注册任务",
+                  "collectionIndex": 8,
+                  "artifactIndex": 9
+                },
+                "right": {
+                  "id": "execution-to-sqlite",
+                  "from": "execution_authority",
+                  "to": "sqlite",
+                  "label": "runs / attempts / events · usage 结算",
+                  "collectionIndex": 13,
+                  "artifactIndex": 14
+                },
+                "point": [
+                  704,
+                  387
+                ]
+              },
+              {
+                "left": {
+                  "id": "kernel-to-scheduler",
+                  "from": "kernel",
+                  "to": "scheduler",
+                  "label": "注册任务",
+                  "collectionIndex": 8,
+                  "artifactIndex": 9
+                },
+                "right": {
+                  "id": "acp-to-context",
+                  "from": "acp_engine",
+                  "to": "context_orchestration",
+                  "label": "fenced projection · checkpoint",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
+                },
+                "point": [
+                  704,
+                  383
+                ]
+              },
+              {
+                "left": {
+                  "id": "acp-to-local",
+                  "from": "acp_engine",
+                  "to": "local_agents",
+                  "label": "ACP stdio · MCP tools",
                   "collectionIndex": 10,
                   "artifactIndex": 11
                 },
+                "right": {
+                  "id": "local-to-kernel-write-approval",
+                  "from": "local_agents",
+                  "to": "kernel",
+                  "label": "Core write approval",
+                  "collectionIndex": 11,
+                  "artifactIndex": 12
+                },
                 "point": [
-                  744,
-                  271
+                  965,
+                  166
+                ],
+                "sharedNode": "local_agents"
+              },
+              {
+                "left": {
+                  "id": "local-to-kernel-write-approval",
+                  "from": "local_agents",
+                  "to": "kernel",
+                  "label": "Core write approval",
+                  "collectionIndex": 11,
+                  "artifactIndex": 12
+                },
+                "right": {
+                  "id": "execution-to-sqlite",
+                  "from": "execution_authority",
+                  "to": "sqlite",
+                  "label": "runs / attempts / events · usage 结算",
+                  "collectionIndex": 13,
+                  "artifactIndex": 14
+                },
+                "point": [
+                  723,
+                  316
+                ]
+              },
+              {
+                "left": {
+                  "id": "local-to-kernel-write-approval",
+                  "from": "local_agents",
+                  "to": "kernel",
+                  "label": "Core write approval",
+                  "collectionIndex": 11,
+                  "artifactIndex": 12
+                },
+                "right": {
+                  "id": "acp-to-sqlite-sandbox",
+                  "from": "acp_engine",
+                  "to": "sqlite",
+                  "label": "sandbox_resources · tombstone / capacity",
+                  "collectionIndex": 20,
+                  "artifactIndex": 21
+                },
+                "point": [
+                  755,
+                  288
+                ]
+              },
+              {
+                "left": {
+                  "id": "kernel-to-execution",
+                  "from": "kernel",
+                  "to": "execution_authority",
+                  "label": "Canonical Run 协调",
+                  "collectionIndex": 12,
+                  "artifactIndex": 13
+                },
+                "right": {
+                  "id": "acp-to-context",
+                  "from": "acp_engine",
+                  "to": "context_orchestration",
+                  "label": "fenced projection · checkpoint",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
+                },
+                "point": [
+                  610.9499999999999,
+                  383
+                ]
+              },
+              {
+                "left": {
+                  "id": "kernel-to-execution",
+                  "from": "kernel",
+                  "to": "execution_authority",
+                  "label": "Canonical Run 协调",
+                  "collectionIndex": 12,
+                  "artifactIndex": 13
+                },
+                "right": {
+                  "id": "mesh-to-kernel",
+                  "from": "mesh_gateway",
+                  "to": "kernel",
+                  "label": "状态持久化",
+                  "collectionIndex": 22,
+                  "artifactIndex": 23
+                },
+                "point": [
+                  610.9499999999999,
+                  435.75
                 ],
                 "sharedNode": "kernel"
+              },
+              {
+                "left": {
+                  "id": "execution-to-sqlite",
+                  "from": "execution_authority",
+                  "to": "sqlite",
+                  "label": "runs / attempts / events · usage 结算",
+                  "collectionIndex": 13,
+                  "artifactIndex": 14
+                },
+                "right": {
+                  "id": "kernel-to-secrets",
+                  "from": "kernel",
+                  "to": "secret_store",
+                  "label": "密钥引用/脱敏",
+                  "collectionIndex": 14,
+                  "artifactIndex": 15
+                },
+                "point": [
+                  655,
+                  572.6
+                ]
+              },
+              {
+                "left": {
+                  "id": "execution-to-sqlite",
+                  "from": "execution_authority",
+                  "to": "sqlite",
+                  "label": "runs / attempts / events · usage 结算",
+                  "collectionIndex": 13,
+                  "artifactIndex": 14
+                },
+                "right": {
+                  "id": "acp-to-context",
+                  "from": "acp_engine",
+                  "to": "context_orchestration",
+                  "label": "fenced projection · checkpoint",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
+                },
+                "point": [
+                  722.2727272727273,
+                  383
+                ]
+              },
+              {
+                "left": {
+                  "id": "kernel-to-secrets",
+                  "from": "kernel",
+                  "to": "secret_store",
+                  "label": "密钥引用/脱敏",
+                  "collectionIndex": 14,
+                  "artifactIndex": 15
+                },
+                "right": {
+                  "id": "acp-to-context",
+                  "from": "acp_engine",
+                  "to": "context_orchestration",
+                  "label": "fenced projection · checkpoint",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
+                },
+                "point": [
+                  654,
+                  383
+                ]
+              },
+              {
+                "left": {
+                  "id": "acp-to-context",
+                  "from": "acp_engine",
+                  "to": "context_orchestration",
+                  "label": "fenced projection · checkpoint",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
+                },
+                "right": {
+                  "id": "core-to-mesh",
+                  "from": "core_api",
+                  "to": "mesh_gateway",
+                  "label": "Read-only nodes · admin / scoped Shell auth",
+                  "collectionIndex": 21,
+                  "artifactIndex": 22
+                },
+                "point": [
+                  523,
+                  463
+                ]
+              },
+              {
+                "left": {
+                  "id": "acp-to-context",
+                  "from": "acp_engine",
+                  "to": "context_orchestration",
+                  "label": "fenced projection · checkpoint",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
+                },
+                "right": {
+                  "id": "mesh-to-kernel",
+                  "from": "mesh_gateway",
+                  "to": "kernel",
+                  "label": "状态持久化",
+                  "collectionIndex": 22,
+                  "artifactIndex": 23
+                },
+                "point": [
+                  626,
+                  383
+                ]
+              },
+              {
+                "left": {
+                  "id": "context-to-execution",
+                  "from": "context_orchestration",
+                  "to": "execution_authority",
+                  "label": "settle · wake",
+                  "collectionIndex": 18,
+                  "artifactIndex": 19
+                },
+                "right": {
+                  "id": "core-to-mesh",
+                  "from": "core_api",
+                  "to": "mesh_gateway",
+                  "label": "Read-only nodes · admin / scoped Shell auth",
+                  "collectionIndex": 21,
+                  "artifactIndex": 22
+                },
+                "point": [
+                  536,
+                  632
+                ]
+              },
+              {
+                "left": {
+                  "id": "context-to-execution",
+                  "from": "context_orchestration",
+                  "to": "execution_authority",
+                  "label": "settle · wake",
+                  "collectionIndex": 18,
+                  "artifactIndex": 19
+                },
+                "right": {
+                  "id": "mesh-to-kernel",
+                  "from": "mesh_gateway",
+                  "to": "kernel",
+                  "label": "状态持久化",
+                  "collectionIndex": 22,
+                  "artifactIndex": 23
+                },
+                "point": [
+                  526.4,
+                  632
+                ]
+              },
+              {
+                "left": {
+                  "id": "core-to-mesh",
+                  "from": "core_api",
+                  "to": "mesh_gateway",
+                  "label": "Read-only nodes · admin / scoped Shell auth",
+                  "collectionIndex": 21,
+                  "artifactIndex": 22
+                },
+                "right": {
+                  "id": "mesh-to-kernel",
+                  "from": "mesh_gateway",
+                  "to": "kernel",
+                  "label": "状态持久化",
+                  "collectionIndex": 22,
+                  "artifactIndex": 23
+                },
+                "point": [
+                  536,
+                  631
+                ],
+                "sharedNode": "mesh_gateway"
               }
             ],
             "crowdedSides": [
@@ -250,15 +628,27 @@
             "detours": [
               {
                 "relationship": {
+                  "id": "core-to-kernel",
+                  "from": "core_api",
+                  "to": "kernel",
+                  "label": "鉴权后请求路由",
+                  "collectionIndex": 5,
+                  "artifactIndex": 6
+                },
+                "bends": 3,
+                "stretch": 1.284
+              },
+              {
+                "relationship": {
                   "id": "kernel-to-acp",
                   "from": "kernel",
                   "to": "acp_engine",
                   "label": "驱动会话",
-                  "collectionIndex": 6,
-                  "artifactIndex": 7
+                  "collectionIndex": 7,
+                  "artifactIndex": 8
                 },
                 "bends": 3,
-                "stretch": 1.288
+                "stretch": 1.264
               },
               {
                 "relationship": {
@@ -266,21 +656,103 @@
                   "from": "local_agents",
                   "to": "kernel",
                   "label": "Core write approval",
-                  "collectionIndex": 10,
-                  "artifactIndex": 11
+                  "collectionIndex": 11,
+                  "artifactIndex": 12
+                },
+                "bends": 6,
+                "stretch": 1.078
+              },
+              {
+                "relationship": {
+                  "id": "execution-to-sqlite",
+                  "from": "execution_authority",
+                  "to": "sqlite",
+                  "label": "runs / attempts / events · usage 结算",
+                  "collectionIndex": 13,
+                  "artifactIndex": 14
+                },
+                "bends": 4,
+                "stretch": 1.313
+              },
+              {
+                "relationship": {
+                  "id": "acp-to-context",
+                  "from": "acp_engine",
+                  "to": "context_orchestration",
+                  "label": "fenced projection · checkpoint",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
                 },
                 "bends": 4,
                 "stretch": 1
+              },
+              {
+                "relationship": {
+                  "id": "acp-to-execution",
+                  "from": "acp_engine",
+                  "to": "execution_authority",
+                  "label": "显式许可批次 · Operation 先于审批卡 · 重启取消/停泊",
+                  "collectionIndex": 17,
+                  "artifactIndex": 18
+                },
+                "bends": 3,
+                "stretch": 1.16
+              },
+              {
+                "relationship": {
+                  "id": "core-to-mesh",
+                  "from": "core_api",
+                  "to": "mesh_gateway",
+                  "label": "Read-only nodes · admin / scoped Shell auth",
+                  "collectionIndex": 21,
+                  "artifactIndex": 22
+                },
+                "bends": 5,
+                "stretch": 1.153
+              },
+              {
+                "relationship": {
+                  "id": "mesh-to-kernel",
+                  "from": "mesh_gateway",
+                  "to": "kernel",
+                  "label": "状态持久化",
+                  "collectionIndex": 22,
+                  "artifactIndex": 23
+                },
+                "bends": 6,
+                "stretch": 1.505,
+                "directCorridorBlockers": [
+                  {
+                    "id": "execution_authority",
+                    "label": "Canonical 执行账本",
+                    "box": [
+                      560,
+                      600,
+                      190,
+                      64
+                    ]
+                  },
+                  {
+                    "id": "workspace_evidence",
+                    "label": "Workspace evidence",
+                    "box": [
+                      560,
+                      710,
+                      190,
+                      64
+                    ]
+                  }
+                ]
               }
             ]
           },
           "leadingSpace": {
             "measured": true,
             "emptyTopPx": 96,
-            "emptyTopRatio": 0.114,
+            "emptyTopRatio": 0.09,
             "occupiedTop": 96,
             "viewBoxTop": 0,
-            "canvasHeight": 842,
+            "canvasHeight": 1062,
             "typicalNodeHeight": 64,
             "reviewSuggested": false
           },
@@ -302,23 +774,23 @@
             },
             "minimumSourceTextPx": 8,
             "minimumProjectedTextPx": 6.118421052631579,
-            "semanticTextCount": 54
+            "semanticTextCount": 73
           },
           "issues": []
         },
         "provenance": "current",
-        "deliveryReceiptId": "750239d6-3258-4bd1-9293-cb76767bb588"
+        "deliveryReceiptId": "089372a1-5e18-4f14-a948-6bdfaae0bd1e"
       }
     },
     "browser-check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1151,
+      "durationMs": 1018,
       "command": [
         "/usr/local/bin/node",
-        "/private/tmp/agentdock-handler-38-archify/archify/bin/archify.mjs",
+        "/Users/momo/.agents/skills/archify/bin/archify.mjs",
         "browser-check",
-        "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
+        "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.html",
         "--json",
         "--require-provenance"
       ],
@@ -331,11 +803,11 @@
         "status": "pass",
         "visualReview": "not-requested",
         "provenance": "current",
-        "deliveryReceiptId": "750239d6-3258-4bd1-9293-cb76767bb588",
+        "deliveryReceiptId": "089372a1-5e18-4f14-a948-6bdfaae0bd1e",
         "artifact": {
-          "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.html",
-          "sha256": "6ac532f3bde74bb1b35a85cddca732783f80046bef3a5d3fe9d4f0cba25f3e9d",
-          "bytes": 851574
+          "path": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.html",
+          "sha256": "acb640516d06b48220adddcd0822215113b61f470d89e8381f8e095e8ba3d038",
+          "bytes": 878418
         },
         "state": {
           "detail": "read",
@@ -357,30 +829,30 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 900,
+              "scrollHeight": 1126,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1107,
-              "diagramWidth": 1077,
+              "readerWidth": 1156,
+              "diagramWidth": 1126,
               "pageComposition": {
                 "bodyPaddingPx": 12,
                 "headerPx": 52,
                 "diagramChromePx": 78,
-                "svgPx": 746,
+                "svgPx": 983,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
-              "minimumProjectedNodeTextPx": 7.0855263157894735,
-              "minimumProjectedNonEdgeTextPx": 7.616940789473683,
-              "minimumProjectedEdgeTextPx": 7.0855263157894735,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeTextPx": 7.407894736842105,
+              "minimumProjectedNonEdgeTextPx": 7.5004934210526315,
+              "minimumProjectedEdgeTextPx": 7.407894736842105,
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -409,13 +881,13 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1000,
+              "scrollHeight": 1192,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
               "readerWidth": 1156,
@@ -424,15 +896,15 @@
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 780,
+                "svgPx": 983,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
               "minimumProjectedNodeTextPx": 7.407894736842105,
-              "minimumProjectedNonEdgeTextPx": 7.9634868421052625,
+              "minimumProjectedNonEdgeTextPx": 7.5004934210526315,
               "minimumProjectedEdgeTextPx": 7.407894736842105,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -461,30 +933,30 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1080,
+              "scrollHeight": 1192,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1272,
-              "diagramWidth": 1242,
+              "readerWidth": 1156,
+              "diagramWidth": 1126,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 860,
+                "svgPx": 983,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
-              "minimumProjectedNodeTextPx": 8,
-              "minimumProjectedNonEdgeTextPx": 8.6,
-              "minimumProjectedEdgeTextPx": 8,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeTextPx": 7.407894736842105,
+              "minimumProjectedNonEdgeTextPx": 7.5004934210526315,
+              "minimumProjectedEdgeTextPx": 7.407894736842105,
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -522,21 +994,21 @@
               "readerOverflow": null,
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1613,
-              "diagramWidth": 1563,
+              "readerWidth": 1289,
+              "diagramWidth": 1239,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 68,
                 "diagramChromePx": 94,
                 "svgPx": 1082,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
               "minimumProjectedNodeTextPx": 8,
-              "minimumProjectedNonEdgeTextPx": 8.6,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 8,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -618,30 +1090,30 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 900,
+              "scrollHeight": 1126,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1107,
-              "diagramWidth": 1077,
+              "readerWidth": 1156,
+              "diagramWidth": 1126,
               "pageComposition": {
                 "bodyPaddingPx": 12,
                 "headerPx": 52,
                 "diagramChromePx": 78,
-                "svgPx": 746,
+                "svgPx": 983,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
-              "minimumProjectedNodeTextPx": 7.0855263157894735,
-              "minimumProjectedNonEdgeTextPx": 7.616940789473683,
-              "minimumProjectedEdgeTextPx": 7.0855263157894735,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeTextPx": 7.407894736842105,
+              "minimumProjectedNonEdgeTextPx": 7.5004934210526315,
+              "minimumProjectedEdgeTextPx": 7.407894736842105,
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -670,13 +1142,13 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1000,
+              "scrollHeight": 1192,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
               "readerWidth": 1156,
@@ -685,15 +1157,15 @@
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 780,
+                "svgPx": 983,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
               "minimumProjectedNodeTextPx": 7.407894736842105,
-              "minimumProjectedNonEdgeTextPx": 7.9634868421052625,
+              "minimumProjectedNonEdgeTextPx": 7.5004934210526315,
               "minimumProjectedEdgeTextPx": 7.407894736842105,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -722,30 +1194,30 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1080,
+              "scrollHeight": 1192,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1272,
-              "diagramWidth": 1242,
+              "readerWidth": 1156,
+              "diagramWidth": 1126,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 860,
+                "svgPx": 983,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
-              "minimumProjectedNodeTextPx": 8,
-              "minimumProjectedNonEdgeTextPx": 8.6,
-              "minimumProjectedEdgeTextPx": 8,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeTextPx": 7.407894736842105,
+              "minimumProjectedNonEdgeTextPx": 7.5004934210526315,
+              "minimumProjectedEdgeTextPx": 7.407894736842105,
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -783,21 +1255,21 @@
               "readerOverflow": null,
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1613,
-              "diagramWidth": 1563,
+              "readerWidth": 1289,
+              "diagramWidth": 1239,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 68,
                 "diagramChromePx": 94,
                 "svgPx": 1082,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
               "minimumProjectedNodeTextPx": 8,
-              "minimumProjectedNonEdgeTextPx": 8.6,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 8,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -831,30 +1303,30 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 900,
+              "scrollHeight": 1126,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1107,
-              "diagramWidth": 1077,
+              "readerWidth": 1156,
+              "diagramWidth": 1126,
               "pageComposition": {
                 "bodyPaddingPx": 12,
                 "headerPx": 52,
                 "diagramChromePx": 78,
-                "svgPx": 746,
+                "svgPx": 983,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
-              "minimumProjectedNodeTextPx": 7.0855263157894735,
-              "minimumProjectedNonEdgeTextPx": 7.616940789473683,
-              "minimumProjectedEdgeTextPx": 7.0855263157894735,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeTextPx": 7.407894736842105,
+              "minimumProjectedNonEdgeTextPx": 7.5004934210526315,
+              "minimumProjectedEdgeTextPx": 7.407894736842105,
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -883,13 +1355,13 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1000,
+              "scrollHeight": 1192,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
               "readerWidth": 1156,
@@ -898,15 +1370,15 @@
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 780,
+                "svgPx": 983,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
               "minimumProjectedNodeTextPx": 7.407894736842105,
-              "minimumProjectedNonEdgeTextPx": 7.9634868421052625,
+              "minimumProjectedNonEdgeTextPx": 7.5004934210526315,
               "minimumProjectedEdgeTextPx": 7.407894736842105,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -935,30 +1407,30 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1080,
+              "scrollHeight": 1192,
               "overflowX": false,
-              "overflowY": false,
-              "verticalScrollAccepted": false,
-              "overflowDisposition": "contained",
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
               "readerLayout": "adaptive",
-              "readerOverflow": null,
+              "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1272,
-              "diagramWidth": 1242,
+              "readerWidth": 1156,
+              "diagramWidth": 1126,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 860,
+                "svgPx": 983,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
-              "minimumProjectedNodeTextPx": 8,
-              "minimumProjectedNonEdgeTextPx": 8.6,
-              "minimumProjectedEdgeTextPx": 8,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeTextPx": 7.407894736842105,
+              "minimumProjectedNonEdgeTextPx": 7.5004934210526315,
+              "minimumProjectedEdgeTextPx": 7.407894736842105,
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -996,21 +1468,21 @@
               "readerOverflow": null,
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1613,
-              "diagramWidth": 1563,
+              "readerWidth": 1289,
+              "diagramWidth": 1239,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 68,
                 "diagramChromePx": 94,
                 "svgPx": 1082,
                 "cardsPx": 0,
-                "viewBoxHeight": 842
+                "viewBoxHeight": 1062
               },
               "viewBoxWidth": 1216,
               "minimumProjectedNodeTextPx": 8,
-              "minimumProjectedNonEdgeTextPx": 8.6,
+              "minimumProjectedNonEdgeTextPx": 8.1,
               "minimumProjectedEdgeTextPx": 8,
-              "minimumProjectedNodeText": "伴生拉起",
+              "minimumProjectedNodeText": "伴生拉起 · 注入 token",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
@@ -1052,21 +1524,24 @@
   },
   "diagnostics": [],
   "evidence": {
-    "receipt": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.finalize.json",
-    "summaryReceipt": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.finalize-summary.json",
-    "browserCheckReceipt": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/system-architecture.browser-check.json"
+    "receipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.finalize.json",
+    "summaryReceipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.finalize-summary.json",
+    "browserCheckReceipt": "/Users/momo/.codex/worktrees/e694/agentdock/docs/architecture/system-architecture.browser-check.json"
   },
   "visualReview": "not-requested",
-  "finishedAt": "2026-11-15T03:03:56.778Z",
-  "durationMs": 1535,
+  "finishedAt": "2026-12-20T17:00:41.663Z",
+  "durationMs": 1480,
   "update": {
-    "status": "current",
+    "status": "update_available",
     "installedVersion": "3.2.0",
-    "availableVersion": "3.2.0",
-    "releaseNotes": null,
-    "checkedAt": "2026-11-14T11:51:40.178Z",
+    "availableVersion": "3.4.0",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.4.0",
+    "severity": "normal",
+    "summary": "Ships offline Direct Edit, four hand-drawn presets, Direction 1 icons, .pptx/.excalidraw export, Big-3 layout upgrades, and Kotlin/TS fixes.",
+    "checkedAt": "2026-12-20T06:02:29.811Z",
     "source": "cache",
-    "noticeRequired": false,
-    "noticeText": null
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.4.0. A previous check at 2026-12-20T06:02:29.811Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.4.0. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:559015d0ad1e863ad381d6fe42c0b7362a966a5d3ac41b161681603213dfa799"
   }
 }

@@ -3,6 +3,13 @@ import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { DesktopProviderConfig, RuntimeConfigState } from '@cc/superai-contracts';
 
+function createModuleRequire(): NodeJS.Require {
+  const filename = typeof __filename === 'string' && __filename
+    ? __filename
+    : resolve(process.cwd(), 'package.json');
+  return createRequire(filename);
+}
+
 export function getProviderDefaultModelId(provider: DesktopProviderConfig) {
   const directModel = String(provider.model || '').trim();
   if (directModel) {
@@ -76,7 +83,7 @@ export function projectLocalStateDir(configState: RuntimeConfigState, folderName
 }
 
 export function resolveBundledAcpCommand(packageName: string, binName: string) {
-  const require = createRequire(__filename);
+  const require = createModuleRequire();
   const packageJsonPath = resolveBundledPackageJsonPath(packageName);
   const packageJson = require(packageJsonPath) as { bin?: string | Record<string, string> };
   const binField = packageJson.bin;
@@ -103,7 +110,7 @@ export function resolveBundledBinCommand(packageName: string, binName: string) {
 }
 
 function resolveBundledWindowsBinShim(packageName: string, binName: string) {
-  const require = createRequire(__filename);
+  const require = createModuleRequire();
   for (const basePath of require.resolve.paths(packageName) || []) {
     for (const extension of ['.CMD', '.cmd', '.BAT', '.bat']) {
       const candidate = resolve(basePath, '.bin', `${binName}${extension}`);
@@ -116,7 +123,7 @@ function resolveBundledWindowsBinShim(packageName: string, binName: string) {
 }
 
 export function resolveBundledPackageJsonPath(packageName: string) {
-  const require = createRequire(__filename);
+  const require = createModuleRequire();
   try {
     return require.resolve(`${packageName}/package.json`);
   } catch (error: any) {

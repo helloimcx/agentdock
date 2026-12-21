@@ -274,7 +274,7 @@
     "path": "Path within the approved directory",
     "program": "Program",
     "arguments": "Arguments as a JSON array",
-    "authenticationHelp": "Enter the Mesh administrator token configured on your server. It stays in this page’s memory only.",
+    "authenticationHelp": "サーバーに設定した Mesh 管理者トークンを入力してください。トークンはこのページの JavaScript メモリー内にのみ保持され、ページを再読み込みまたは閉じると消去されます。",
     "adminToken": "Mesh administrator token",
     "connect": "Connect",
     "disconnect": "Disconnect",

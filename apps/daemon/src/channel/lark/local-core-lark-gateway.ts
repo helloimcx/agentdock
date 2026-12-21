@@ -66,6 +66,7 @@ import {
   attachLarkWsDiagnostics,
   maskLarkAppId,
 } from './gateway-utils.js';
+import { addLarkAcknowledgementReaction, larkAcknowledgement } from './gateway-acknowledgement.js';
 import { splitMarkdownForLark } from './rendering/markdown.js';
 
 const LARK_FINAL_PATCH_INTERVAL_MS = 900;
@@ -82,6 +83,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
   private readonly emptyRenderLogWindows = new Map<string, number>();
   private readonly inboundHandler: LarkInboundHandler;
   private readonly outboundTransport: LarkOutboundTransport;
+  private readonly persistQrCredentials?: LocalCoreLarkGatewayOptions['persistQrCredentials'];
   readonly platform = 'lark';
 
   protected isBridgeRuntimeReady(state: LarkRuntimeState): boolean {
@@ -90,6 +92,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
 
   constructor(options: LocalCoreLarkGatewayOptions) {
     super(options);
+    this.persistQrCredentials = options.persistQrCredentials;
     this.inboundHandler = new LarkInboundHandler({
       store: options.store,
       eventBus: options.eventBus,
@@ -170,12 +173,31 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
       return { status: 'wait' };
     }
     this.options.log?.(`localcore-lark qr poll workspace=${workspaceId} instance=${binding.instanceId}: confirmed app=${maskLarkAppId(appId)}`);
-    return {
-      status: 'confirmed',
-      credentials: {
+    if (!this.persistQrCredentials) {
+      this.options.log?.(`localcore-lark qr poll workspace=${workspaceId} instance=${binding.instanceId}: credential persistence is not configured; refusing to return the app secret.`);
+      return {
+        status: 'confirmed',
+        credentials: { appId },
+        credentialsPersisted: false,
+      };
+    }
+    try {
+      await this.persistQrCredentials({
+        workspaceId,
+        instanceId: binding.instanceId,
         appId,
         appSecret,
-      },
+      });
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : 'UnknownError';
+      this.options.log?.(`localcore-lark qr poll workspace=${workspaceId} instance=${binding.instanceId}: credential persistence failed (${errorName}).`);
+      throw new Error('Lark app credentials could not be persisted.');
+    }
+    this.options.log?.(`localcore-lark qr poll workspace=${workspaceId} instance=${binding.instanceId}: credentials stored by daemon`);
+    return {
+      status: 'confirmed',
+      credentials: { appId },
+      credentialsPersisted: true,
     };
   }
 
@@ -942,25 +964,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
 
   private async addAcknowledgementReaction(workspaceId: string, messageId: string, turn: LarkTurnState, instanceId?: string) {
     const state = this.resolveRuntimeState(workspaceId, instanceId).state;
-    if (!state?.client || !state.connected || !messageId) {
-      return;
-    }
-    try {
-      const response = await state.client.im.messageReaction.create({
-        path: {
-          message_id: messageId,
-        },
-        data: {
-          reaction_type: {
-            emoji_type: 'DONE',
-          },
-        },
-      });
-      turn.acknowledgementReactionId = String(response?.data?.reaction_id || '').trim() || undefined;
-      this.options.log?.(`localcore-lark acknowledgement reaction added for message=${messageId}`);
-    } catch (error) {
-      this.options.log?.(`localcore-lark acknowledgement reaction failed for message=${messageId}: ${error instanceof Error ? error.message : String(error)}`);
-    }
+    await addLarkAcknowledgementReaction({ state, messageId, turn, log: this.options.log });
   }
 
   private logEmptyRender(sessionKey: string, type: string) {
@@ -980,8 +984,4 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
     this.options.log?.(`localcore-lark bridge event produced empty render for sessionKey=${sessionKey} type=${type}`);
   }
 
-}
-
-function larkAcknowledgement(messageIds: string[]): 'confirmed' | 'unknown' {
-  return messageIds.length > 0 && messageIds.every(Boolean) ? 'confirmed' : 'unknown';
 }

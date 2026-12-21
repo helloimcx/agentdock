@@ -4,6 +4,7 @@ import type { ButlerOperation } from '../acp/store/butler-store.js';
 import { childHasOutstandingExecution, includeChildUpdates, isExecutionSubmission, observeDelegation, workspaceBusy } from './butler-observation.js';
 import type { ButlerChannelTransport, ButlerRouter } from './butler-types.js';
 import { decodeButlerBotProtocolMessage, encodeButlerBotProtocolMessage } from './butler-bot-protocol.js';
+import { mapButlerExecutionIdentity } from '../execution/route-execution.js';
 
 type TaskChanged = (task: ButlerTask, previous: ButlerTask) => void;
 const BUTLER_WORKER_PERMISSION_MODE = 'bypassPermissions';
@@ -312,9 +313,17 @@ export class ButlerDispatcher {
       const recovered = this.store.submissions.byRequestId(runId).find((entry) => entry.threadId === threadId);
       const sent = recovered || await this.router.sendThreadMessage(threadId, instruction, {
         requestId: runId,
+        executionRoute: 'butler',
         permissionMode: BUTLER_WORKER_PERMISSION_MODE,
         submissionIdentity: { butlerTaskId: task.id, delegationId: delegation.id, operationId: operation.id,
           permissionMode: BUTLER_WORKER_PERMISSION_MODE, content: instruction },
+      });
+      mapButlerExecutionIdentity({
+        taskId: task.id,
+        delegationId: delegation.id,
+        operationId: operation.id,
+        runId: sent.runId,
+        requestId: runId,
       });
       this.store.butler.updateOperation({ ...operation, status: 'accepted', runId: sent.runId });
       this.store.butler.updateDelegation(delegation.id, { threadId, runId: sent.runId,
@@ -682,7 +691,15 @@ export class ButlerDispatcher {
       const recovered = this.store.submissions.byRequestId(requestId).find((entry) => entry.threadId === threadId);
       const sent = recovered || await this.router.sendThreadMessage(threadId, content, {
         requestId,
+        executionRoute: 'butler',
         submissionIdentity: { butlerTaskId: task.id, delegationId: delegation.id, operationId: operation.id, content },
+      });
+      mapButlerExecutionIdentity({
+        taskId: task.id,
+        delegationId: delegation.id,
+        operationId: operation.id,
+        runId: sent.runId,
+        requestId,
       });
       this.bindWorkerRun(delegation, operation, threadId, sent.runId);
       await this.sendManagerReply(profile, target, task, delegation, operation, { kind: 'task.accepted' });

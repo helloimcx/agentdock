@@ -105,6 +105,12 @@ export type LarkOutboundRender = {
 export type LocalCoreLarkGatewayOptions = {
   store: LocalCoreAcpStore;
   readConfig: () => Promise<DesktopConnectConfig | null | undefined>;
+  persistQrCredentials?: (input: {
+    workspaceId: string;
+    instanceId?: string;
+    appId: string;
+    appSecret: string;
+  }) => Promise<void>;
   getWorkspaceRouter: () => WorkspaceRouter;
   eventBus: EventBus;
   log?: (message: string) => void;

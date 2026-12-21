@@ -15,6 +15,7 @@ import {
   automationToScheduledJob,
   automationToScheduledJobRun,
 } from './legacy-automation-mappers.js';
+import { publicAutomationDefinition } from './public-automation.js';
 
 export interface EvaluationContext {
   payload: Record<string, unknown>;
@@ -38,7 +39,7 @@ export class AutomationEventProjector {
   ) {}
 
   emitDefinition(automation: AutomationDefinition): void {
-    this.emitEvent({ type: 'automation.definition.updated', payload: automation });
+    this.emitEvent({ type: 'automation.definition.updated', payload: publicAutomationDefinition(automation) });
     try {
       if (automation.originKind === 'scheduled-job') {
         this.emitEvent({

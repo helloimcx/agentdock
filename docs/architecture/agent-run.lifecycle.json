@@ -9,38 +9,61 @@
     "quality_profile": "showcase",
     "views": [
       {
-        "id": "main-flow",
-        "label": "标准执行生命周期",
+        "id": "managed-canonical",
+        "label": "受管 Run 生命周期",
+        "focus": [
+          "queued",
+          "running",
+          "waiting_approval",
+          "cancel_requested",
+          "completed",
+          "needs_reconciliation"
+        ],
+        "note": "managed Run 以 Attempt epoch/lease 推进；并发显式 ACP permission 合并为 fenced Operation batch 并逐张审批；重启/关闭停泊 active Run；终态结算 usage。"
+      },
+      {
+        "id": "wait-states",
+        "label": "等待与取消",
+        "focus": [
+          "running",
+          "waiting_approval",
+          "waiting_dependency",
+          "waiting_external",
+          "cancel_requested",
+          "canceled"
+        ],
+        "note": "等待审批、依赖或外部结果不消费所有权；批准重验后释放 transport；子 Run 全部结算会唤醒父 Run；取消先记录意图并递归传播。"
+      },
+      {
+        "id": "recovery-and-terminal",
+        "label": "异常恢复与终态",
+        "focus": [
+          "running",
+          "cancel_requested",
+          "needs_reconciliation",
+          "interrupted",
+          "failed",
+          "canceled",
+          "completed"
+        ],
+        "note": "重启/优雅关闭停泊 active managed Run；重启取消未派发审批并将已派发/运行中转 unknown；启动先 reconcileTerminalChildren 再恢复提交；未决 Operation 阻止终态。"
+      },
+      {
+        "id": "legacy-projection",
+        "label": "Legacy 状态投影",
         "focus": [
           "queued",
           "preparing",
           "running",
           "finalizing",
-          "completed"
-        ],
-        "note": "Run 从排队、环境装配、执行到结果持久化收尾；thread runtime snapshot 从持久 projection 构建。"
-      },
-      {
-        "id": "permission-gate",
-        "label": "权限阻断与等待确认",
-        "focus": [
-          "running",
+          "completed",
           "waiting_permission",
           "blocked",
-          "canceled"
-        ],
-        "note": "执行敏感操作时持久化授权状态并挂起；ACP 进程退出后旧授权失效，不会作用到新会话。"
-      },
-      {
-        "id": "recovery-and-terminal",
-        "label": "异常重试与终态退出",
-        "focus": [
-          "running",
           "failed",
-          "timed_out",
-          "canceled"
+          "canceled",
+          "timed_out"
         ],
-        "note": "运行失败、取消与超时分别收敛；submission 和 delivery 是独立状态域，发送不确定时由 outbox 标记 unknown。"
+        "note": "兼容路径继续使用 RunSummary.status；canonical 状态确定性投影到旧枚举，旧客户端无需改协议。"
       }
     ]
   },
@@ -48,67 +71,82 @@
     {
       "id": "queued",
       "type": "start",
-      "label": "排队中 (Queued)",
-      "step": "01",
-      "tag": "entry"
+      "label": "排队 Queued"
     },
     {
       "id": "preparing",
       "type": "active",
-      "label": "准备中 (Preparing)",
-      "step": "02",
-      "tag": "init"
+      "label": "准备 Preparing"
     },
     {
       "id": "running",
       "type": "active",
-      "label": "执行中 (Running)",
-      "step": "03",
-      "tag": "work"
+      "label": "执行 Running"
     },
     {
       "id": "finalizing",
       "type": "decision",
-      "label": "收尾中 (Finalizing)",
-      "step": "04",
-      "tag": "verify"
+      "label": "收尾 Finalizing"
     },
     {
       "id": "completed",
       "type": "success",
-      "label": "已完成 (Completed)",
-      "step": "05",
-      "tag": "done"
+      "label": "完成 Completed"
     },
     {
       "id": "waiting_permission",
       "type": "waiting",
-      "label": "等待授权 (Waiting)",
-      "tag": "pause"
+      "label": "待授权 Waiting"
     },
     {
       "id": "blocked",
       "type": "waiting",
-      "label": "等待输入 (Blocked)",
-      "tag": "wait"
+      "label": "待输入 Blocked"
     },
     {
       "id": "failed",
       "type": "failure",
-      "label": "执行失败 (Failed)",
-      "tag": "retryable"
+      "label": "失败 Failed"
     },
     {
       "id": "canceled",
       "type": "failure",
-      "label": "已取消 (Canceled)",
-      "tag": "terminal"
+      "label": "已取消"
     },
     {
       "id": "timed_out",
       "type": "failure",
-      "label": "超时终止 (Timed Out)",
-      "tag": "terminal"
+      "label": "超时 Timed Out"
+    },
+    {
+      "id": "waiting_approval",
+      "type": "waiting",
+      "label": "待审批"
+    },
+    {
+      "id": "waiting_dependency",
+      "type": "waiting",
+      "label": "待依赖"
+    },
+    {
+      "id": "waiting_external",
+      "type": "waiting",
+      "label": "待外部"
+    },
+    {
+      "id": "cancel_requested",
+      "type": "waiting",
+      "label": "取消已请求"
+    },
+    {
+      "id": "interrupted",
+      "type": "failure",
+      "label": "已中断"
+    },
+    {
+      "id": "needs_reconciliation",
+      "type": "neutral",
+      "label": "待对账"
     }
   ],
   "transitions": [
@@ -144,8 +182,9 @@
     },
     {
       "id": "run-blocked",
-      "from": "finalizing",
+      "from": "waiting_dependency",
       "to": "blocked",
+      "label": "legacy 投影",
       "variant": "default"
     },
     {
@@ -171,9 +210,143 @@
       "from": "blocked",
       "to": "timed_out",
       "variant": "security"
+    },
+    {
+      "id": "queued-claim",
+      "from": "queued",
+      "to": "running"
+    },
+    {
+      "id": "running-waiting-approval",
+      "from": "running",
+      "to": "waiting_approval",
+      "label": "显式权限",
+      "variant": "security"
+    },
+    {
+      "id": "waiting-approval-running",
+      "from": "waiting_approval",
+      "to": "running",
+      "label": "批准释放"
+    },
+    {
+      "id": "running-waiting-dependency",
+      "from": "running",
+      "to": "waiting_dependency"
+    },
+    {
+      "id": "waiting-dependency-running",
+      "from": "waiting_dependency",
+      "to": "running"
+    },
+    {
+      "id": "waiting-dependency-queued",
+      "from": "waiting_dependency",
+      "to": "queued",
+      "label": "子结算唤醒",
+      "variant": "dashed"
+    },
+    {
+      "id": "running-waiting-external",
+      "from": "running",
+      "to": "waiting_external"
+    },
+    {
+      "id": "waiting-external-running",
+      "from": "waiting_external",
+      "to": "running"
+    },
+    {
+      "id": "running-completed",
+      "from": "running",
+      "to": "completed",
+      "variant": "emphasis"
+    },
+    {
+      "id": "running-cancel-requested",
+      "from": "running",
+      "to": "cancel_requested",
+      "variant": "security"
+    },
+    {
+      "id": "cancel-requested-canceled",
+      "from": "cancel_requested",
+      "to": "canceled",
+      "variant": "emphasis"
+    },
+    {
+      "id": "cancel-requested-completed",
+      "from": "cancel_requested",
+      "to": "completed",
+      "variant": "emphasis"
+    },
+    {
+      "id": "running-needs-reconciliation",
+      "from": "running",
+      "to": "needs_reconciliation",
+      "label": "停泊",
+      "variant": "security"
+    },
+    {
+      "id": "cancel-requested-reconcile",
+      "from": "cancel_requested",
+      "to": "needs_reconciliation",
+      "label": "未决停泊",
+      "variant": "security"
+    },
+    {
+      "id": "needs-reconciliation-queued",
+      "from": "needs_reconciliation",
+      "to": "queued",
+      "label": "对账重排",
+      "variant": "dashed"
+    },
+    {
+      "id": "needs-reconciliation-cancel-requested",
+      "from": "needs_reconciliation",
+      "to": "cancel_requested",
+      "variant": "dashed"
+    },
+    {
+      "id": "running-interrupted",
+      "from": "running",
+      "to": "interrupted",
+      "variant": "security"
     }
   ],
-  "cards": [],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Canonical 与 Legacy 投影",
+      "items": [
+        "managed Run 由 canonical lifecycle 驱动，runs 记录当前 Attempt epoch 与 lease；并发显式 ACP permission 在短窗口合并为 fenced Operation batch，审批卡仅在意图持久化后逐张发出，全部决定并通过批次校验后才释放 transport；tool_operations 持久化 sandbox_resource_id（显式优先，否则活跃 Run 绑定或线程/工作区/主体匹配），operation.intent/state_changed 事件携带该 ID，Sandbox 销毁/未确认取消阻塞保护 per_thread 资源上的活跃/未知 Operation；声明 acceptance.required_verifications 的 Run 仅在最新验证 passed 且工件/Workspace 对齐后完成",
+        "RunSummary.status 投影：waiting_approval→awaiting_input；waiting_dependency、waiting_external、cancel_requested→running；canceled、interrupted、needs_reconciliation→interrupted",
+        "token 增量、trace span 与展示快照不是业务状态真相",
+        "终态（完成/取消/失败/中断）与对账放弃在同一事务结算 usage reservations：known→applied，pending→unknown 并记录 run_terminal_without_usage_settlement；managed dispatch 创建 request-keyed prompt reservation，child budget 依据 cost_events 事务创建/结算（缺失为 unknown）"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "取消与未知结果",
+      "items": [
+        "cancel_requested 只记录意图；确认本地执行停止后才收敛为 canceled，重新 claim 不会把状态重置为 running",
+        "取消请求后仍观察到 provider 完成时保留结果，并记录 completed_after_cancel_request",
+        "needs_reconciliation 是非终态停泊；重启/优雅关闭仅停泊 owned active managed Run 并停止心跳，queued/waiting_dependency 保留；启动先 reconcileTerminalChildren 再恢复提交，子 Run 结算后父 Run 可由 waiting_dependency→queued 唤醒；重启取消未派发 waiting_approval/accepted（process_restart_before_dispatch），已派发/运行中转 unknown+needs_reconciliation",
+        "并发显式 ACP permission 先合并提交 fenced Operation batch+审批再逐张发卡；展示/解析写入须通过 Run/Attempt/epoch/owner/boot/lease 围栏，全部成员决定且批次校验通过后才在 dispatchBatch provider 回调内释放 transport，拒绝/取消/fence 丢失/transport close/resume 失败均阻止释放；auto/allow-all/bypass 保持 observed-only（toolReplaySafe=false）；外部非本地审批无法释放 live ACP transport，且无主动过期 sweeper",
+        "completed/failed/canceled 终止屏障拒绝任何非终态 tool_operations（含 observed）、活动批次或未决 reconciliation case；cancel 同事务先关闭活跃 observed 投影，unknown/managed 仍阻断；外部 HTTP 可列出 Operations/reconciliation cases 并带 expectedVersion 或审批决定解析，操作受审计"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "兼容路径",
+      "items": [
+        "compatibility 模式与旧 ACP Run 继续使用 preparing/finalizing 等 legacy 展示状态",
+        "对账解除后可重排为 queued；非终态取消请求进入 cancel_requested",
+        "显式 managed 权限批次路径已接线（并发请求合并、逐张审批、批次校验后释放）；无自主多工具派发或重放，auto/allow-all/bypass 与 Mesh lookup 仍 observed-only（observationMode=observed，toolReplaySafe=false）；ACP binding 为内存态；markerless/foreign sandbox 身份 fail-closed 停放 unknown 且不删除/不释放容量",
+        "ContextProjection 已接 live prompt checkpoint（仅匹配 active Attempt，异常回退 raw prompt）；RunOrchestrator 已接 child settle/parent wake/startup reconcile/cancel/budget，write child 要求 validated_merge、serial 且已配置 merge validator，否则 fail-closed；无自主 child-spawn 生产调用方；确定性评估仍为独立 harness；无 PostgreSQL 适配器（[N/A]），真实 provider 故障注入 [BLOCKED]"
+      ]
+    }
+  ],
   "mainPath": [
     "queued",
     "preparing",

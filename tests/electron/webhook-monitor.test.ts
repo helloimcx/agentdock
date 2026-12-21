@@ -103,6 +103,66 @@ test('createMonitor auto-generates hookId and token if omitted for webhook sourc
   }
 });
 
+test('webhook tokens are stored as one-way hashes, shown only on create or rotation, and remain usable', async () => {
+  const context = fixture();
+  try {
+    const token = 'secret-custom-token-12345';
+    const created = await context.monitors.createMonitor({
+      workspaceId: 'workspace-a',
+      title: 'Hashed Hook',
+      sourceType: 'webhook',
+      sourceConfig: { hookId: 'hashed-hook', token },
+      condition: { metric: 'always', operator: '==', value: true },
+      promptTemplate: 'Analyze webhook event.',
+    });
+    assert.equal(created.sourceConfig.token, token);
+
+    const stored = (context.store as unknown as {
+      db: { prepare(sql: string): { get(id: string): { activation_json: string } } };
+    }).db.prepare('SELECT activation_json FROM automations WHERE id = ?').get(created.id);
+    assert.equal(stored.activation_json.includes(token), false);
+    const activation = JSON.parse(stored.activation_json) as {
+      sourceConfig: Record<string, unknown>;
+    };
+    assert.match(String(activation.sourceConfig.tokenHash), /^sha256:[a-f0-9]{64}$/);
+    assert.equal(Object.hasOwn(activation.sourceConfig, 'token'), false);
+
+    const listed = context.monitors.listMonitors('workspace-a').find((item) => item.id === created.id);
+    assert.equal(listed?.sourceConfig.token, undefined);
+    assert.equal(listed?.sourceConfig.tokenHash, undefined);
+    assert.equal(listed?.sourceConfig.webhookTokenConfigured, true);
+    assert.equal(listed?.sourceConfig.hookId, 'hashed-hook');
+
+    const first = await context.monitors.triggerWebhook('hashed-hook', { event: 'ping' }, token);
+    assert.equal(first.decision, 'triggered');
+
+    const updated = await context.monitors.updateMonitor(created.id, {
+      title: 'Hashed Hook Updated',
+      sourceConfig: { hookId: 'hashed-hook' },
+    });
+    assert.equal(updated.sourceConfig.token, undefined);
+    assert.equal(updated.sourceConfig.webhookTokenConfigured, true);
+    await context.monitors.triggerWebhook('hashed-hook', { event: 'still-valid' }, token);
+
+    const rotated = await context.monitors.updateMonitor(created.id, {
+      sourceConfig: { hookId: 'hashed-hook', token: 'rotated-webhook-token-67890' },
+    });
+    assert.equal(rotated.sourceConfig.token, 'rotated-webhook-token-67890');
+    await assert.rejects(
+      () => context.monitors.triggerWebhook('hashed-hook', { event: 'old' }, token),
+      /Invalid or missing webhook token/,
+    );
+    await context.monitors.triggerWebhook(
+      'hashed-hook',
+      { event: 'new' },
+      'rotated-webhook-token-67890',
+    );
+  } finally {
+    await context.monitors.stop();
+    context.close();
+  }
+});
+
 test('triggerWebhook authenticates token and evaluates condition', async () => {
   const context = fixture();
   try {
@@ -463,7 +523,7 @@ test('legacy monitor ID routes reject IDs outside the supplied workspace', async
   assert.deepEqual(calls, []);
 });
 
-test('HTTP automation.hooks.trigger handler supports Bearer, X-Hook-Token, and query token', async () => {
+test('HTTP automation.hooks.trigger handler accepts header tokens and rejects query tokens', async () => {
   const context = fixture();
   try {
     await context.monitors.createMonitor({
@@ -476,6 +536,7 @@ test('HTTP automation.hooks.trigger handler supports Bearer, X-Hook-Token, and q
       },
       condition: { metric: 'always', operator: '==', value: true },
       promptTemplate: 'Triggered via HTTP',
+      cooldownMs: 0,
     });
 
     const handlers = new Map<string, RouteHandler>();
@@ -529,7 +590,22 @@ test('HTTP automation.hooks.trigger handler supports Bearer, X-Hook-Token, and q
     );
     assert.equal(res2.statusCode, 200);
 
-    // 3. Query param token
+    // 2b. Token-looking query params are rejected even with a valid header
+    for (const param of ['token', 'access_token', 'hook-token', 'apiKey', 'secret', 'signature', 'auth']) {
+      const rejected = mockRes();
+      await handler!(
+        { name: 'automation.hooks.trigger', hookId: 'http-test-hook' } as any,
+        mockReq({ event: 'ping-query' }, { authorization: 'Bearer auth-secret-token' }),
+        rejected as any,
+        new URL(`http://127.0.0.1/api/local/v1/automation/hooks/http-test-hook?${param}=auth-secret-token`),
+      );
+      assert.equal(rejected.statusCode, 401, `${param} must be rejected even with a valid header`);
+      assert.match(String(rejected.body?.error || ''), /Invalid or missing webhook token/);
+      assert.equal(String(rejected.body?.error || '').includes('auth-secret-token'), false);
+    }
+    assert.equal(context.executedActions.length, 2);
+
+    // 3. Query param token is never accepted as a credential
     const res3 = mockRes();
     await handler!(
       { name: 'automation.hooks.trigger', hookId: 'http-test-hook' } as any,
@@ -537,7 +613,10 @@ test('HTTP automation.hooks.trigger handler supports Bearer, X-Hook-Token, and q
       res3 as any,
       new URL('http://127.0.0.1/api/local/v1/automation/hooks/http-test-hook?token=auth-secret-token'),
     );
-    assert.equal(res3.statusCode, 200);
+    assert.equal(res3.statusCode, 401);
+    assert.match(String(res3.body?.error || ''), /Invalid or missing webhook token/);
+    assert.equal(String(res3.body?.error || '').includes('auth-secret-token'), false);
+    assert.equal(context.executedActions.length, 2);
 
     // 4. Invalid token returns 401
     const res4 = mockRes();

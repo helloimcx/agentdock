@@ -9,6 +9,11 @@ import type {
 } from '@cc/plugin-sdk';
 import type { LocalCoreAcpStore } from '../../acp/local-core-acp-store.js';
 import type { WorkspaceRouter } from '../../router/workspace-router.js';
+import type {
+  WeixinCredentialPersister,
+  WeixinCredentialResolver,
+  WeixinSecretStore,
+} from '../../channel/weixin/types.js';
 import {
   createBuiltinCodexAgentPlugin,
   createBuiltinClaudeCodeAgentPlugin,
@@ -55,12 +60,35 @@ export function createRuntimeAgentPlugins(localCoreAgentPlugin: AgentPlugin): Ag
 export function createRuntimeChannelPlugins(options: {
   store: LocalCoreAcpStore;
   readConfig: () => Promise<DesktopConnectConfig | null | undefined>;
+  persistLarkQrCredentials?: (input: {
+    workspaceId: string;
+    instanceId?: string;
+    appId: string;
+    appSecret: string;
+  }) => Promise<void>;
+  weixinSecretStore?: WeixinSecretStore;
+  weixinCredentialResolver?: WeixinCredentialResolver;
+  persistWeixinQrCredentials?: WeixinCredentialPersister;
   getWorkspaceRouter: () => WorkspaceRouter;
   log?: (message: string) => void;
 }): { lark: ChannelPlugin; weixin: ChannelPlugin } {
   return {
-    lark: createBuiltinLarkChannelPlugin(options),
-    weixin: createBuiltinWeixinChannelPlugin(options),
+    lark: createBuiltinLarkChannelPlugin({
+      store: options.store,
+      readConfig: options.readConfig,
+      persistQrCredentials: options.persistLarkQrCredentials,
+      getWorkspaceRouter: options.getWorkspaceRouter,
+      log: options.log,
+    }),
+    weixin: createBuiltinWeixinChannelPlugin({
+      store: options.store,
+      readConfig: options.readConfig,
+      secretStore: options.weixinSecretStore,
+      credentialResolver: options.weixinCredentialResolver,
+      persistQrCredentials: options.persistWeixinQrCredentials,
+      getWorkspaceRouter: options.getWorkspaceRouter,
+      log: options.log,
+    }),
   };
 }
 

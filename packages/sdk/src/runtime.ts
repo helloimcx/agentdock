@@ -49,6 +49,7 @@ export {
   LOCAL_AI_CORE_ORIGIN,
   LOCAL_CORE_EVENT_NAMES,
   normalizeLocalAiCoreBase,
+  setCoreCsrfTokenProvider,
   type CoreClient,
   type CoreClientOptions,
   type CoreEventSource,
@@ -262,8 +263,23 @@ export function onRuntimeUpdated(listener: (runtime: DesktopRuntimeStatus) => vo
   });
 }
 
-export function getMeshAdminToken(adminToken?: string) {
-  return adminToken || (typeof window !== 'undefined' ? localStorage.getItem('agentdock_mesh_token') || localStorage.getItem('agentdock_token') || '' : '');
+let meshAdminTokenInMemory = '';
+
+function normalizeMeshAdminToken(token: string | undefined): string {
+  return typeof token === 'string' ? token.trim() : '';
+}
+
+/** Keep the Mesh administrator token in JavaScript memory only; it is never persisted. */
+export function setMeshAdminToken(token: string | undefined): void {
+  meshAdminTokenInMemory = normalizeMeshAdminToken(token);
+}
+
+export function clearMeshAdminToken(): void {
+  meshAdminTokenInMemory = '';
+}
+
+export function getMeshAdminToken(adminToken?: string): string {
+  return normalizeMeshAdminToken(adminToken) || meshAdminTokenInMemory;
 }
 
 export function listMeshNodes(adminToken?: string) {
@@ -316,11 +332,7 @@ async function listRemoteDirectories(
   adminToken?: string
 ): Promise<DirectoryListingResult> {
   const nodeId = deviceId.startsWith('node:') ? deviceId.slice(5) : deviceId;
-  const token =
-    adminToken ||
-    (typeof window !== 'undefined'
-      ? localStorage.getItem('agentdock_mesh_token') || localStorage.getItem('agentdock_token') || ''
-      : '');
+  const token = getMeshAdminToken(adminToken);
   const headers: Record<string, string> = {};
   if (token) {
     headers.Authorization = `Bearer ${token}`;

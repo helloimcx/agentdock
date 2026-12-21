@@ -2,6 +2,7 @@ import { extractChannelInstanceId } from '../channel/shared/channel-keys.js';
 import type { ChannelRuntime } from '@cc/plugin-sdk';
 import type { DeliveryIntent, DeliveryRecord } from '@cc/superai-contracts';
 import type { DeliveryOutboxStore } from '../acp/store/delivery-outbox-store.js';
+import type { DeliveryEvidenceCheck } from '../evidence/delivery-evidence-gate.js';
 
 export interface DeliveryValidationResult {
   valid: boolean;
@@ -44,7 +45,8 @@ export class DeliveryOutboxService {
   private readonly active = new Map<string, Promise<DeliveryRecord | undefined>>();
   constructor(private readonly store: DeliveryOutboxStore,
     private readonly getChannelRuntime: (platform: string) => ChannelRuntime | undefined,
-    private readonly destinationExists: DeliveryPreflightCheck = () => true) {}
+    private readonly destinationExists: DeliveryPreflightCheck = () => true,
+    private readonly evidenceCheck?: DeliveryEvidenceCheck) {}
 
   async recover(): Promise<void> {
     this.store.recover();
@@ -69,6 +71,8 @@ export class DeliveryOutboxService {
 
     const preflight = normalizePreflightResult(this.destinationExists(record));
     if (!preflight.valid) return this.store.settle(id, record.attempt, 'failed', [], preflight.reason);
+    const evidence = await this.checkEvidence(record);
+    if (!evidence.valid) return this.store.settle(id, record.attempt, 'failed', [], evidence.reason);
     if (record.platform === 'local') return this.store.settle(id, record.attempt, 'delivered');
     if (!runtime?.sendOutboundMessage) return this.store.settle(id, record.attempt, 'failed', [], 'Channel delivery is unavailable.');
 
@@ -77,6 +81,21 @@ export class DeliveryOutboxService {
     if (!connection.ok) return this.store.settle(id, record.attempt, 'failed', [], connection.reason);
 
     return this.dispatchOutboundMessage(record, runtime, route);
+  }
+
+  private async checkEvidence(record: DeliveryRecord): Promise<{ valid: boolean; reason?: string }> {
+    if (!record.evidence) return { valid: true };
+    if (!this.evidenceCheck) {
+      return { valid: false, reason: 'Workspace evidence binding cannot be validated in this delivery path.' };
+    }
+    try {
+      return normalizePreflightResult(await this.evidenceCheck(record));
+    } catch (error) {
+      return {
+        valid: false,
+        reason: `Workspace evidence validation failed: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
   }
 
   private async dispatchOutboundMessage(

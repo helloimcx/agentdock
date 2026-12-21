@@ -10,6 +10,7 @@ import { sumDurableUsage, toDurableConfig } from '../agents/pi-durable/config.js
 import { AssistantPartialPersistence } from './assistant-partial-persistence.js';
 import { LocalCorePiDurableWriteApprovals } from './local-core-pi-durable-write-approvals.js';
 import { buildAcpRunCostEvent } from './run-cost-event.js';
+import { mapPiDurableExecutionIdentity } from '../execution/route-execution.js';
 
 type LocalCoreAcpPiDurableDeps = {
   store: LocalCoreAcpStore;
@@ -120,6 +121,11 @@ export class LocalCoreAcpPiDurableRuntime {
       coreRunId: runId,
       prompt,
       config: currentConfig,
+    });
+    mapPiDurableExecutionIdentity({
+      coreRunId: runId,
+      coreSubmissionId: submission.id,
+      result,
     });
     if (result.status !== 'done') throw new Error(result.reason || 'Pi Durable did not complete this request.');
     const row = this.deps.store.getThreadRow(threadId);

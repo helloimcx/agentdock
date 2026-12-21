@@ -2,10 +2,17 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import type { DesktopBridgeEvent, LocalCoreErrorCode } from '@cc/superai-contracts';
 import { LocalCoreError } from '../kernel/local-core-errors.js';
+import { stripDaemonPrivateEnv } from '../runtime/auth/agent-env.js';
+import {
+  isExplicitModelProviderCredentialEnvKey,
+  stripModelProviderCredentialEnv,
+} from '../sandbox/sandbox-credential-isolation.js';
 import type {
   AcpSessionState,
   LocalCoreProjectConfig,
 } from '../router/workspace-router-types.js';
+
+const DEFAULT_SANDBOX_CONTROL_PLANE_ENV = 'OPEN_SANDBOX_API_KEY';
 
 type JsonRpcPayload = Record<string, unknown>;
 
@@ -27,15 +34,64 @@ export function buildAcpChildEnvironment(
   input: SpawnSessionInput,
   inheritedEnv: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {
-    ...inheritedEnv,
-    ...input.config.env,
-    ...input.runtimeEnv,
+  const meshShellToken = resolveMeshShellToken(input);
+  let env: NodeJS.ProcessEnv = {
+    ...stripDaemonPrivateEnv(inheritedEnv),
+    ...stripDaemonPrivateEnv(input.config.env || {}),
+    ...stripDaemonPrivateEnv(input.runtimeEnv || {}),
   };
-  if (input.config.execution?.mode === 'mesh') {
-    delete env.AGENTDOCK_MESH_ADMIN_TOKEN;
+  if (input.config.execution?.mode === 'sandbox') {
+    const sandboxControlPlaneEnv = collectSandboxControlPlaneEnv(env, input.config);
+    env = stripModelProviderCredentialEnv(env).env;
+    for (const [key, value] of Object.entries(sandboxControlPlaneEnv)) {
+      env[key] = value;
+    }
   }
+  applyAcpExecutionModeEnv(env, input, meshShellToken);
   return env;
+}
+
+function collectSandboxControlPlaneEnv(
+  env: NodeJS.ProcessEnv,
+  config: LocalCoreProjectConfig,
+): Record<string, string> {
+  const keys = new Set<string>([DEFAULT_SANDBOX_CONTROL_PLANE_ENV]);
+  const configuredKey = String(config.sandbox?.apiKeyEnv || '').trim();
+  if (configuredKey && !isExplicitModelProviderCredentialEnvKey(configuredKey)) {
+    keys.add(configuredKey);
+  }
+  const preserved: Record<string, string> = {};
+  for (const key of keys) {
+    if (env[key] !== undefined) {
+      preserved[key] = env[key]!;
+    }
+  }
+  return preserved;
+}
+
+function resolveMeshShellToken(input: SpawnSessionInput): string {
+  if (input.config.execution?.mode !== 'mesh') return '';
+  return String(
+    input.config.env?.AGENTDOCK_MESH_SHELL_TOKEN
+    || input.runtimeEnv?.AGENTDOCK_MESH_SHELL_TOKEN
+    || '',
+  ).trim();
+}
+
+function applyAcpExecutionModeEnv(
+  env: NodeJS.ProcessEnv,
+  input: SpawnSessionInput,
+  meshShellToken: string,
+): void {
+  const mode = input.config.execution?.mode;
+  if (mode === 'mesh') {
+    delete env.AGENTDOCK_MESH_ADMIN_TOKEN;
+    if (meshShellToken) env.AGENTDOCK_MESH_SHELL_TOKEN = meshShellToken;
+  }
+  if (mode === 'sandbox') {
+    const sandboxDbPath = String(input.config.env?.AGENTDOCK_SANDBOX_DB_PATH || '').trim();
+    if (sandboxDbPath) env.AGENTDOCK_SANDBOX_DB_PATH = sandboxDbPath;
+  }
 }
 
 export class LocalCoreAcpTransport {
@@ -211,6 +267,10 @@ export class LocalCoreAcpTransport {
     }
     session.closed = true;
     session.closeReason = reason;
+    for (const pending of session.pending.values()) {
+      pending.reject(new Error(reason));
+    }
+    session.pending.clear();
     if (!session.child.killed) {
       session.child.kill('SIGTERM');
     }

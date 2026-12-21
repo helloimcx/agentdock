@@ -28,7 +28,13 @@ export class LocalScheduleAdapter implements SchedulerExecutorRuntime {
 
   async execute(context: ScheduledExecutionContext): Promise<ScheduledExecutionResult> {
     const { job } = context;
-    const execution = await this.executor.execute(job, job.promptTemplate, this.createExecutionPolicy());
+    const execution = await this.executor.execute(
+      job,
+      job.promptTemplate,
+      this.createExecutionPolicy(),
+      undefined,
+      context.outerRunId,
+    );
     return {
       threadId: execution.threadId,
       runId: execution.runId,

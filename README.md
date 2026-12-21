@@ -17,27 +17,44 @@ React 19 · Electron 35 · Vite · TypeScript · Tailwind CSS · Zustand · i18n
 
 ## 系统架构
 
-AgentDock 由 Electron 桌面壳 (`apps/desktop`)、React/Web 渲染入口 (`apps/web`)、AgentDock Daemon (`apps/daemon`)、OpenSandbox 云端运行层和外部 Agent API 组成。Electron 只负责桌面生命周期、窗口和本地 daemon 启动；React/Web 通过 SDK (`@agentdock/sdk`) 访问 AgentDock Daemon；AgentDock Daemon 统一管理 workspace、thread、run、ACP 流式事件、channel 网关、定时调度、sandbox 启动与外部系统映射。云端 sandbox 模式通过 OpenSandbox 创建隔离容器，容器内 agent runtime 通过 HTTP NDJSON ACP bridge 与 Daemon 通信。外部系统可通过 `/api/local/v1/external/*` 创建或复用项目、发起 agent run，并通过 per-run SSE 订阅过程。管家是用户对接的 Channel Bot；Core transport 通过受限的 `lac butler` 调用受管 Bot 绑定的工作区 Agent，并持久跟踪外部任务，旧的 Channel Bot 间消息委派仍可用。
+AgentDock 由 Electron 桌面壳 (`apps/desktop`)、React/Web 渲染入口 (`apps/web`)、AgentDock Daemon (`apps/daemon`)、OpenSandbox 云端运行层和外部 Agent API 组成。Electron 只负责桌面生命周期、窗口、本地 daemon 启动和仅对精确 Core 源注入的本地凭证，并在启动前预生成/校验 owner-only `runtime/secrets.key` 与 `0600` api-token；React/Web 通过 SDK (`@agentdock/sdk`) 访问需要认证的 AgentDock Daemon；AgentDock Daemon 统一管理 workspace、thread、run、ACP 流式事件、channel 网关、定时调度、durable sandbox 生命周期与 operator GC、加密 SecretStore 引用、workspace evidence 与外部系统映射。受管外部 Run 以 Run/Attempt/Event 账本、幂等接纳、路由所有权守卫与显式外层→内层身份映射、活跃租约续租、游标 SSE（无游标初连 snapshot、`Last-Event-ID` 直接续传、越界/溢出发对齐快照的 `resync_required` 与慢客户端有界缓冲）以及重启/优雅关闭停泊（`core_shutdown`）提供持久执行语义，兼容模式仍为默认写路径；managed 请求可声明 `acceptance.required_verifications` 并在完成前校验最新验证与钉选工件，终态在同一事务结算 usage reservations。云端 sandbox 模式通过 OpenSandbox 创建隔离容器，配置 `AGENTDOCK_SANDBOX_DB_PATH` 迁移数据库时由 durable controller 跟踪资源与未确认删除，支持 `per_thread` 线程级复用（串行租约、跨 Workspace/principal 拒绝），Operation 通过 `sandbox_resource_id`（migration 010）绑定 Sandbox 资源以保护销毁与 GC；OpenSandbox create 写入 `agentdockProviderInstance` 供观测对账，缺失 marker 或 foreign instance/provider 均 fail-closed 停泊为 `unknown`（不删除、不释放容量），能力报告 `confirmedDestroy=true` / `detectsProviderReplacement=false`，operator HTTP 提供审计化的 list/get/reconcile 与默认 dry-run 的 GC；managed/durable 启动边界会剥离 model-provider 与配置的控制面凭证并拒绝字面凭据参数，legacy non-durable OpenSandbox 仍可能 materialize provider key，`credentialIsolation=false`（无 run-scoped model proxy，managed sandbox 模型调用 fail closed）。外部系统可通过 `/api/local/v1/external/*` 创建或复用项目、发起 agent run，并通过 per-run SSE、快照、Operation/reconciliation HTTP 订阅或对账；并发显式 ACP permission 在短窗口内合并为一个 fenced Operation 批次并在发卡前持久化审批意图，审批卡按序展示、展示/解析写入均需权威 Run/Attempt/epoch/owner/boot/lease 围栏，且仅在整批决定完成并通过校验后于 `dispatchBatch` provider 回调内释放 transport，`bypassPermissions`/remembered allow-all/自动审批与 Mesh lookup 保持 observed Operations（`toolReplaySafe=false`），完成/失败/取消屏障同样阻断未决 observed Operations（取消同事务先关闭活跃 observed 投影），重启取消未派发审批并将已派发/运行转 `unknown → needs_reconciliation`，不存在自主多工具派发/重放或自动批准。`GET /api/local/v1/diagnostics/metrics` 提供不含 Run/principal 标签的聚合指标与 SLO；`ContextProjection` 已作为 fenced checkpoint 仅在匹配 active Attempt 时注入 live ACP prompt，`RunOrchestrator` 已接入子 Run 结算/父唤醒/启动补偿/递归取消/child budget（write child 需 validated merge 与 serial，无 merge validator 时 fail-closed；无自主 child-spawn 生产调用方），managed dispatch 创建请求键控 usage reservation，确定性评估仍为独立 harness；无 PostgreSQL 适配器。公共外部入口拒绝调用方注入 `runtime_env`。管家是用户对接的 Channel Bot；Core transport 通过受限的 `lac butler` 调用受管 Bot 绑定的工作区 Agent，并持久跟踪外部任务，旧的 Channel Bot 间消息委派仍可用。
 
 <!-- project-setup:architecture-diagram:start -->
 ```mermaid
 flowchart LR
   electron[Electron desktop shell] -->|Start| api[AgentDock Daemon API]
-  renderer[React / Web and Core SDK] -->|REST history pages · bounded SSE snapshots| api
+  electron -.->|Owner-only token · exact-origin Authorization| auth[Auth and route policy]
+  renderer[React / Web and Core SDK] -->|Bearer or cookie + CSRF| auth
+  auth -->|Authenticated principal| api
   api -->|SSE drain-aware revision updates| renderer
   channels[Lark / Weixin] --> api
-  external[External clients] --> api
+  external[External clients] -->|External bearer principal| auth
   api -->|Workspace listing resolves routes per entry| kernel[Daemon kernel and workspace router]
   api --> butler[Butler orchestration]
   butler -->|Core: run-scoped noninteractive worker| acp
   butler -->|Pending approval: ID · reason · 5m reminder| sqlite
   butler -->|Legacy Channel: bot mentions / callbacks| channels
   butler -->|Task, report, checkpoint, next check and lease| sqlite
-  kernel --> sqlite[(SQLite)]
+  kernel --> sqlite[(SQLite · migrations 001–010)]
+  kernel --> secrets[(SecretStore · encrypted refs)]
+  kernel --> ledger[(Run / Attempt / Event authority · lease heartbeat)]
+  ledger --> sqlite
+  kernel --> evidence[(Workspace evidence · migration 008 + HTTP)]
+  evidence --> sqlite
+  api -->|Managed external: snapshot or Last-Event-ID seq SSE| ledger
+  api -->|Operations / reconciliation / approvals HTTP| ledger
+  ledger -.->|diagnostics/metrics · 终态 usage 结算| api
   kernel --> acp[ACP session runtime]
+  acp -->|fenced projection · NON-AUTHORITATIVE checkpoint| ctx[(ContextProjection / RunOrchestrator)]
+  ctx -->|migration 009 · child settle · parent wake · startup reconcile| ledger
+  acp -->|Operation 批次先于审批卡 · 重启取消/停泊| ledger
   kernel --> scheduler[Scheduler / Automation]
   scheduler -->|Admit run · register outbox ownership before dispatch| acp
   acp --> agents[Local Pi / Codex / Claude / Hermes]
+  acp -->|durable lifecycle · managed/durable 去凭证 · NDJSON| sandboxctl[SandboxManager · durable resource controller]
+  sandboxctl -->|per_thread 复用 · Operation 绑定 / GC 保护| sqlite
+  sandboxctl --> sandbox[OpenSandbox]
+  api -->|Sandbox operator · reconcile / GC · 审计| sandboxctl
   scheduler -->|Persist final report after ACP completion| outbox[(Delivery outbox · fixed destination)]
   outbox -->|Single final send · confirmed receipt| channels
   kernel -->|Typed submissions| durable[Pi Durable worker - optional]
@@ -45,7 +62,6 @@ flowchart LR
   durable -->|Per-write approval request| kernel
   kernel -->|Approved atomic write| workspace[(Workspace files)]
   durable -->|OpenAI-compatible HTTPS| provider[Configured model provider]
-  acp --> sandbox[OpenSandbox]
   acp -.->|Remote Shell Proxy: node-scoped token / ACP fs bridge| mesh
   agents -->|Standalone lac / structured MCP over stdio| lac[LAC Host Dispatcher]
   lac -->|Allowlisted CLI handlers · host workspace/thread context| api
@@ -67,8 +83,10 @@ flowchart LR
 
 [架构事实](docs/architecture.md) · [架构全景矩阵](docs/architecture/overview.md) · [聊天会话切换变更](docs/architecture/changes/2026-10-31-chat-detail-flicker.md) · [Mesh 设计与使用](docs/architecture/mesh.md) · [Mesh 回执恢复变更记录](docs/architecture/changes/2026-10-25-mesh-operation-recovery.md) · [Android 手机接入指南](docs/operations/android-termux-mesh-guide.md) · [架构变更历史](docs/architecture/changes/)
 持久执行工作流：[交互式图](docs/architecture/durable-execution-workflow.html) · [浅色图](docs/architecture/durable-execution-workflow.light.png) · [深色图](docs/architecture/durable-execution-workflow.dark.png)
+受管外部执行流程：[交互式图](docs/architecture/managed-external-execution.html) · [浅色图](docs/architecture/managed-external-execution.light.png) · [深色图](docs/architecture/managed-external-execution.dark.png)
 管家工作流：[交互式图](docs/architecture/butler-orchestration.html)
 Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onboarding-discovery.html) · [部署与身份认证](docs/architecture/tailscale-onboarding-enrollment.html) · [能力验证与工作区目标](docs/architecture/tailscale-onboarding-readiness.html)
+并发显式 managed ACP permission 在短窗口内合并为一个 fenced Operation 批次并在发卡前持久化审批意图，审批卡按序展示，展示/解析写入需过权威 Run/Attempt/epoch/owner/boot/lease 围栏，整批决定完成并通过校验后仅在 `dispatchBatch` provider 回调内释放 transport；`bypassPermissions`/remembered allow-all/自动审批与 Mesh lookup 保持 observed Operations（`toolReplaySafe=false`），completed/failed/canceled 屏障同时阻断未决 observed Operations，取消同事务先关闭活跃 observed 投影，重启取消未派发审批并将已派发/运行转 `unknown → needs_reconciliation`，无自主多工具派发/重放或自动批准。managed external 可声明 `acceptance.required_verifications`，完成时要求最新验证 passed、Workspace manifest 对齐且有工件绑定。终态事务结算 usage reservations，managed dispatch 创建请求键控 prompt reservation，orchestrator 依据 `cost_events` 事务创建/结算 child budget（无通用公开创建路由），write child 缺 merge validator 或非 serial 时 fail-closed。Sandbox 在配置 `AGENTDOCK_SANDBOX_DB_PATH` 时接入 durable controller，operator HTTP 提供审计化 list/get/reconcile 与默认 dry-run 的 GC；`per_thread` 复用串行排他且拒绝跨 Workspace/principal，Operation 通过 `sandbox_resource_id`（migration 010）绑定 Sandbox 资源并保护销毁/GC；OpenSandbox create 标记 `agentdockProviderInstance`，缺失 marker 或 foreign instance/provider 均 fail-closed 停泊为 `unknown`（不删除、不释放容量），报告 `confirmedDestroy=true` / `detectsProviderReplacement=false`；managed/durable 启动边界剥离 provider 与控制面凭证并拒绝字面凭据参数，legacy non-durable 仍可能 materialize provider key，`credentialIsolation=false`（无 run-scoped model proxy，managed sandbox 模型调用 fail closed），`warm_pool_size` 有效容量为 0。Workspace evidence 已接入完成捕获、证据 HTTP 与交付证据门禁，stale Workspace 仅允许显式非空且钉选到该版本的 `artifact_ids`；自动验证/工件生产者仍为后续项。`GET /diagnostics/metrics` 暴露无 Run/principal 标签的聚合指标；`ContextProjection` 已作为 fenced checkpoint 仅在匹配 active Attempt 时注入 live ACP prompt，`RunOrchestrator` 已接入子 Run 结算/父唤醒/启动补偿/递归取消/child budget（无自主 child-spawn 生产调用方），确定性评估仍为独立 harness；无 PostgreSQL 适配器。
 <!-- project-setup:architecture-diagram:end -->
 
 后台关键模块说明：
@@ -85,6 +103,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 - [管家任务协调](docs/architecture/butler-orchestration.md)
 
 ## New
+
+### 2026-12-20
+
+- 新增默认控制面认证、加密 SecretStore 引用与日志脱敏（Desktop 首次启动预生成/校验 owner-only `secrets.key`），以及按路由/运行时开关的 managed 所有权守卫（`RouteOwnershipGuard`）、显式外层→内层身份映射与公共 `runtime_env` 拒绝；受管外部 Run 支持幂等接纳、Attempt 租约续租与围栏、`acceptance.required_verifications` 完成证据门禁、重启与优雅关闭停泊 `needs_reconciliation`（`core_shutdown`）和游标 SSE（无游标 snapshot、`Last-Event-ID` 直放、对齐 `resync_required` / 慢客户端有界缓冲）。并发显式 managed ACP permission 在短窗口内合并为一个 fenced Operation 批次并在发卡前持久化审批意图，审批卡按序展示，展示/解析写入需过权威 fence，整批决定完成并通过校验后仅在 `dispatchBatch` provider 回调内释放 transport；completed/failed/canceled 屏障同时阻断未决 observed Operations，取消同事务关闭活跃 observed 投影；重启取消未派发审批，已派发/运行转 `unknown → needs_reconciliation`，`bypassPermissions`/remembered allow-all/自动审批与 Mesh lookup 保持 observed Operations（`toolReplaySafe=false`），无自主多工具派发/重放或自动批准。Sandbox 启动在配置 `AGENTDOCK_SANDBOX_DB_PATH` 时接入 durable controller，支持 `per_thread` 线程级复用（串行租约、跨 Workspace/principal 拒绝），Operation 通过 `sandbox_resource_id`（migration 010）绑定资源并保护销毁/GC；OpenSandbox create 标记 `agentdockProviderInstance`，缺失 marker 或 foreign instance/provider 均 fail-closed 停泊为 `unknown`（不删除、不释放容量），operator HTTP 提供审计化 list/get/reconcile 与默认 dry-run 的 GC（`confirmedDestroy=true` / `detectsProviderReplacement=false`）；managed/durable 启动边界剥离 model-provider 与控制面凭证并拒绝字面凭据参数，legacy non-durable 仍可能 materialize provider key，`credentialIsolation=false`（无 run-scoped model proxy，managed sandbox 模型调用 fail closed）。Workspace evidence 支持完成快照捕获、证据 HTTP 与交付证据门禁（stale Workspace 仅接受显式钉选 `artifact_ids`）；`GET /diagnostics/metrics` 提供无 Run/principal 标签的聚合指标与 SLO，managed dispatch 创建请求键控 usage reservation，终态事务结算并支持 orchestrator child budget（write child 缺 merge validator 时 fail-closed）。`ContextProjection` 已作为 fenced checkpoint 仅在匹配 active Attempt 时注入 live ACP prompt，`RunOrchestrator` 已接入子 Run 结算/父唤醒/启动补偿/递归取消/child budget（无自主 child-spawn 生产调用方）；确定性评估仍为独立 harness。兼容模式保持默认，旧数据库按 `001`–`010` 有序迁移升级并覆盖真实锁竞争；无 PostgreSQL 适配器。
 
 ### 2026-12-13
 

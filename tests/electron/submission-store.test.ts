@@ -217,8 +217,8 @@ test('external request conflict is rejected before workspace/provider configurat
   const f = fixture();
   try {
     const now = new Date().toISOString();
-    const project = f.store.upsertExternalProject({ userId: 'external-user', externalProjectId: 'external-project', workspaceId: 'agentdock', workspacePath: f.path, displayName: 'External', agentType: 'pi', providerId: 'provider:original', metadata: {}, createdAt: now, updatedAt: now });
-    f.store.upsertExternalThread({ userId: project.userId, externalProjectId: project.externalProjectId, externalThreadId: 'external-thread', workspaceId: 'agentdock', threadId: f.thread.id, workspacePath: f.path, metadata: {}, createdAt: now, updatedAt: now });
+    const project = f.store.upsertExternalProject({ userId: 'external-user', principalId: 'external-user', externalProjectId: 'external-project', workspaceId: 'agentdock', workspacePath: f.path, displayName: 'External', agentType: 'pi', providerId: 'provider:original', metadata: {}, createdAt: now, updatedAt: now });
+    f.store.upsertExternalThread({ userId: project.userId, principalId: project.principalId, externalProjectId: project.externalProjectId, externalThreadId: 'external-thread', workspaceId: 'agentdock', threadId: f.thread.id, workspacePath: f.path, metadata: {}, createdAt: now, updatedAt: now });
     const service = new ExternalService(f.store, {
       sendThreadMessage: (threadId: string, prompt: string, options: any) => f.backend.sendThreadMessage(threadId, prompt, f.config, options),
       getThread: async () => f.store.getThread(f.thread.id, []),
@@ -226,11 +226,12 @@ test('external request conflict is rejected before workspace/provider configurat
     let configWrites = 0;
     service.ensureProject = async () => { configWrites++; return project; };
     const input = { user_id: project.userId, external_project_id: project.externalProjectId, external_thread_id: 'external-thread', request_id: 'request:8612089e-77e0-40b3-b673-110d33fef00a', prompt: 'Hello', model: 'original-model', provider_id: 'provider:original' };
-    const first = await service.createRun(input);
-    await assert.rejects(service.createRun({ ...input, model: 'different-model' }), SubmissionConflictError);
-    await assert.rejects(service.createRun({ ...input, provider_id: 'provider:different' }), SubmissionConflictError);
+    const context = { principalId: 'external-user' };
+    const first = await service.createRun(input, context);
+    await assert.rejects(service.createRun({ ...input, model: 'different-model' }, context), SubmissionConflictError);
+    await assert.rejects(service.createRun({ ...input, provider_id: 'provider:different' }, context), SubmissionConflictError);
     assert.equal(configWrites, 1);
-    const again = await service.createRun(input);
+    const again = await service.createRun(input, context);
     assert.equal(again.run_id, first.run_id);
     assert.equal(configWrites, 1);
     assert.equal(f.store.getThread(f.thread.id, []).messages.length, 1);
