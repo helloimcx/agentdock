@@ -674,10 +674,14 @@ function assertTaskOpenForDelegation(task: ButlerTask) {
 }
 
 function buildWatchPatch(task: ButlerTask, delegation: ButlerTask['delegations'][number], instructions: string, interval: number, now: number) {
+  const checkDeadlineAt = delegation.checkDeadlineAt
+    || new Date(now + (task.trackingPolicy?.deadlineSeconds || 7 * 24 * 60 * 60) * 1000).toISOString();
+  const requestedNextCheckAt = now + interval * 1000;
+  const deadline = Date.parse(checkDeadlineAt);
   return {
     status: 'waiting_external' as const, checkInstructions: instructions.trim(), checkIntervalSeconds: interval,
-    nextCheckAt: new Date(now + interval * 1000).toISOString(),
-    checkDeadlineAt: delegation.checkDeadlineAt || new Date(now + (task.trackingPolicy?.deadlineSeconds || 7 * 24 * 60 * 60) * 1000).toISOString(),
+    nextCheckAt: new Date(Number.isFinite(deadline) ? Math.min(requestedNextCheckAt, deadline) : requestedNextCheckAt).toISOString(),
+    checkDeadlineAt,
     checkBudgetRemaining: delegation.checkBudgetRemaining ?? task.trackingPolicy?.checkBudget ?? 30,
     unchangedCheckCount: delegation.unchangedCheckCount || 0, checkLeaseUntil: undefined, error: undefined,
   };

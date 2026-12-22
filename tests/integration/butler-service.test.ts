@@ -325,6 +325,32 @@ test('core Butler tracks an external task across checks and completes only after
     assert.ok(Date.parse(delegation.nextCheckAt!) - firstNextCheckAt > 80_000_000,
       'updating the watch must schedule its next check using the new interval');
 
+    const nearDeadline = new Date(Date.now() + 60_000).toISOString();
+    f.core.butler.updateDelegation(delegation.id, { checkDeadlineAt: nearDeadline });
+    const nearDeadlineContext = await managerRun(f, profile.threadId);
+    await agentCommand(f, nearDeadlineContext, { action: 'watch', taskId: task.id, delegationId: delegation.id,
+      instructions: 'Check the same fnOS download; do not create or alter downloads.', intervalSeconds: 86_400 });
+    delegation = f.service.get(task.id, profile.threadId).delegations[0];
+    assert.equal(delegation.status, 'waiting_external');
+    assert.equal(delegation.checkDeadlineAt, nearDeadline);
+    assert.ok(Date.parse(delegation.nextCheckAt!) <= Date.parse(nearDeadline),
+      'a watch update must not schedule a check after the retained deadline');
+    assert.equal(f.core.butler.operations(delegation.id).length, operationCountBeforeRewatch,
+      'clamping a watch update must not start another worker operation');
+
+    const expiredDeadline = new Date(Date.now() - 1_000).toISOString();
+    f.core.butler.updateDelegation(delegation.id, { checkDeadlineAt: expiredDeadline });
+    const expiredWatchContext = await managerRun(f, profile.threadId);
+    await agentCommand(f, expiredWatchContext, { action: 'watch', taskId: task.id, delegationId: delegation.id,
+      instructions: 'Check the same fnOS download; do not create or alter downloads.', intervalSeconds: 86_400 });
+    delegation = f.service.get(task.id, profile.threadId).delegations[0];
+    assert.equal(delegation.status, 'blocked', 'an expired tracking deadline must stop the watch immediately');
+    assert.match(delegation.error || '', /tracking deadline/i);
+    assert.equal(f.core.butler.operations(delegation.id).length, operationCountBeforeRewatch,
+      'an expired watch must not dispatch another worker operation');
+
+    f.core.butler.updateDelegation(delegation.id, { status: 'waiting_external',
+      checkDeadlineAt: new Date(Date.now() + 60_000).toISOString(), nextCheckAt: new Date(0).toISOString() });
     await f.restart();
     delegation = f.service.get(task.id, profile.threadId).delegations[0];
     f.core.butler.updateDelegation(delegation.id, { nextCheckAt: new Date(0).toISOString() });
