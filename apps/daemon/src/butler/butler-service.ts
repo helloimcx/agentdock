@@ -480,8 +480,9 @@ export class ButlerService {
     const previous = contextState.operation.checkpointReports?.find((entry) => entry.requestId === report.requestId);
     if (previous) return this.duplicateWorkerReport(contextState, report, 'This checkpoint requestId already has a different payload.', previous);
     const checkpointReports = [...(contextState.operation.checkpointReports || []), report].slice(-32);
+    const checkpoint = { ...report, observedAt: new Date().toISOString() };
     this.store.butler.updateOperation({ ...contextState.operation, checkpointReports });
-    this.store.butler.updateDelegation(delegationId, { checkpoint: report });
+    this.store.butler.updateDelegation(delegationId, { checkpoint, lastProgress: report.progress });
     return { task: this.store.butler.get(taskId), delegation: this.store.butler.get(taskId)?.delegations.find((entry) => entry.id === delegationId), report, checkpoint: true };
   }
 
@@ -495,6 +496,7 @@ export class ButlerService {
     delegationId: string, report: ButlerWorkerReport) {
     const { operation } = contextState;
     this.store.butler.updateOperation({ ...operation, report: { ...report, phase: 'final' } });
+    this.store.butler.updateDelegation(delegationId, { lastProgress: report.progress });
     await this.reconcile();
     return { task: this.store.butler.get(taskId), delegation: this.store.butler.get(taskId)?.delegations.find((entry) => entry.id === delegationId), report, accepted: true };
   }
@@ -655,7 +657,7 @@ function resolveWatchInterval(task: ButlerTask, delegation: ButlerTask['delegati
 
 function validateWatchTarget(delegation: ButlerTask['delegations'][number] | undefined, instructions: string): asserts delegation is ButlerTask['delegations'][number] {
   const externalRefs = firstExternalRefs(delegation?.report?.externalRefs, delegation?.checkpoint?.externalRefs);
-  if (!delegation || delegation.transport !== 'core' || !['waiting_for_manager', 'blocked'].includes(delegation.status)
+  if (!delegation || delegation.transport !== 'core' || !['waiting_for_manager', 'blocked', 'waiting_external'].includes(delegation.status)
     || !externalRefs?.length || !instructions.trim()) {
     throw new ButlerError('A waiting external operation with a stable reference and read-only check instructions is required.', 409);
   }
@@ -672,10 +674,14 @@ function assertTaskOpenForDelegation(task: ButlerTask) {
 }
 
 function buildWatchPatch(task: ButlerTask, delegation: ButlerTask['delegations'][number], instructions: string, interval: number, now: number) {
+  const checkDeadlineAt = delegation.checkDeadlineAt
+    || new Date(now + (task.trackingPolicy?.deadlineSeconds || 7 * 24 * 60 * 60) * 1000).toISOString();
+  const requestedNextCheckAt = now + interval * 1000;
+  const deadline = Date.parse(checkDeadlineAt);
   return {
     status: 'waiting_external' as const, checkInstructions: instructions.trim(), checkIntervalSeconds: interval,
-    nextCheckAt: new Date(now + interval * 1000).toISOString(),
-    checkDeadlineAt: delegation.checkDeadlineAt || new Date(now + (task.trackingPolicy?.deadlineSeconds || 7 * 24 * 60 * 60) * 1000).toISOString(),
+    nextCheckAt: new Date(Number.isFinite(deadline) ? Math.min(requestedNextCheckAt, deadline) : requestedNextCheckAt).toISOString(),
+    checkDeadlineAt,
     checkBudgetRemaining: delegation.checkBudgetRemaining ?? task.trackingPolicy?.checkBudget ?? 30,
     unchangedCheckCount: delegation.unchangedCheckCount || 0, checkLeaseUntil: undefined, error: undefined,
   };

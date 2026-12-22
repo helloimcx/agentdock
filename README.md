@@ -90,6 +90,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 
 - [AgentDock 官网](https://helloimcx.github.io/agentdock/)提供管家协作和跨设备执行的交互示例，以及 macOS 和 Windows 安装包下载。
 
+### 2026-12-09
+
+- **补全 Butler 执行观测与外部任务 watch 更新（#299）**：`lac butler info` 返回最新结构化 worker 进度、带 Core 观测时间的 checkpoint 摘要和当前 run 的审批详情；`waiting_external` 状态下可更新只读检查说明与间隔，同时保留检查预算和截止时间。
+
 [查看完整更新日志](CHANGELOG.md)
 
 ## 快速开始

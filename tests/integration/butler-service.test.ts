@@ -280,14 +280,21 @@ test('core Butler tracks an external task across checks and completes only after
     await agentCommand(f, { threadId: delegation.threadId!, runId: initialRun }, { action: 'report', report: workerReport('download-checkpoint:7', {
       phase: 'checkpoint', outcome: 'waiting_external', summary: 'Download created; checkpointing the stable ID before continuing.',
       externalRefs: [{ system: 'fnos', kind: 'download', id: createdDownloadIds[0] }],
+      progress: { percent: 12, message: 'Download task created.' },
     }) });
     delegation = f.service.get(task.id, profile.threadId).delegations[0];
     assert.equal(delegation.checkpoint?.externalRefs?.[0].id, 'download-7');
+    assert.equal((delegation.checkpoint as any)?.outcome, 'waiting_external');
+    assert.equal((delegation.checkpoint as any)?.summary, 'Download created; checkpointing the stable ID before continuing.');
+    assert.ok(Date.parse((delegation.checkpoint as any)?.observedAt), 'checkpoint observation time must be persisted');
+    assert.deepEqual((delegation as any).lastProgress, { percent: 12, message: 'Download task created.' });
     await agentCommand(f, { threadId: delegation.threadId!, runId: initialRun }, { action: 'report', report: workerReport('download-started:7', {
       outcome: 'waiting_external', summary: 'Download task created; current progress 12%.',
       externalRefs: [],
       progress: { percent: 12, message: 'Downloading' },
     }) });
+    assert.deepEqual((f.service.get(task.id, profile.threadId).delegations[0] as any).lastProgress,
+      { percent: 12, message: 'Downloading' });
     finish(f, initialRun, 'The task was submitted to the downloader.');
     await f.service.reconcile();
     delegation = f.service.get(task.id, profile.threadId).delegations[0];
@@ -303,6 +310,47 @@ test('core Butler tracks an external task across checks and completes only after
     assert.equal(delegation.checkBudgetRemaining, 3);
     assert.equal(delegation.checkIntervalSeconds, 120, 'tracking uses the persisted Butler default when the worker gives no suggestion');
 
+    const firstNextCheckAt = Date.parse(delegation.nextCheckAt!);
+    const operationCountBeforeRewatch = f.core.butler.operations(delegation.id).length;
+    const rewatchContext = await managerRun(f, profile.threadId);
+    await agentCommand(f, rewatchContext, { action: 'watch', taskId: task.id, delegationId: delegation.id,
+      instructions: 'Check the same fnOS download; do not create or alter downloads.', intervalSeconds: 86_400 });
+    delegation = f.service.get(task.id, profile.threadId).delegations[0];
+    assert.equal(delegation.status, 'waiting_external');
+    assert.equal(delegation.checkIntervalSeconds, 86_400);
+    assert.equal(delegation.checkBudgetRemaining, 3, 'updating the watch must not reset its check budget');
+    assert.equal(delegation.checkInstructions, 'Check the same fnOS download; do not create or alter downloads.');
+    assert.equal(f.core.butler.operations(delegation.id).length, operationCountBeforeRewatch,
+      'updating a watch must not start another worker operation');
+    assert.ok(Date.parse(delegation.nextCheckAt!) - firstNextCheckAt > 80_000_000,
+      'updating the watch must schedule its next check using the new interval');
+
+    const nearDeadline = new Date(Date.now() + 60_000).toISOString();
+    f.core.butler.updateDelegation(delegation.id, { checkDeadlineAt: nearDeadline });
+    const nearDeadlineContext = await managerRun(f, profile.threadId);
+    await agentCommand(f, nearDeadlineContext, { action: 'watch', taskId: task.id, delegationId: delegation.id,
+      instructions: 'Check the same fnOS download; do not create or alter downloads.', intervalSeconds: 86_400 });
+    delegation = f.service.get(task.id, profile.threadId).delegations[0];
+    assert.equal(delegation.status, 'waiting_external');
+    assert.equal(delegation.checkDeadlineAt, nearDeadline);
+    assert.ok(Date.parse(delegation.nextCheckAt!) <= Date.parse(nearDeadline),
+      'a watch update must not schedule a check after the retained deadline');
+    assert.equal(f.core.butler.operations(delegation.id).length, operationCountBeforeRewatch,
+      'clamping a watch update must not start another worker operation');
+
+    const expiredDeadline = new Date(Date.now() - 1_000).toISOString();
+    f.core.butler.updateDelegation(delegation.id, { checkDeadlineAt: expiredDeadline });
+    const expiredWatchContext = await managerRun(f, profile.threadId);
+    await agentCommand(f, expiredWatchContext, { action: 'watch', taskId: task.id, delegationId: delegation.id,
+      instructions: 'Check the same fnOS download; do not create or alter downloads.', intervalSeconds: 86_400 });
+    delegation = f.service.get(task.id, profile.threadId).delegations[0];
+    assert.equal(delegation.status, 'blocked', 'an expired tracking deadline must stop the watch immediately');
+    assert.match(delegation.error || '', /tracking deadline/i);
+    assert.equal(f.core.butler.operations(delegation.id).length, operationCountBeforeRewatch,
+      'an expired watch must not dispatch another worker operation');
+
+    f.core.butler.updateDelegation(delegation.id, { status: 'waiting_external',
+      checkDeadlineAt: new Date(Date.now() + 60_000).toISOString(), nextCheckAt: new Date(0).toISOString() });
     await f.restart();
     delegation = f.service.get(task.id, profile.threadId).delegations[0];
     f.core.butler.updateDelegation(delegation.id, { nextCheckAt: new Date(0).toISOString() });
@@ -1111,8 +1159,11 @@ test('permissions remain in the child boundary and actionable approvals are surf
     assert.deepEqual(waiting.delegations[0].approvalIds, [approval.approvalId]);
     assert.deepEqual(waiting.delegations[0].approvals, [{
       id: approval.approvalId,
+      kind: 'command',
+      riskLevel: 'medium',
       title: 'Write report',
       status: 'pending',
+      createdAt: approval.createdAt,
     }]);
     assert.equal(f.core.getApprovalRequest(approval.approvalId)?.status, 'pending');
     assert.ok(f.calls.filter((call) => call.threadId === task.ownerThreadId)[0].content.includes(approval.approvalId));

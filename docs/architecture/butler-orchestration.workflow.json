@@ -5,7 +5,13 @@
     "title": "管家 LAC 委派与持续跟踪",
     "locale": "zh-CN",
     "quality_profile": "showcase",
-    "output": "docs/architecture/butler-orchestration.html"
+    "output": "docs/architecture/butler-orchestration.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "7a38dfe91232f7b2166bb0ca1ef025505f01ffcf"
+    }
   },
   "lanes": [
     {
@@ -54,8 +60,12 @@
       "col": 2,
       "type": "database",
       "label": "Core Butler 账本",
-      "sublabel": "Task · Operation · checkpoint",
-      "width": 172
+      "sublabel": "Task · progress · timed checkpoint",
+      "width": 172,
+      "sources": [
+        { "path": "apps/daemon/src/acp/store/butler-store.ts", "line": 300, "end_line": 306 },
+        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 483, "end_line": 485 }
+      ]
     },
     {
       "id": "dispatch",
@@ -81,8 +91,12 @@
       "col": 4,
       "type": "messagebus",
       "label": "Worker 回报与检查点",
-      "sublabel": "校验委派与 run",
-      "width": 172
+      "sublabel": "校验委派与 run · progress",
+      "width": 172,
+      "sources": [
+        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 478, "end_line": 486 },
+        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 495, "end_line": 501 }
+      ]
     },
     {
       "id": "review",
@@ -91,7 +105,11 @@
       "type": "backend",
       "label": "唤醒管家原会话",
       "sublabel": "核验 / 追问 / 异常",
-      "yOffset": 50
+      "yOffset": 50,
+      "sources": [
+        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 186, "end_line": 191 },
+        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 393, "end_line": 401 }
+      ]
     },
     {
       "id": "notify",
@@ -108,7 +126,10 @@
       "type": "database",
       "label": "持久只读检查计划",
       "sublabel": "外部任务 ID · nextCheckAt · budget",
-      "width": 148
+      "width": 148,
+      "sources": [
+        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 658, "end_line": 683 }
+      ]
     },
     {
       "id": "check",
@@ -152,7 +173,7 @@
       "id": "checkpoint",
       "from": "worker",
       "to": "ledger",
-      "label": "Side effect ID · phase=checkpoint",
+      "label": "Side effect ID · checkpoint + Core observedAt",
       "role": "async",
       "channelY": 68
     },
@@ -255,6 +276,14 @@
       "title": "明确拒绝与不确定投递分开",
       "items": [
         "首次 Channel 提交收到 HTTP 400 时记为失败；超时及其他未确认响应继续保持 unknown，不自动重发。配置保存时只在本地收尾精确记录为 HTTP 400 且没有 runId 或平台消息 ID 的历史提交，不向任何 Bot 补发或取消。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "任务观测从已归属的记录读取",
+      "items": [
+        "lac butler info 返回当前 delegation 的 report.progress、checkpoint outcome/summary/observedAt，以及精确 thread/run 的审批 kind、risk、标题、状态和创建时间；存储中的审批仍由 Core Security Store 拥有。",
+        "waiting_external 状态可再次登记只读检查说明和间隔，重算 nextCheckAt，同时保留既有预算与截止时间。"
       ]
     },
     {
