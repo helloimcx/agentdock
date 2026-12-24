@@ -47,7 +47,7 @@ The integration has three protocol surfaces:
 
 ### Hermes non-retryable provider diagnostics
 
-Hermes's ACP adapter reads child stderr for its explicit `Non-retryable client error` HTTP 400/402 diagnostic. It maps the status to a bounded, credential-free error summary, withholds the original Hermes stderr, and rejects the active `session/prompt` request. `LocalCoreAcpBackend` then uses the existing failure path to mark the run and submission failed, emit `run.failed` / `localcore.error`, persist a readable assistant error, and send that summary through the bridge. The mapping is opt-in on Hermes's runtime behavior; other ACP runtimes keep their existing stderr and prompt handling.
+Hermes's ACP adapter reads child stderr for its explicit `Non-retryable client error` HTTP 400/402 diagnostic. The transport bounds an unterminated stderr line to 8192 characters while retaining its prefix and tail, so a long classified line still reaches the Hermes classifier without exposing the raw diagnostic in logs. A recognized error closes the child session and rejects its active `session/prompt`; `LocalCoreAcpBackend` uses the existing failure path to mark the run and submission failed, emit `run.failed` / `localcore.error`, persist a readable assistant error, and send that summary through the bridge. The transport ignores later stdout from the closed child, and the next prompt creates a fresh session. Unmatched stderr lines and other ACP runtimes keep their existing handling.
 
 ## Transport Envelope
 

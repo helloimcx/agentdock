@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "cf1d91e5-5fef-489f-9183-900b3165485e",
+  "receiptId": "ddb087bb-86fc-40e8-a5f8-1f174eb78bcb",
   "status": "current",
   "command": "deliver",
   "type": "sequence",
-  "input": "/Users/momo/code/agentdock/.git-worktrees/issue-322-handler/docs/architecture/acp-session-flow.sequence.json",
-  "output": "/Users/momo/code/agentdock/.git-worktrees/issue-322-handler/docs/architecture/acp-session-flow.html",
+  "input": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-328-handler-20261225/docs/architecture/acp-session-flow.sequence.json",
+  "output": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-328-handler-20261225/docs/architecture/acp-session-flow.html",
   "specification": {
-    "sha256": "1e54036d6abeb0d5ee15d146b762ee42bb9c1eff46bfda0042645d4406bd0c40",
-    "bytes": 6442
+    "sha256": "ab53dcc4b87fbf7c1603b9229661ece472b686937fa69167447770ab7b0fdcf3",
+    "bytes": 6837
   },
   "artifact": {
-    "sha256": "1cf38ea2ca5d176995e78678794c2b44bad70df941933de042da3c658d26284a",
-    "bytes": 819307
+    "sha256": "f59eaccd7513505831dc96bfdee6f101193d1f06436c76758df27c636837621e",
+    "bytes": 820572
   }
 }

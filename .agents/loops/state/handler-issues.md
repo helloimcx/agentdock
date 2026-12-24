@@ -1,6 +1,6 @@
 # Handler Issues Ledger
 
-Refreshed: 2026-12-19T03:03:07+08:00 (Asia/Shanghai)
+Refreshed: 2026-12-25T03:26:27+08:00 (Asia/Shanghai)
 
 ## 快照表
 | # | Issue | State |
@@ -8,7 +8,7 @@ Refreshed: 2026-12-19T03:03:07+08:00 (Asia/Shanghai)
 | 335 | [&#91;❓needs-human&#93; outbox 7582609a SENDING 未决：PR #330 的 review 评论（Changes requested）未发布，execution 25753991 卡 RUNNING，需人工 reconcile](https://github.com/helloimcx/agentdock/issues/335) | Open |
 | 332 | [&#91;❓needs-human&#93; outbox 918d7ad UNKNOWN 未决：PR #266 的 Changes requested 评论未发布（execution 65cd54d 卡 RUNNING），需人工 reconcile](https://github.com/helloimcx/agentdock/issues/332) | Open |
 | 326 | [为飞书 Bot 实例配置默认 Agent，已有会话沿用创建时的运行时](https://github.com/helloimcx/agentdock/issues/326) | Open |
-| 322 | [&#91;P1&#93;&#91;Hermes/ACP&#93; Hermes 遇到 400/402 等非重试客户端错误时静默中止：渠道无错误提示且 runs 误标 completed](https://github.com/helloimcx/agentdock/issues/322) | Open; PR #328 contains implementation and reviewer fix, awaiting merge |
+| 322 | [&#91;P1&#93;&#91;Hermes/ACP&#93; Hermes 遇到 400/402 等非重试客户端错误时静默中止：渠道无错误提示且 runs 误标 completed](https://github.com/helloimcx/agentdock/issues/322) | Open; PR #328 local review fix 98f8cb7 adds session quarantine and bounded diagnostics; Issue stays open pending merge
 | 314 | [&#91;P2&#93;&#91;Observability&#93; DreamCoder：Run Event Graph 只读因果导航与证据回溯](https://github.com/helloimcx/agentdock/issues/314) | Open |
 | 313 | [&#91;P2&#93;&#91;Product&#93; DreamCoder：Task Objectives 树与可追溯验收证据（目标不等于 Run 状态）](https://github.com/helloimcx/agentdock/issues/313) | Open |
 | 312 | [&#91;P1&#93;&#91;UX&#93; DreamCoder：跨 Workspace Agent Cockpit + attention-first minimap（先聚合状态，再做平铺工作台）](https://github.com/helloimcx/agentdock/issues/312) | Open |
@@ -88,3 +88,9 @@ Refreshed: 2026-12-19T03:03:07+08:00 (Asia/Shanghai)
 | 76 | [&#91;Inspiration&#93; Spec-driven project mode: native spec-kit workflow (constitution/spec/plan/tasks) with task dispatch to agents and scheduler](https://github.com/helloimcx/agentdock/issues/76) | Open |
 | 70 | [&#91;Inspiration&#93; Parallel agent fan-out: same prompt to N agents in isolated worktrees, compare and pick winner](https://github.com/helloimcx/agentdock/issues/70) | Open |
 | 64 | [&#91;Inspiration&#93; Self-refining automations: distill recurring run patterns into Skills/prompt updates with evidence](https://github.com/helloimcx/agentdock/issues/64) | Open |
+
+## Current handler round
+- Assigned exactly once: `repair:328` / PR #328 / Issue #322, execution `8a5777c976404f82b20c8be1e0236bfd`, fencing token 99, worker `momodeMac-Mini.local/handler`.
+- Continued the existing PR branch `fix/momo/issue-322-hermes-error`; TDD regressions and implementation are in local code commit `98f8cb7c6728eb1ab33b77d322b04353c416067c`.
+- Architecture impact is Required. Current facts, ACP protocol docs, L1/L2 provider sources, rendered HTML, light/dark PNGs, overview, and README were synchronized; the final local commit will include those artifacts and this ledger.
+- The Open Issue snapshot has 83 separate rows. Issue #322 remains open until the PR is independently reviewed and merged; delivery follows Control Plane verify → report → publish.

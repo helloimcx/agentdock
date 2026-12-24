@@ -11,7 +11,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "c88dcb19b28f3549e5d78b62090d48d42258f2d7"
+      "revision": "98f8cb7c6728eb1ab33b77d322b04353c416067c"
     },
     "views": [
       {
@@ -44,7 +44,7 @@
           "acp_mgr",
           "client"
         ],
-        "note": "正常 prompt 结果进入完成路径；识别到 Hermes 非重试 HTTP 400/402 时，Core 改走 failed 状态与脱敏错误回传。Run、submission 与 delivery 使用独立状态。"
+        "note": "正常 prompt 完成；Hermes 400/402 会退役子进程并安全回报失败，后续 prompt 新建 session。Run、submission 与 delivery 状态独立。"
       }
     ]
   },
@@ -75,7 +75,8 @@
       "sublabel": "会话管理 · 结果治理",
       "sources": [
         { "path": "apps/daemon/src/acp/local-core-acp-backend.ts", "line": 108, "end_line": 128 },
-        { "path": "apps/daemon/src/acp/local-core-acp-backend.ts", "line": 766, "end_line": 814 }
+        { "path": "apps/daemon/src/acp/local-core-acp-backend.ts", "line": 504, "end_line": 570 },
+        { "path": "apps/daemon/src/acp/local-core-acp-transport.ts", "line": 327, "end_line": 336 }
       ]
     },
     {
@@ -93,7 +94,8 @@
       "label": "Agent 引擎",
       "sublabel": "Pi / Codex / Claude / Hermes",
       "sources": [
-        { "path": "apps/daemon/src/acp/local-core-acp-transport.ts", "line": 77, "end_line": 88 },
+        { "path": "apps/daemon/src/acp/local-core-acp-transport.ts", "line": 12, "end_line": 30 },
+        { "path": "apps/daemon/src/acp/local-core-acp-transport.ts", "line": 98, "end_line": 110 },
         { "path": "apps/daemon/src/agents/hermes/behavior.ts", "line": 13, "end_line": 46 }
       ]
     }
@@ -111,7 +113,7 @@
     },
     {
       "from": 430,
-      "to": 540,
+      "to": 622,
       "label": "正常完成与诊断失败收尾"
     }
   ],
@@ -192,12 +194,19 @@
       "y": 472,
       "label": "Hermes stderr · 明确的非重试 HTTP 400/402",
       "variant": "dashed",
-      "note": "仅 Hermes adapter 识别该诊断并抑制原始 stderr；命中时拒绝当前 prompt，其他 runtime 不变。"
+      "note": "有界 buffer 保留行首状态和尾部；仅 Hermes adapter 识别该诊断并抑制原始 stderr。命中时拒绝当前 prompt，其他 runtime 不变。"
+    },
+    {
+      "from": "acp_mgr",
+      "to": "agent_runtime",
+      "y": 554,
+      "label": "关闭失效 child session · 忽略其后续 stdout",
+      "variant": "default"
     },
     {
       "from": "acp_mgr",
       "to": "client",
-      "y": 520,
+      "y": 604,
       "label": "终态事件 + 正常回复 / 脱敏错误提示",
       "variant": "return",
       "note": "成功路径发出 run.completed；诊断失败路径记录 failed run/submission、发出 run.failed，向渠道与 UI 返回安全摘要，不转发供应商原始日志。"
@@ -225,13 +234,13 @@
     {
       "participant": "agent_runtime",
       "from": 314,
-      "to": 482,
+      "to": 562,
       "type": "backend"
     },
     {
       "participant": "acp_mgr",
       "from": 314,
-      "to": 536,
+      "to": 618,
       "type": "backend"
     }
   ],

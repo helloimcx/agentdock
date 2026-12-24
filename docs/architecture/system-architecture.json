@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "c88dcb19b28f3549e5d78b62090d48d42258f2d7"
+      "revision": "98f8cb7c6728eb1ab33b77d322b04353c416067c"
     },
     "views": [
       {
@@ -421,7 +421,7 @@
       "id": "hermes-errors-to-acp",
       "from": "local_agents",
       "to": "acp_engine",
-      "label": "Hermes stderr · HTTP 400/402",
+      "label": "Hermes HTTP 400/402 · quarantine + failed reply",
       "variant": "dashed",
       "labelDy": 30
     },
