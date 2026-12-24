@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "sequence",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/momo/code/agentdock/.git-worktrees/issue-322-handler/docs/architecture/acp-session-flow.sequence.json",
+    "sha256": "1e54036d6abeb0d5ee15d146b762ee42bb9c1eff46bfda0042645d4406bd0c40",
+    "bytes": 6442
+  },
+  "artifact": {
+    "path": "/Users/momo/code/agentdock/.git-worktrees/issue-322-handler/docs/architecture/acp-session-flow.html",
+    "sha256": "1cf38ea2ca5d176995e78678794c2b44bad70df941933de042da3c658d26284a",
+    "bytes": 819307
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/momo/code/agentdock/.git-worktrees/issue-322-handler/docs/architecture/acp-session-flow.review-2/acp-session-flow.finalize.json",
+    "summaryReceipt": "/Users/momo/code/agentdock/.git-worktrees/issue-322-handler/docs/architecture/acp-session-flow.review-2/acp-session-flow.finalize-summary.json",
+    "browserCheckReceipt": "/Users/momo/code/agentdock/.git-worktrees/issue-322-handler/docs/architecture/acp-session-flow.review-2/acp-session-flow.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.3.4",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.4",
+    "severity": "normal",
+    "summary": "Defaults Explainer to lightweight offer mode with opt-in proactive and opt-out on-demand, and links contributor card replies to archify.si.",
+    "checkedAt": "2026-12-05T04:00:37.231Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.3.4. A previous check at 2026-12-05T04:00:37.231Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.4. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:5fe3dc8ea44ba520fb85bdd7ab7f0ceff6ee8c8957eef91d6540dc947d8c5f99"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2284,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}
