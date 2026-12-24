@@ -269,8 +269,7 @@ export class LocalCoreAcpTransport {
   private handleStdout(session: AcpSessionState, chunk: string) {
     if (session.closed) return;
     session.stdoutBuffer += chunk;
-    while (session.stdoutBuffer.includes('\n')) {
-      if (session.closed) return;
+    while (!session.closed && session.stdoutBuffer.includes('\n')) {
       const newlineIndex = session.stdoutBuffer.indexOf('\n');
       const line = session.stdoutBuffer.slice(0, newlineIndex).trim();
       session.stdoutBuffer = session.stdoutBuffer.slice(newlineIndex + 1);
@@ -284,37 +283,38 @@ export class LocalCoreAcpTransport {
         this.options.log?.(`ACP stdout parse failed: ${error instanceof Error ? error.message : String(error)}`);
         continue;
       }
-      if (payload.method && payload.id !== undefined) {
-        this.dispatchAgentEvent('onAgentRequest', session, payload);
-        continue;
-      }
-      if (payload.method) {
-        this.dispatchAgentEvent('onAgentNotification', session, payload);
-        continue;
-      }
-      if (payload.id !== undefined) {
-        this.flushStderrBuffer(session);
-        if (session.closed) return;
-        const pending = session.pending.get(payload.id);
-        if (!pending) {
-          continue;
-        }
-        session.pending.delete(payload.id);
-        if (payload.error) {
-          pending.reject(new LocalCoreError(errorCodeForAcpError(payload.error), payload.error.message || `ACP request failed: ${payload.id}`, {
-            details: {
-              payloadId: payload.id,
-              errorCode: payload.error.code,
-              errorData: payload.error.data,
-              threadId: session.threadId,
-              runtimeId: session.currentTurn?.agentType || '',
-            },
-          }));
-        } else {
-          pending.resolve(payload.result);
-        }
-      }
+      this.handleStdoutPayload(session, payload);
     }
+  }
+
+  private handleStdoutPayload(session: AcpSessionState, payload: any) {
+    if (payload.method && payload.id !== undefined) {
+      this.dispatchAgentEvent('onAgentRequest', session, payload);
+      return;
+    }
+    if (payload.method) {
+      this.dispatchAgentEvent('onAgentNotification', session, payload);
+      return;
+    }
+    if (payload.id === undefined) return;
+
+    this.flushStderrBuffer(session);
+    const pending = session.pending.get(payload.id);
+    if (!pending) return;
+    session.pending.delete(payload.id);
+    if (payload.error) {
+      pending.reject(new LocalCoreError(errorCodeForAcpError(payload.error), payload.error.message || `ACP request failed: ${payload.id}`, {
+        details: {
+          payloadId: payload.id,
+          errorCode: payload.error.code,
+          errorData: payload.error.data,
+          threadId: session.threadId,
+          runtimeId: session.currentTurn?.agentType || '',
+        },
+      }));
+      return;
+    }
+    pending.resolve(payload.result);
   }
 
   private flushStderrBuffer(session: AcpSessionState) {
