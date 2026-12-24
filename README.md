@@ -87,6 +87,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 
 ## New
 
+### 2026-12-25
+
+- Hermes 遇到 Provider HTTP 400/402 时，run 会明确失败并回传脱敏提示；失效会话会被隔离，避免延迟事件串入下一轮。
+
 ### 2026-12-13
 
 - [AgentDock 官网](https://helloimcx.github.io/agentdock/)提供管家协作和跨设备执行的交互示例，以及 macOS 和 Windows 安装包下载。

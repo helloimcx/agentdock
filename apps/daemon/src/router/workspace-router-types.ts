@@ -118,6 +118,7 @@ export type AcpSessionState = {
   requestId: number;
   stdoutBuffer: string;
   stderrBuffer?: string;
+  stderrBufferTruncated?: boolean;
   pending: Map<number | string, { method?: string; resolve: (value: any) => void; reject: (error: Error) => void }>;
   sessionId: string;
   supportsLoad: boolean;
