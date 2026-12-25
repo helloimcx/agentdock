@@ -8,6 +8,7 @@ import { ToolIndex } from '../../apps/daemon/src/skills/tool-index.js';
 
 const builtinSkillsDir = join(process.cwd(), 'apps', 'daemon', 'src', 'skills', 'builtin');
 const sourceSkillPath = join(builtinSkillsDir, 'briefing', 'SKILL.md');
+const readmePath = join(process.cwd(), 'README.md');
 const packagedSkillPaths = [
   join(process.cwd(), 'dist-electron', 'apps', 'daemon', 'src', 'skills', 'builtin', 'briefing', 'SKILL.md'),
   join(process.cwd(), 'dist-electron', 'services', 'local-ai-core', 'src', 'skills', 'builtin', 'briefing', 'SKILL.md'),
@@ -107,4 +108,13 @@ test('briefing skill is packaged into all compiled skill roots', () => {
     assert.equal(existsSync(packagedSkillPath), true, `missing packaged briefing skill: ${packagedSkillPath}`);
     assert.equal(readFileSync(packagedSkillPath, 'utf8'), readFileSync(sourceSkillPath, 'utf8'));
   }
+});
+
+test('README New section announces the built-in briefing daily digest skill', () => {
+  const readme = readFileSync(readmePath, 'utf8');
+  const newSection = readme.split('\n## New\n')[1] ?? '';
+
+  assert(newSection, 'README must contain the New section');
+  assert.match(newSection, /briefing/i);
+  assert.match(newSection, /每日简报|定时简报/);
 });

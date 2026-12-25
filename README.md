@@ -86,6 +86,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 
 ## New
 
+### 2026-12-26
+
+- 内建 `briefing` 技能可聚合 RSS/Atom、Hacker News 和 GitHub Trending，生成每日简报并通过 scheduler 定时投递。
+
 ### 2026-12-13
 
 - [AgentDock 官网](https://helloimcx.github.io/agentdock/)提供管家协作和跨设备执行的交互示例，以及 macOS 和 Windows 安装包下载。

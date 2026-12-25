@@ -1,6 +1,6 @@
 # Handler Issues Ledger
 
-Refreshed: 2026-12-20T03:06:50+08:00 (Asia/Shanghai)
+Refreshed: 2026-12-26T03:07:20+08:00 (Asia/Shanghai)
 
 ## 快照表
 | # | Issue | State |
@@ -25,7 +25,7 @@ Refreshed: 2026-12-20T03:06:50+08:00 (Asia/Shanghai)
 | 281 | [&#91;P2&#93;&#91;Runtime&#93; Super-agent：Async Job Handle 与完成事件唤醒（长任务不占用 ACP Run）](https://github.com/helloimcx/agentdock/issues/281) | Open |
 | 280 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：持久化 Event Subscription + Worker Fast Path（绕过重复 Router 决策）](https://github.com/helloimcx/agentdock/issues/280) | Open |
 | 279 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：以 Task 为中心建立跨 ACP / Butler / Automation 的统一关联视图](https://github.com/helloimcx/agentdock/issues/279) | Open |
-| 275 | [&#91;Inspiration&#93; 个人信息每日简报工作流：多源聚合 → AI 策展 → 定时投递渠道](https://github.com/helloimcx/agentdock/issues/275) | Open; PR #306 repair active; keep Issue open until merge |
+| 275 | [&#91;Inspiration&#93; 个人信息每日简报工作流：多源聚合 → AI 策展 → 定时投递渠道](https://github.com/helloimcx/agentdock/issues/275) | Open; PR #306 repair active for README New note; keep Issue open until merge |
 | 267 | [&#91;Inspiration&#93; Declarative pre-execution policy gateway for unattended runs: one action choke point, deny-before-allow CEL rules, audit-before-execute (CopilotKit/OpenBot)](https://github.com/helloimcx/agentdock/issues/267) | Open |
 | 265 | [&#91;Inspiration&#93; Structured read-only platform-data access for managed agents: login-wall reads, video subtitles, Chinese platforms behind one stable CLI (Panniantong/Agent-Reach)](https://github.com/helloimcx/agentdock/issues/265) | Open |
 | 262 | [&#91;Inspiration&#93; Containerless OS-level sandbox provider: filesystem write fences + network allowlists for local runs without Docker (anthropics/sandbox-runtime)](https://github.com/helloimcx/agentdock/issues/262) | Open |
