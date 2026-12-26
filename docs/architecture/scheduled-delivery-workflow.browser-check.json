@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "not-requested",
   "provenance": "current",
-  "deliveryReceiptId": "708e4423-21fa-4a77-b492-a8a7a2730759",
+  "deliveryReceiptId": "7f17e67d-d604-4d5c-a706-42619ecc27c9",
   "artifact": {
-    "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-271-handler-44/docs/architecture/scheduled-delivery-workflow.html",
-    "sha256": "e41f30c7d06dbe994a84864af8c6a0ef71e984a88f92381ee3c2bffe01c3bef0",
-    "bytes": 830164
+    "path": "docs/architecture/scheduled-delivery-workflow.html",
+    "sha256": "693fc74a83318f370ef7f93107d3db949a67d9e2e50aebe88b3318991cb8b10b",
+    "bytes": 834627
   },
   "state": {
     "detail": "read",
@@ -56,11 +56,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 117,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 58,
@@ -148,11 +149,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 131,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 65,
@@ -240,11 +242,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 158,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 79,
@@ -332,11 +335,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 162,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 81,
@@ -477,11 +481,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 117,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 58,
@@ -569,11 +574,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 131,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 65,
@@ -661,11 +667,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 158,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 79,
@@ -753,11 +760,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 162,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 81,
@@ -850,11 +858,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 117,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 58,
@@ -942,11 +951,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 131,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 65,
@@ -1034,11 +1044,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 158,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 79,
@@ -1126,11 +1137,12 @@
           {
             "frameId": "lane-0",
             "heightPx": 162,
-            "nodeCount": 4,
+            "nodeCount": 5,
             "nodeIds": [
               "cron_tick",
               "adapter_select",
               "policy_resolve",
+              "automation_run_link",
               "lifecycle_finish"
             ],
             "nodeSpanPx": 81,

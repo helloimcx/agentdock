@@ -182,7 +182,6 @@ test('startup saves a completed execution and report atomically; pending recover
       platform_user_id: '', thread_id: thread.id, last_platform_message_id: null,
       created_at: now, updated_at: now });
     core.deliveries.rememberDestination(run.id, { workspaceId: input.workspaceId, platform: 'lark', route: input.route, threadId: thread.id });
-    (core as any).findSubmissionsByRequestId = () => [];
     (core as any).getRunFinalResult = (runId: string) => runId === input.acpRunId ? { threadId: thread.id, content: input.content, messageId: input.sourceMessageId } : undefined;
     let sends = 0;
     const executor = new AutomationActionExecutor({ store: core,
@@ -228,7 +227,6 @@ test('side-thread automation with independent thread delivers successfully even 
       created_at: now, updated_at: now
     });
     core.deliveries.rememberDestination(run.id, { workspaceId: input.workspaceId, platform: 'lark', route: input.route, threadId: sideExecutionThread.id });
-    (core as any).findSubmissionsByRequestId = () => [];
     (core as any).getRunFinalResult = (runId: string) => runId === input.acpRunId ? { threadId: sideExecutionThread.id, content: input.content, messageId: input.sourceMessageId } : undefined;
     let sends = 0;
     const executor = new AutomationActionExecutor({
@@ -265,7 +263,6 @@ test('delivery preflight failure records precise category and degrades automatio
     core.finishAutomationEvaluation(evaluation.id, { finishedAt: '2026-10-24T06:00:01.000Z', conditionOutcome: 'matched', triggerDecision: 'triggered' });
     const run = core.createAutomationRun(automation.id, evaluation.id, { status: 'running', acpRunId: input.acpRunId, threadId: thread.id });
     core.deliveries.rememberDestination(run.id, { workspaceId: input.workspaceId, platform: 'unregistered-platform', route: input.route, threadId: thread.id });
-    (core as any).findSubmissionsByRequestId = () => [];
     (core as any).getRunFinalResult = (runId: string) => runId === input.acpRunId ? { threadId: thread.id, content: 'Report', messageId: 'msg-1' } : undefined;
     const executor = new AutomationActionExecutor({
       store: core,
