@@ -87,6 +87,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 
 ## New
 
+### 2026-12-27
+
+- 自动化详情页现可查看每次运行关联的 ACP 执行与消息投递状态，清楚区分执行完成和消息送达。
+
 ### 2026-12-13
 
 - [AgentDock 官网](https://helloimcx.github.io/agentdock/)提供管家协作和跨设备执行的交互示例，以及 macOS 和 Windows 安装包下载。
