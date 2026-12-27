@@ -1747,6 +1747,52 @@ test('issue #298: queued work exposes blocker, position and age, and dispatches 
   } finally { f.close(); }
 });
 
+test('issue #298 review: a dependency-blocked priority cannot outrank ready work across tasks', async () => {
+  const f = fixture();
+  try {
+    f.endpoints.find((bot) => bot.id === BOTS.development.id)!.workspaceId = BOTS.research.workspaceId;
+    const profile = await f.service.configure({
+      transport: 'core', managerBotId: BOTS.manager.id,
+      trackingPolicy: { defaultCheckIntervalSeconds: 60, checkBudget: 5, deadlineSeconds: 3600, maxWorkspaceConcurrency: 1 },
+      managedBots: [{ botId: BOTS.research.id }, { botId: BOTS.development.id }],
+    });
+    const holderTask = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:priority-holder',
+      title: 'Priority holder', assignments: [{ key: 'holder', botId: BOTS.research.id, title: 'Holder', prompt: 'Hold the slot.' }] });
+    const taskWithDependency = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:priority-dependency',
+      title: 'Dependency and sibling', assignments: [
+        { key: 'prerequisite', botId: BOTS.research.id, title: 'Prerequisite', prompt: 'Wait for the slot.', priority: 0 },
+        { key: 'dependent', botId: BOTS.development.id, title: 'Dependent', prompt: 'Wait for prerequisite.', priority: 100, dependsOn: ['prerequisite'] },
+        { key: 'sibling', botId: BOTS.research.id, title: 'Sibling', prompt: 'Lower priority ready work.', priority: 1 },
+      ] });
+    const otherTask = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:priority-other-task',
+      title: 'Other task', assignments: [{ key: 'medium', botId: BOTS.development.id,
+        title: 'Medium priority', prompt: 'Run before lower priority work.', priority: 10 }] });
+
+    const dependencyView = f.service.get(taskWithDependency.id, profile.threadId).delegations;
+    const dependentBefore = dependencyView.find((entry) => entry.key === 'dependent')!;
+    const siblingBefore = dependencyView.find((entry) => entry.key === 'sibling')!;
+    const mediumBefore = f.service.get(otherTask.id, profile.threadId).delegations[0]!;
+    assert.equal(dependentBefore.queueReason, 'waiting_dependency:prerequisite');
+    assert.equal(mediumBefore.queuePosition, 1);
+    assert.ok(siblingBefore.queuePosition! > mediumBefore.queuePosition!);
+
+    finish(f, holderTask.delegations[0]!.runId!);
+    await f.service.reconcile();
+
+    const mediumAfter = f.service.get(otherTask.id, profile.threadId).delegations[0]!;
+    const dependencyAfter = f.service.get(taskWithDependency.id, profile.threadId).delegations;
+    const siblingAfter = dependencyAfter.find((entry) => entry.key === 'sibling')!;
+    const prerequisiteAfter = dependencyAfter.find((entry) => entry.key === 'prerequisite')!;
+    const dependentAfter = dependencyAfter.find((entry) => entry.key === 'dependent')!;
+    assert.ok(mediumAfter.runId, 'the highest-priority eligible queued delegation should dispatch first');
+    assert.equal(siblingAfter.status, 'queued');
+    assert.equal(siblingAfter.runId, undefined);
+    assert.equal(siblingAfter.queuePosition, 1);
+    assert.equal(prerequisiteAfter.queuePosition, 2);
+    assert.equal(dependentAfter.queueReason, 'waiting_dependency:prerequisite');
+  } finally { f.close(); }
+});
+
 test('issue #298 review: queue position ignores pending work in other workspaces', async () => {
   const f = fixture();
   try {

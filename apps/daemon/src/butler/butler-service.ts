@@ -6,6 +6,7 @@ import { validateTask } from './butler-validation.js';
 import type { ButlerChannelTransport, ButlerRouter, ButlerServiceOptions } from './butler-types.js';
 import { ButlerError } from './butler-error.js';
 import { childHasOutstandingExecution, isExecutionSubmission } from './butler-observation.js';
+import { compareButlerQueueOrder } from './butler-queue-scheduler.js';
 import { extractChannelInstanceId } from '../channel/shared/channel-keys.js';
 import { canonicalSubmissionJson, SubmissionConflictError } from '../acp/store/submission-store.js';
 import { butlerOwnerPrincipalForBinding, ButlerTaskClosedError, type ButlerAgentCapability } from '../acp/store/butler-store.js';
@@ -530,10 +531,8 @@ export class ButlerService {
       if (['completed', 'cancelled', 'failed'].includes(task.status)) return false;
       return task.delegations.some((delegation) => delegation.status !== 'waiting_external'
         || !delegation.nextCheckAt || dueChecks.has(delegation.id));
-    }).sort((left, right) => pendingPriority(right) - pendingPriority(left));
-    for (const task of tasks) {
-      try { await this.dispatcher.reconcile(task); } catch (error) { this.options.onError?.(error); }
-    }
+    });
+    await this.dispatcher.reconcileBatch(tasks, (error) => this.options.onError?.(error));
     for (const task of this.store.butler.list()) this.notifications.recordApprovalReminders(task);
     await this.notifications.flush();
   }
@@ -544,8 +543,7 @@ export class ButlerService {
       .flatMap((entry) => entry.delegations);
     const queued = delegations
       .filter((entry) => entry.status === 'queued' && entry.queueReason === 'workspace_busy' && entry.deliveryState === 'pending')
-      .sort((left, right) => (right.priority || 0) - (left.priority || 0)
-        || (left.queuedSince || '').localeCompare(right.queuedSince || ''));
+      .sort(compareButlerQueueOrder);
     const activeSubmissions = [...this.store.submissions.listActive(), ...this.store.submissions.listPending()]
       .filter(isExecutionSubmission);
     return { ...task, delegations: task.delegations.map((delegation) => {
@@ -563,11 +561,6 @@ export class ButlerService {
         queuePosition: queuePosition || undefined, queuedSince: delegation.queuedSince || delegation.updatedAt };
     }) };
   }
-}
-
-function pendingPriority(task: ButlerTask): number {
-  return Math.max(0, ...task.delegations.filter((entry) => entry.status === 'queued' && entry.deliveryState === 'pending')
-    .map((entry) => entry.priority || 0));
 }
 
 function requiredText(value: unknown, name: string): string {
