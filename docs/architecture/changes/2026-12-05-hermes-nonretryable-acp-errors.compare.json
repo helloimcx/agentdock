@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "compare",
+  "type": "architecture",
+  "comparatorVersion": 1,
+  "canonicalVersion": 1,
+  "completeness": "complete",
+  "proofLevel": "authored",
+  "base": {
+    "title": "AgentDock 系统架构图",
+    "rawSha256": "c054e1abb7cede4e32113518887a65083f9d87ad911caeffe1c5b4996ed81f62",
+    "semanticSha256": "1a9110a542d78cbe60bf773c626e48f232c747bc96bea6acb440ef2e46ac8dc1",
+    "bytes": 11352
+  },
+  "head": {
+    "title": "AgentDock 系统架构图",
+    "rawSha256": "a2a02a6a240c5b41300f8a1e199c8c7ba976795d682671c61156d09988bb08a0",
+    "semanticSha256": "4e57d8fe65e2c48049d804edc5239a8470ff5ad265083bb16d09032f0f7ba6e9",
+    "bytes": 12181,
+    "revision": "c88dcb19b28f3549e5d78b62090d48d42258f2d7"
+  },
+  "summary": {
+    "components": {
+      "added": 0,
+      "changed": 1,
+      "evidenceChanged": 1,
+      "removed": 0,
+      "moved": 0
+    },
+    "connections": {
+      "added": 1,
+      "changed": 0,
+      "removed": 0,
+      "rerouted": 0
+    },
+    "boundaries": {
+      "added": 0,
+      "changed": 0,
+      "removed": 0,
+      "geometryChanged": 0
+    },
+    "presentationChanged": false,
+    "provenanceChanged": true
+  },
+  "changes": {
+    "components": [
+      {
+        "id": "acp_engine",
+        "baseLabel": "ACP 会话运行时",
+        "headLabel": "ACP 会话运行时",
+        "status": "changed",
+        "classifications": [
+          "evidence",
+          "semantic"
+        ],
+        "changedFields": [
+          "/sources",
+          "/sublabel"
+        ]
+      },
+      {
+        "id": "local_agents",
+        "baseLabel": "本地 Agent 运行时",
+        "headLabel": "本地 Agent 运行时",
+        "status": "evidence-changed",
+        "classifications": [
+          "evidence"
+        ],
+        "changedFields": [
+          "/sources"
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "id": "hermes-errors-to-acp",
+        "head": {
+          "from": "local_agents",
+          "to": "acp_engine",
+          "label": "Hermes stderr · HTTP 400/402"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      }
+    ],
+    "boundaries": []
+  },
+  "provenance": {
+    "changedFields": [
+      "/repository"
+    ],
+    "base": null,
+    "head": {
+      "revision": "c88dcb19b28f3549e5d78b62090d48d42258f2d7",
+      "provider": "github",
+      "linkMode": "web"
+    }
+  },
+  "identity": {
+    "components": "components[].id",
+    "connections": "connections[].id (required)",
+    "boundaries": "boundaries[].kind + boundaries[].label (derived)"
+  },
+  "view": {
+    "visualPreset": "classic"
+  },
+  "limitations": [
+    "Authored Architecture IR only; no runtime impact, causality, risk, or mergeability is inferred.",
+    "Boundary identity is conservatively derived from kind + label."
+  ],
+  "artifact": {
+    "sha256": "c5d5f6db2372a14e28fe8365da0941d7d6c60449c5e083c025ecca5c13804534",
+    "bytes": 2390269
+  },
+  "validation": {
+    "checksPassed": 28,
+    "checkCount": 28,
+    "baseComposition": "pass",
+    "headComposition": "pass"
+  }
+}
