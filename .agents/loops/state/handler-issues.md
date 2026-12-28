@@ -1,6 +1,6 @@
 # Handler Issues Ledger
 
-Refreshed: 2026-12-28T03:09:06+08:00 (Asia/Shanghai)
+Refreshed: 2026-12-29T03:06:09+08:00 (Asia/Shanghai)
 
 ## 快照表
 | # | Issue | State |
@@ -8,14 +8,13 @@ Refreshed: 2026-12-28T03:09:06+08:00 (Asia/Shanghai)
 | 335 | [&#91;❓needs-human&#93; outbox 7582609a SENDING 未决：PR #330 的 review 评论（Changes requested）未发布，execution 25753991 卡 RUNNING，需人工 reconcile](https://github.com/helloimcx/agentdock/issues/335) | Open |
 | 332 | [&#91;❓needs-human&#93; outbox 918d7ad UNKNOWN 未决：PR #266 的 Changes requested 评论未发布（execution 65cd54d 卡 RUNNING），需人工 reconcile](https://github.com/helloimcx/agentdock/issues/332) | Open |
 | 326 | [为飞书 Bot 实例配置默认 Agent，已有会话沿用创建时的运行时](https://github.com/helloimcx/agentdock/issues/326) | Open |
-| 322 | [&#91;P1&#93;&#91;Hermes/ACP&#93; Hermes 遇到 400/402 等非重试客户端错误时静默中止：渠道无错误提示且 runs 误标 completed](https://github.com/helloimcx/agentdock/issues/322) | Open; PR #328 conflict repair published at f491fca; awaiting independent review/merge |
 | 314 | [&#91;P2&#93;&#91;Observability&#93; DreamCoder：Run Event Graph 只读因果导航与证据回溯](https://github.com/helloimcx/agentdock/issues/314) | Open |
 | 313 | [&#91;P2&#93;&#91;Product&#93; DreamCoder：Task Objectives 树与可追溯验收证据（目标不等于 Run 状态）](https://github.com/helloimcx/agentdock/issues/313) | Open |
 | 312 | [&#91;P1&#93;&#91;UX&#93; DreamCoder：跨 Workspace Agent Cockpit + attention-first minimap（先聚合状态，再做平铺工作台）](https://github.com/helloimcx/agentdock/issues/312) | Open |
-| 301 | [&#91;P2&#93;&#91;Butler&#93; 设备侧后台进程无法调用 lac：长外部等待只能靠活跃 run 空转维持，占设备+烧 token](https://github.com/helloimcx/agentdock/issues/301) | Open; PR #329 BLOCKED in handler run 530615f0; local commit 7e86d94 not pushed; static PNG export needs approved browser path |
+| 301 | [&#91;P2&#93;&#91;Butler&#93; 设备侧后台进程无法调用 lac：长外部等待只能靠活跃 run 空转维持，占设备+烧 token](https://github.com/helloimcx/agentdock/issues/301) | Open |
 | 300 | [&#91;P2&#93;&#91;Butler&#93; 报告模型没有“部分完成”表达能力：29/30 成功也只能全等或全丢](https://github.com/helloimcx/agentdock/issues/300) | Open |
 | 299 | [&#91;P1&#93;&#91;Butler&#93; lac butler info 缺执行观测：无 run 心跳/最后 worker 消息，blockedReason 通道为空实现](https://github.com/helloimcx/agentdock/issues/299) | Open |
-| 298 | [&#91;P1&#93;&#91;Butler&#93; workspace 级串行：一个长任务饿死同 workspace 的所有后续 delegation，排队原因在 info 中不可见](https://github.com/helloimcx/agentdock/issues/298) | Open; PR #333 P2 eligible-priority review fix assigned to handler execution 600acc2544254a96a4793d8b1a1c1c26 |
+| 298 | [&#91;P1&#93;&#91;Butler&#93; workspace 级串行：一个长任务饿死同 workspace 的所有后续 delegation，排队原因在 info 中不可见](https://github.com/helloimcx/agentdock/issues/298) | Open |
 | 297 | [&#91;P1&#93;&#91;Butler&#93; 用户已确认完成却无法验收：lac butler complete 强制所有 delegation 为 completed，只能退化为 cancel](https://github.com/helloimcx/agentdock/issues/297) | Open |
 | 296 | [&#91;P1&#93;&#91;Butler&#93; Core 重启后 delegation 永久停在 waiting_for_user：pending submission 被标记 unknown 但不重放、无接管入口](https://github.com/helloimcx/agentdock/issues/296) | Open |
 | 295 | [&#91;Inspiration&#93; Declarative SOP workflow engine: typed agent/script/human-gate nodes with rework edges and per-node artifacts (Tencent/LoopForge)](https://github.com/helloimcx/agentdock/issues/295) | Open |
@@ -24,8 +23,8 @@ Refreshed: 2026-12-28T03:09:06+08:00 (Asia/Shanghai)
 | 282 | [&#91;P2&#93;&#91;Reliability&#93; Super-agent：独立 Progress Watchdog（停滞检测、有限恢复、人工升级）](https://github.com/helloimcx/agentdock/issues/282) | Open |
 | 281 | [&#91;P2&#93;&#91;Runtime&#93; Super-agent：Async Job Handle 与完成事件唤醒（长任务不占用 ACP Run）](https://github.com/helloimcx/agentdock/issues/281) | Open |
 | 280 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：持久化 Event Subscription + Worker Fast Path（绕过重复 Router 决策）](https://github.com/helloimcx/agentdock/issues/280) | Open |
-| 279 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：以 Task 为中心建立跨 ACP / Butler / Automation 的统一关联视图](https://github.com/helloimcx/agentdock/issues/279) | Open; PR #285 BLOCKED — head and current main fail sandbox public-egress verification |
-| 275 | [&#91;Inspiration&#93; 个人信息每日简报工作流：多源聚合 → AI 策展 → 定时投递渠道](https://github.com/helloimcx/agentdock/issues/275) | Open; PR #306 BLOCKED — current main and PR head fail sandbox public-egress verification |
+| 279 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：以 Task 为中心建立跨 ACP / Butler / Automation 的统一关联视图](https://github.com/helloimcx/agentdock/issues/279) | Open |
+| 275 | [&#91;Inspiration&#93; 个人信息每日简报工作流：多源聚合 → AI 策展 → 定时投递渠道](https://github.com/helloimcx/agentdock/issues/275) | Open |
 | 267 | [&#91;Inspiration&#93; Declarative pre-execution policy gateway for unattended runs: one action choke point, deny-before-allow CEL rules, audit-before-execute (CopilotKit/OpenBot)](https://github.com/helloimcx/agentdock/issues/267) | Open |
 | 265 | [&#91;Inspiration&#93; Structured read-only platform-data access for managed agents: login-wall reads, video subtitles, Chinese platforms behind one stable CLI (Panniantong/Agent-Reach)](https://github.com/helloimcx/agentdock/issues/265) | Open |
 | 262 | [&#91;Inspiration&#93; Containerless OS-level sandbox provider: filesystem write fences + network allowlists for local runs without Docker (anthropics/sandbox-runtime)](https://github.com/helloimcx/agentdock/issues/262) | Open |
@@ -52,7 +51,7 @@ Refreshed: 2026-12-28T03:09:06+08:00 (Asia/Shanghai)
 | 240 | [&#91;Bug&#93; Distinguish zero spend from missing usage or pricing data](https://github.com/helloimcx/agentdock/issues/240) | Open |
 | 239 | [&#91;Bug&#93; Make runtime-probe and plugin-health status scopes explicit](https://github.com/helloimcx/agentdock/issues/239) | Open |
 | 238 | [&#91;Bug&#93; Reconcile stale running and waiting agent tasks](https://github.com/helloimcx/agentdock/issues/238) | Open |
-| 237 | [&#91;Bug&#93; Prevent deleting providers that are still referenced by workspaces](https://github.com/helloimcx/agentdock/issues/237) | Open; PR #266 aa0adf3 verified; CP report cancelled STALE_INPUT; re-claim updated version next run |
+| 237 | [&#91;Bug&#93; Prevent deleting providers that are still referenced by workspaces](https://github.com/helloimcx/agentdock/issues/237) | Open |
 | 231 | [&#91;Inspiration&#93; Workspace code-graph: managed agents query the project structure (explain/path/communities) instead of grep+read](https://github.com/helloimcx/agentdock/issues/231) | Open |
 | 229 | [Investigate provider request timeouts during scheduled automation runs](https://github.com/helloimcx/agentdock/issues/229) | Open |
 | 219 | [&#91;Inspiration&#93; Reference coding: agents reuse indexed OSS solutions before writing, via local autoindex search](https://github.com/helloimcx/agentdock/issues/219) | Open |
@@ -102,9 +101,15 @@ Refreshed: 2026-12-28T03:09:06+08:00 (Asia/Shanghai)
 - CP accepted `APPROVE/edit_pr` and published through its outbox (`SENT`). GitHub readback confirmed PR #285 OPEN at the verified head; Issue #279 remains OPEN and the PR body retains the partial-scope statement with no closing reference.
 - Only next action: await independent review of PR #285; do not claim Issue #279 again unless Control Plane requeues its repair.
 
-## Current handler round
+## Previous handler round: repair:333 / PR #333 priority review fix
 - Assigned exactly once: `repair:333` / PR #333 / Issue #298, execution `600acc2544254a96a4793d8b1a1c1c26`, token 105, worker `momodeMac-Mini.local/handler`.
 - Latest P2 review asks global ordering by eligible delegation priority and queue time; dependency-blocked assignments must not elevate sibling tasks, and displayed positions must match dispatch order. The regression failed on the prior handler, then the focused Butler suite passed 55/55 after the fix.
 - Architecture Impact: None. Current main base: `cc6ef5e8a12ffe9e3cf884ea40657e2877cd5352`.
 - Refreshed snapshot: 83 individual Open Issues; `check_ledger.py --github` passed in both the primary checkout and isolated worktree.
 - Final Control Plane verification and report/publish outcomes are in this automation run's memory.
+
+## Current handler round
+- Assigned exactly once: `repair:333` / PR #333 / Issue #298, execution `5bfb143563c942b3ada11f05657fa9c6`, fencing token 107, worker `momodeMac-Mini.local/handler`.
+- Control Plane repair reason: `merge_conflict`. Continued the existing branch `fix/momo/issue-298-handler` from PR head `df1753d65e918cf7ce682bf90b61c67e2f7325ed`; merged current `origin/main` base `ffbf6cdcd80e35b6360c18c3206f388efa06b474` in the isolated worktree.
+- Architecture Impact: None; this round synchronizes the existing PR branch with its current base and preserves the already reviewed Butler behavior.
+- Live snapshot: 82 distinct Open Issues, one per row. Full verification and delivery are pending for this round.

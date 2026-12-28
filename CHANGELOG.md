@@ -6,6 +6,10 @@
 
 - [AgentDock 官网](https://helloimcx.github.io/agentdock/)提供管家协作和跨设备执行的交互示例，以及 macOS 和 Windows 安装包下载。
 
+### 2026-12-05
+
+- **Hermes 非重试 Provider 400/402 失败回传（#322）**：遇到余额不足或请求会话错误时，ACP run/submission 现在记为 failed，并向渠道与 Web 返回脱敏错误摘要；仅映射 Hermes 明确的非重试 400/402 诊断。
+
 ### 2026-11-16
 
 - **调度器 CLI 支持一次性任务（#263）**：`lac scheduler add` 新增 `--at "<iso-timestamp>"`（与 `--cron` 互斥、二选一），可创建只触发一次的提醒任务；触发成功后自动停用，不再像"用 cron 模拟一次性"那样在明年同日静默重放。`lac scheduler edit <id>` 现可在 cron 与一次性之间互相切换（`--cron` / `--at`）。`--at` 必须是带时区偏移或 `Z` 的未来 ISO 时间，文本输出以 UTC 显示一次性任务并标记 `(once)`。
