@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "compare",
+  "type": "architecture",
+  "comparatorVersion": 1,
+  "canonicalVersion": 1,
+  "completeness": "complete",
+  "proofLevel": "revision-pinned",
+  "base": {
+    "title": "AgentDock 系统架构图",
+    "rawSha256": "a2a02a6a240c5b41300f8a1e199c8c7ba976795d682671c61156d09988bb08a0",
+    "semanticSha256": "4e57d8fe65e2c48049d804edc5239a8470ff5ad265083bb16d09032f0f7ba6e9",
+    "bytes": 12181,
+    "revision": "c88dcb19b28f3549e5d78b62090d48d42258f2d7"
+  },
+  "head": {
+    "title": "AgentDock 系统架构图",
+    "rawSha256": "dfd309dc656425d1a3f59beb930ca80db1c43e1cc9d5a2a439b7ed1bce5e2cc1",
+    "semanticSha256": "2b519dcdc0e76a7a02bfc26aa052c31aefa5f58870921453a5703cdacd3d8c09",
+    "bytes": 12200,
+    "revision": "98f8cb7c6728eb1ab33b77d322b04353c416067c"
+  },
+  "summary": {
+    "components": {
+      "added": 0,
+      "changed": 0,
+      "evidenceChanged": 0,
+      "removed": 0,
+      "moved": 0
+    },
+    "connections": {
+      "added": 0,
+      "changed": 1,
+      "removed": 0,
+      "rerouted": 0
+    },
+    "boundaries": {
+      "added": 0,
+      "changed": 0,
+      "removed": 0,
+      "geometryChanged": 0
+    },
+    "presentationChanged": false,
+    "provenanceChanged": true
+  },
+  "changes": {
+    "components": [],
+    "connections": [
+      {
+        "id": "hermes-errors-to-acp",
+        "base": {
+          "from": "local_agents",
+          "to": "acp_engine",
+          "label": "Hermes stderr · HTTP 400/402"
+        },
+        "head": {
+          "from": "local_agents",
+          "to": "acp_engine",
+          "label": "Hermes HTTP 400/402 · quarantine + failed reply"
+        },
+        "status": "changed",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": [
+          "/label"
+        ]
+      }
+    ],
+    "boundaries": []
+  },
+  "provenance": {
+    "changedFields": [
+      "/revision"
+    ],
+    "base": {
+      "revision": "c88dcb19b28f3549e5d78b62090d48d42258f2d7",
+      "provider": "github",
+      "linkMode": "web"
+    },
+    "head": {
+      "revision": "98f8cb7c6728eb1ab33b77d322b04353c416067c",
+      "provider": "github",
+      "linkMode": "web"
+    }
+  },
+  "identity": {
+    "components": "components[].id",
+    "connections": "connections[].id (required)",
+    "boundaries": "boundaries[].kind + boundaries[].label (derived)"
+  },
+  "view": {
+    "visualPreset": "classic"
+  },
+  "limitations": [
+    "Authored Architecture IR only; no runtime impact, causality, risk, or mergeability is inferred.",
+    "Boundary identity is conservatively derived from kind + label."
+  ],
+  "artifact": {
+    "sha256": "98cb430c65ec559855d2a5502da7e5ba2beeee0c2dee0bcb2643271e1777f8b6",
+    "bytes": 2391239
+  },
+  "validation": {
+    "checksPassed": 28,
+    "checkCount": 28,
+    "baseComposition": "pass",
+    "headComposition": "pass"
+  }
+}

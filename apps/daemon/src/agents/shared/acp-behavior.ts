@@ -1,3 +1,5 @@
+import type { LocalCoreErrorCode } from '@cc/superai-contracts';
+
 export type AgentAcpBehaviorInput = {
   rawText: string;
   priorAssistantMessages: string[];
@@ -28,11 +30,21 @@ export type AgentAcpPermissionInput = {
   params?: unknown;
 };
 
+export type AgentAcpDiagnosticError = {
+  code: LocalCoreErrorCode;
+  message: string;
+  userMessage: string;
+  suggestedAction?: string;
+  retryable: boolean;
+  details?: Record<string, unknown>;
+};
+
 export type AgentAcpBehavior = {
   normalizeAssistantText(input: AgentAcpBehaviorInput): string;
   normalizeFinalAssistantText(input: AgentAcpBehaviorInput): string;
   shouldSuppressProgress?(input: AgentAcpProgressInput): boolean;
   normalizePermissionOptions?(input: AgentAcpPermissionInput): AgentAcpPermissionOption[];
+  classifyDiagnosticOutput?(input: string): AgentAcpDiagnosticError | undefined;
 };
 
 export const standardAcpBehavior: AgentAcpBehavior = {
