@@ -24,7 +24,7 @@ Refreshed: 2027-01-01T03:10:36+08:00 (Asia/Shanghai)
 | 281 | [&#91;P2&#93;&#91;Runtime&#93; Super-agent：Async Job Handle 与完成事件唤醒（长任务不占用 ACP Run）](https://github.com/helloimcx/agentdock/issues/281) | Open |
 | 280 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：持久化 Event Subscription + Worker Fast Path（绕过重复 Router 决策）](https://github.com/helloimcx/agentdock/issues/280) | Open |
 | 279 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：以 Task 为中心建立跨 ACP / Butler / Automation 的统一关联视图](https://github.com/helloimcx/agentdock/issues/279) | Open |
-| 275 | [&#91;Inspiration&#93; 个人信息每日简报工作流：多源聚合 → AI 策展 → 定时投递渠道](https://github.com/helloimcx/agentdock/issues/275) | Open; PR #306 merge conflict sync and review repair active; keep Issue open until independent merge |
+| 275 | [&#91;Inspiration&#93; 个人信息每日简报工作流：多源聚合 → AI 策展 → 定时投递渠道](https://github.com/helloimcx/agentdock/issues/275) | Open; PR #306 repair continues on existing branch; keep Issue open until independent merge |
 | 267 | [&#91;Inspiration&#93; Declarative pre-execution policy gateway for unattended runs: one action choke point, deny-before-allow CEL rules, audit-before-execute (CopilotKit/OpenBot)](https://github.com/helloimcx/agentdock/issues/267) | Open |
 | 265 | [&#91;Inspiration&#93; Structured read-only platform-data access for managed agents: login-wall reads, video subtitles, Chinese platforms behind one stable CLI (Panniantong/Agent-Reach)](https://github.com/helloimcx/agentdock/issues/265) | Open |
 | 262 | [&#91;Inspiration&#93; Containerless OS-level sandbox provider: filesystem write fences + network allowlists for local runs without Docker (anthropics/sandbox-runtime)](https://github.com/helloimcx/agentdock/issues/262) | Open |
@@ -97,5 +97,6 @@ Refreshed: 2027-01-01T03:10:36+08:00 (Asia/Shanghai)
 ## Current handler round
 - Assigned exactly once: `repair:306` / PR #306 / Issue #275, execution `f9aedb58aa7344b484f87cd4ad08a938`, fencing token 113, worker `momodeMac-Mini.local/handler`.
 - Continued PR #306 on `fix/repair-pr306-issue-275` from the observed head `268982601360d40ef1a6ac5bb6949be0f05e2d9e`, then merged current `origin/main` `ffbf6cdcd80e35b6360c18c3206f388efa06b474`.
-- The PR’s outstanding reviewer request is to remove the inert, incomplete `allowed-tools` frontmatter restriction; TDD coverage and full verification are in progress.
+- Removed the incomplete `allowed-tools` frontmatter restriction after its focused regression failed before the change. `pnpm build:electron` and the focused briefing suite passed 6/6.
+- The live Open Issue snapshot has 82 individual rows; `check_ledger.py --github` passed. Full Control Plane `pnpm verify` is pending on the final committed HEAD.
 - Architecture Impact: None. The Issue #275 implementation remains Phase 1 and Issue #275 stays open until independent review and merge.

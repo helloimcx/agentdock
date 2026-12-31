@@ -1,7 +1,6 @@
 ---
 name: briefing
 description: 个人每日简报自动化技能。将多源信息（RSS/Atom 订阅、Hacker News、GitHub Trending）聚合 → 已读去重 → 简报合成 → 定时投递。基于调度器 cron 任务实现"周期性多源聚合 → 摘要合成 → 渠道投递"的简报工作流。
-allowed-tools: Bash(lac scheduler:*)
 triggers:
   - 每日简报
   - 简报

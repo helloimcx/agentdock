@@ -22,7 +22,11 @@ test('briefing skill defines phase-1 keyless sources, seen-state dedup, digest S
   // Metadata frontmatter
   assert.match(content, /name:\s*briefing/);
   assert.match(content, /description:/);
-  assert.match(content, /allowed-tools:\s*Bash\(lac scheduler:\*\)/);
+  assert.doesNotMatch(
+    content.split('---')[1] ?? '',
+    /^\s*allowed-tools\s*:/m,
+    'briefing must not restrict the source fetch and seen-state tools its SOP requires',
+  );
   assert.match(content, /triggers:/);
 
   // Phase-1 keyless sources
