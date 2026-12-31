@@ -1,0 +1,336 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "showcase",
+  "startedAt": "2026-12-24T19:24:50.312Z",
+  "specification": {
+    "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-328-handler-20261225/docs/architecture/system-architecture.json",
+    "sha256": "73644fd569212a89e38c9aaa6f56361d8bb8560394e11f5f814a1297f8fae941",
+    "bytes": 12200
+  },
+  "artifact": {
+    "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-328-handler-20261225/docs/architecture/system-architecture.html",
+    "sha256": "4e293302811269958a3e32803fe3c2a44ba59cbfe17dfa8e6777b8f095513508",
+    "bytes": 854315
+  },
+  "stages": {
+    "validate": {
+      "status": "fail",
+      "exitCode": 1,
+      "durationMs": null,
+      "command": [
+        "/usr/local/bin/node",
+        "/Users/momo/.agents/skills/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/Users/momo/code/agentdock/.git-worktrees/repair-pr-328-handler-20261225/docs/architecture/system-architecture.json",
+        "/Users/momo/code/agentdock/.git-worktrees/repair-pr-328-handler-20261225/docs/architecture/system-architecture.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "/Users/momo/code/agentdock/.git-worktrees/repair-pr-328-handler-20261225",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": false,
+        "command": "deliver",
+        "receiptId": "86728c62-47ca-4bc4-9482-a5b26bd51c5a",
+        "stage": "render",
+        "type": "architecture",
+        "input": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-328-handler-20261225/docs/architecture/system-architecture.json",
+        "output": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-328-handler-20261225/docs/architecture/system-architecture.html",
+        "error": "Architecture layout validation failed:\n- Label \"Hermes HTTP 400/402 · quarantine + failed reply\" overlaps component \"local_agents\" — adjust labelDx/labelDy/labelSegment or set labelAt.\n  label rect: [838, 510, 236, 14]\n  component \"local_agents\" rect: [980, 450, 160, 64]\n  Suggested fix: set labelAt [956, 528] or set labelDy 39 (below)\n- [composition/label-route-clearance] showcase architecture label \"接纳 Run · 先登记 outbox 所有权\" on connections[8] id \"scheduler-to-acp\" \"scheduler\" -> \"acp_engine\" label \"接纳 Run · 先登记 outbox 所有权\" is 3.6px from connections[10] id \"hermes-errors-to-acp\" \"local_agents\" -> \"acp_engine\" label \"Hermes HTTP 400/402 · quarantine + failed reply\" segment 3 [787, 517] -> [787, 383] (label rect [791, 400, 159, 14]; minimum 4px) — if the authored labelDy are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel.\n- [composition/label-route-clearance] showcase architecture label \"Hermes HTTP 400/402 · quarantine + failed reply\" on connections[10] id \"hermes-errors-to-acp\" \"local_agents\" -> \"acp_engine\" label \"Hermes HTTP 400/402 · quarantine + failed reply\" is 0px from connections[18] id \"pi-durable-to-sqlite\" \"local_agents\" -> \"pi_durable_sqlite\" label \"single owner\" segment 0 [1060, 514] -> [1060, 538] (label rect [838, 510, 236, 14]; minimum 4px) — if the authored labelDy are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel.",
+        "diagnostics": [
+          {
+            "code": "composition/label-route-clearance",
+            "severity": "error",
+            "message": "[composition/label-route-clearance] showcase architecture label \"接纳 Run · 先登记 outbox 所有权\" on connections[8] id \"scheduler-to-acp\" \"scheduler\" -> \"acp_engine\" label \"接纳 Run · 先登记 outbox 所有权\" is 3.6px from connections[10] id \"hermes-errors-to-acp\" \"local_agents\" -> \"acp_engine\" label \"Hermes HTTP 400/402 · quarantine + failed reply\" segment 3 [787, 517] -> [787, 383] (label rect [791, 400, 159, 14]; minimum 4px) — if the authored labelDy are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel.",
+            "subject": {
+              "diagramType": "architecture",
+              "collection": "connections",
+              "index": 8,
+              "id": "scheduler-to-acp",
+              "from": "scheduler",
+              "to": "acp_engine"
+            },
+            "evidence": {
+              "label": "接纳 Run · 先登记 outbox 所有权",
+              "otherRelationship": {
+                "diagramType": "architecture",
+                "collection": "connections",
+                "index": 10,
+                "id": "hermes-errors-to-acp",
+                "from": "local_agents",
+                "to": "acp_engine"
+              },
+              "segmentIndex": 3,
+              "clearancePx": 3.6,
+              "minimumPx": 4,
+              "labelRect": {
+                "relation": {
+                  "id": "scheduler-to-acp",
+                  "from": "scheduler",
+                  "to": "acp_engine",
+                  "label": "接纳 Run · 先登记 outbox 所有权"
+                },
+                "relationIndex": 8,
+                "label": "接纳 Run · 先登记 outbox 所有权",
+                "x": 790.6,
+                "y": 400,
+                "width": 158.79999999999998,
+                "height": 14,
+                "lx": 870,
+                "ly": 410
+              },
+              "from": [
+                787,
+                517
+              ],
+              "to": [
+                787,
+                383
+              ]
+            },
+            "supportedFixes": [
+              "if the authored labelDy are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel"
+            ]
+          },
+          {
+            "code": "composition/label-route-clearance",
+            "severity": "error",
+            "message": "[composition/label-route-clearance] showcase architecture label \"Hermes HTTP 400/402 · quarantine + failed reply\" on connections[10] id \"hermes-errors-to-acp\" \"local_agents\" -> \"acp_engine\" label \"Hermes HTTP 400/402 · quarantine + failed reply\" is 0px from connections[18] id \"pi-durable-to-sqlite\" \"local_agents\" -> \"pi_durable_sqlite\" label \"single owner\" segment 0 [1060, 514] -> [1060, 538] (label rect [838, 510, 236, 14]; minimum 4px) — if the authored labelDy are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel.",
+            "subject": {
+              "diagramType": "architecture",
+              "collection": "connections",
+              "index": 10,
+              "id": "hermes-errors-to-acp",
+              "from": "local_agents",
+              "to": "acp_engine"
+            },
+            "evidence": {
+              "label": "Hermes HTTP 400/402 · quarantine + failed reply",
+              "otherRelationship": {
+                "diagramType": "architecture",
+                "collection": "connections",
+                "index": 18,
+                "id": "pi-durable-to-sqlite",
+                "from": "local_agents",
+                "to": "pi_durable_sqlite"
+              },
+              "segmentIndex": 0,
+              "clearancePx": 0,
+              "minimumPx": 4,
+              "labelRect": {
+                "relation": {
+                  "id": "hermes-errors-to-acp",
+                  "from": "local_agents",
+                  "to": "acp_engine",
+                  "label": "Hermes HTTP 400/402 · quarantine + failed reply",
+                  "variant": "dashed",
+                  "labelDy": 30
+                },
+                "relationIndex": 10,
+                "label": "Hermes HTTP 400/402 · quarantine + failed reply",
+                "x": 838.2,
+                "y": 509.5,
+                "width": 235.6,
+                "height": 14,
+                "lx": 956,
+                "ly": 519.5
+              },
+              "from": [
+                1060,
+                514
+              ],
+              "to": [
+                1060,
+                538
+              ]
+            },
+            "supportedFixes": [
+              "if the authored labelDy are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel"
+            ]
+          },
+          {
+            "code": "layout/constraint",
+            "severity": "error",
+            "message": "Label \"Hermes HTTP 400/402 · quarantine + failed reply\" overlaps component \"local_agents\" — adjust labelDx/labelDy/labelSegment or set labelAt.\n  label rect: [838, 510, 236, 14]\n  component \"local_agents\" rect: [980, 450, 160, 64]\n  Suggested fix: set labelAt [956, 528] or set labelDy 39 (below)",
+            "subject": {
+              "diagramType": "architecture"
+            },
+            "evidence": {},
+            "supportedFixes": []
+          }
+        ],
+        "provenance": "failed",
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      },
+      "execution": "embedded-in-deliver"
+    },
+    "deliver": {
+      "status": "not-run",
+      "execution": "blocked-by-validate"
+    }
+  },
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "diagnostics": [
+    {
+      "code": "composition/label-route-clearance",
+      "severity": "error",
+      "message": "[composition/label-route-clearance] showcase architecture label \"接纳 Run · 先登记 outbox 所有权\" on connections[8] id \"scheduler-to-acp\" \"scheduler\" -> \"acp_engine\" label \"接纳 Run · 先登记 outbox 所有权\" is 3.6px from connections[10] id \"hermes-errors-to-acp\" \"local_agents\" -> \"acp_engine\" label \"Hermes HTTP 400/402 · quarantine + failed reply\" segment 3 [787, 517] -> [787, 383] (label rect [791, 400, 159, 14]; minimum 4px) — if the authored labelDy are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel.",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 8,
+        "id": "scheduler-to-acp",
+        "from": "scheduler",
+        "to": "acp_engine"
+      },
+      "evidence": {
+        "label": "接纳 Run · 先登记 outbox 所有权",
+        "otherRelationship": {
+          "diagramType": "architecture",
+          "collection": "connections",
+          "index": 10,
+          "id": "hermes-errors-to-acp",
+          "from": "local_agents",
+          "to": "acp_engine"
+        },
+        "segmentIndex": 3,
+        "clearancePx": 3.6,
+        "minimumPx": 4,
+        "labelRect": {
+          "relation": {
+            "id": "scheduler-to-acp",
+            "from": "scheduler",
+            "to": "acp_engine",
+            "label": "接纳 Run · 先登记 outbox 所有权"
+          },
+          "relationIndex": 8,
+          "label": "接纳 Run · 先登记 outbox 所有权",
+          "x": 790.6,
+          "y": 400,
+          "width": 158.79999999999998,
+          "height": 14,
+          "lx": 870,
+          "ly": 410
+        },
+        "from": [
+          787,
+          517
+        ],
+        "to": [
+          787,
+          383
+        ]
+      },
+      "supportedFixes": [
+        "if the authored labelDy are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel"
+      ]
+    },
+    {
+      "code": "composition/label-route-clearance",
+      "severity": "error",
+      "message": "[composition/label-route-clearance] showcase architecture label \"Hermes HTTP 400/402 · quarantine + failed reply\" on connections[10] id \"hermes-errors-to-acp\" \"local_agents\" -> \"acp_engine\" label \"Hermes HTTP 400/402 · quarantine + failed reply\" is 0px from connections[18] id \"pi-durable-to-sqlite\" \"local_agents\" -> \"pi_durable_sqlite\" label \"single owner\" segment 0 [1060, 514] -> [1060, 538] (label rect [838, 510, 236, 14]; minimum 4px) — if the authored labelDy are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel.",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 10,
+        "id": "hermes-errors-to-acp",
+        "from": "local_agents",
+        "to": "acp_engine"
+      },
+      "evidence": {
+        "label": "Hermes HTTP 400/402 · quarantine + failed reply",
+        "otherRelationship": {
+          "diagramType": "architecture",
+          "collection": "connections",
+          "index": 18,
+          "id": "pi-durable-to-sqlite",
+          "from": "local_agents",
+          "to": "pi_durable_sqlite"
+        },
+        "segmentIndex": 0,
+        "clearancePx": 0,
+        "minimumPx": 4,
+        "labelRect": {
+          "relation": {
+            "id": "hermes-errors-to-acp",
+            "from": "local_agents",
+            "to": "acp_engine",
+            "label": "Hermes HTTP 400/402 · quarantine + failed reply",
+            "variant": "dashed",
+            "labelDy": 30
+          },
+          "relationIndex": 10,
+          "label": "Hermes HTTP 400/402 · quarantine + failed reply",
+          "x": 838.2,
+          "y": 509.5,
+          "width": 235.6,
+          "height": 14,
+          "lx": 956,
+          "ly": 519.5
+        },
+        "from": [
+          1060,
+          514
+        ],
+        "to": [
+          1060,
+          538
+        ]
+      },
+      "supportedFixes": [
+        "if the authored labelDy are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel"
+      ]
+    },
+    {
+      "code": "layout/constraint",
+      "severity": "error",
+      "message": "Label \"Hermes HTTP 400/402 · quarantine + failed reply\" overlaps component \"local_agents\" — adjust labelDx/labelDy/labelSegment or set labelAt.\n  label rect: [838, 510, 236, 14]\n  component \"local_agents\" rect: [980, 450, 160, 64]\n  Suggested fix: set labelAt [956, 528] or set labelDy 39 (below)",
+      "subject": {
+        "diagramType": "architecture"
+      },
+      "evidence": {},
+      "supportedFixes": []
+    }
+  ],
+  "evidence": {
+    "receipt": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-328-handler-20261225/docs/architecture/system-architecture.review-2026-12-25/review-2/system-architecture.finalize.json",
+    "summaryReceipt": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-328-handler-20261225/docs/architecture/system-architecture.review-2026-12-25/review-2/system-architecture.finalize-summary.json"
+  },
+  "visualReview": "not-requested",
+  "failedStage": "validate",
+  "finishedAt": "2026-12-24T19:24:50.570Z",
+  "durationMs": 257,
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.4.0",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.4.0",
+    "severity": "normal",
+    "summary": "Ships offline Direct Edit, four hand-drawn presets, Direction 1 icons, .pptx/.excalidraw export, Big-3 layout upgrades, and Kotlin/TS fixes.",
+    "checkedAt": "2026-12-23T19:19:18.417Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.4.0. A previous check at 2026-12-23T19:19:18.417Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.4.0. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:559015d0ad1e863ad381d6fe42c0b7362a966a5d3ac41b161681603213dfa799"
+  }
+}

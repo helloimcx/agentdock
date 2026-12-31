@@ -35,6 +35,7 @@ flowchart LR
   butler -->|Task, report, checkpoint, next check and lease| sqlite
   kernel --> sqlite[(SQLite)]
   kernel --> acp[ACP session runtime]
+  agents -.->|Hermes 400/402 → quarantine session → failed reply| acp
   kernel --> scheduler[Scheduler / Automation]
   scheduler -->|Admit run · register outbox ownership before dispatch| acp
   acp --> agents[Local Pi / Codex / Claude / Hermes]
@@ -89,6 +90,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 ### 2026-12-26
 
 - 内建 `briefing` 技能可聚合 RSS/Atom、Hacker News 和 GitHub Trending，生成每日简报并通过 scheduler 定时投递。
+
+### 2026-12-25
+
+- Hermes 遇到 Provider HTTP 400/402 时，run 会明确失败并回传脱敏提示；失效会话会被隔离，避免延迟事件串入下一轮。
 
 ### 2026-12-13
 

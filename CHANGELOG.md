@@ -6,9 +6,13 @@
 
 - [AgentDock 官网](https://helloimcx.github.io/agentdock/)提供管家协作和跨设备执行的交互示例，以及 macOS 和 Windows 安装包下载。
 
+### 2026-12-05
+
+- **Hermes 非重试 Provider 400/402 失败回传（#322）**：遇到余额不足或请求会话错误时，ACP run/submission 现在记为 failed，并向渠道与 Web 返回脱敏错误摘要；仅映射 Hermes 明确的非重试 400/402 诊断。
+
 ### 2026-11-18
 
-- **内建每日简报技能（#275 Phase 1）**：新增 `briefing` 内建技能，把"多源聚合 → 已读去重 → 简报合成 → 定时投递"打包成开箱即用的工作流模板。Phase 1 覆盖三个免 key 来源（RSS/Atom、Hacker News、GitHub Trending），已读状态落盘工作区 `.agentdock/briefing/seen.json`（URL 主键 + 30 天清理），通过 `lac scheduler add --cron` 定时触发、`side-thread` 生成不打扰当前对话，支持 `lac scheduler run` 立即试运行。编辑画像、话题级向量去重与 enrichment 按 issue 分期留作后续。
+- **内建每日简报技能（#275 Phase 1）**：新增 `briefing` 内建技能，把“多源聚合 → 已读去重 → 简报合成 → 定时投递”打包成开箱即用的工作流模板。Phase 1 覆盖三个免 key 来源（RSS/Atom、Hacker News、GitHub Trending），已读状态落盘工作区 `.agentdock/briefing/seen.json`（URL 主键 + 30 天清理），通过 `lac scheduler add --cron` 定时触发、`side-thread` 生成不打扰当前对话，支持 `lac scheduler run` 立即试运行。编辑画像、话题级向量去重与 enrichment 按 issue 分期留作后续。
 
 ### 2026-11-16
 

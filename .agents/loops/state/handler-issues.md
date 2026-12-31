@@ -1,6 +1,6 @@
 # Handler Issues Ledger
 
-Refreshed: 2026-12-26T03:07:20+08:00 (Asia/Shanghai)
+Refreshed: 2027-01-01T03:10:36+08:00 (Asia/Shanghai)
 
 ## 快照表
 | # | Issue | State |
@@ -8,7 +8,6 @@ Refreshed: 2026-12-26T03:07:20+08:00 (Asia/Shanghai)
 | 335 | [&#91;❓needs-human&#93; outbox 7582609a SENDING 未决：PR #330 的 review 评论（Changes requested）未发布，execution 25753991 卡 RUNNING，需人工 reconcile](https://github.com/helloimcx/agentdock/issues/335) | Open |
 | 332 | [&#91;❓needs-human&#93; outbox 918d7ad UNKNOWN 未决：PR #266 的 Changes requested 评论未发布（execution 65cd54d 卡 RUNNING），需人工 reconcile](https://github.com/helloimcx/agentdock/issues/332) | Open |
 | 326 | [为飞书 Bot 实例配置默认 Agent，已有会话沿用创建时的运行时](https://github.com/helloimcx/agentdock/issues/326) | Open |
-| 322 | [&#91;P1&#93;&#91;Hermes/ACP&#93; Hermes 遇到 400/402 等非重试客户端错误时静默中止：渠道无错误提示且 runs 误标 completed](https://github.com/helloimcx/agentdock/issues/322) | Open |
 | 314 | [&#91;P2&#93;&#91;Observability&#93; DreamCoder：Run Event Graph 只读因果导航与证据回溯](https://github.com/helloimcx/agentdock/issues/314) | Open |
 | 313 | [&#91;P2&#93;&#91;Product&#93; DreamCoder：Task Objectives 树与可追溯验收证据（目标不等于 Run 状态）](https://github.com/helloimcx/agentdock/issues/313) | Open |
 | 312 | [&#91;P1&#93;&#91;UX&#93; DreamCoder：跨 Workspace Agent Cockpit + attention-first minimap（先聚合状态，再做平铺工作台）](https://github.com/helloimcx/agentdock/issues/312) | Open |
@@ -25,7 +24,7 @@ Refreshed: 2026-12-26T03:07:20+08:00 (Asia/Shanghai)
 | 281 | [&#91;P2&#93;&#91;Runtime&#93; Super-agent：Async Job Handle 与完成事件唤醒（长任务不占用 ACP Run）](https://github.com/helloimcx/agentdock/issues/281) | Open |
 | 280 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：持久化 Event Subscription + Worker Fast Path（绕过重复 Router 决策）](https://github.com/helloimcx/agentdock/issues/280) | Open |
 | 279 | [&#91;P1&#93;&#91;Architecture&#93; Super-agent：以 Task 为中心建立跨 ACP / Butler / Automation 的统一关联视图](https://github.com/helloimcx/agentdock/issues/279) | Open |
-| 275 | [&#91;Inspiration&#93; 个人信息每日简报工作流：多源聚合 → AI 策展 → 定时投递渠道](https://github.com/helloimcx/agentdock/issues/275) | Open; PR #306 repair active for README New note; keep Issue open until merge |
+| 275 | [&#91;Inspiration&#93; 个人信息每日简报工作流：多源聚合 → AI 策展 → 定时投递渠道](https://github.com/helloimcx/agentdock/issues/275) | Open; PR #306 merge conflict sync and review repair active; keep Issue open until independent merge |
 | 267 | [&#91;Inspiration&#93; Declarative pre-execution policy gateway for unattended runs: one action choke point, deny-before-allow CEL rules, audit-before-execute (CopilotKit/OpenBot)](https://github.com/helloimcx/agentdock/issues/267) | Open |
 | 265 | [&#91;Inspiration&#93; Structured read-only platform-data access for managed agents: login-wall reads, video subtitles, Chinese platforms behind one stable CLI (Panniantong/Agent-Reach)](https://github.com/helloimcx/agentdock/issues/265) | Open |
 | 262 | [&#91;Inspiration&#93; Containerless OS-level sandbox provider: filesystem write fences + network allowlists for local runs without Docker (anthropics/sandbox-runtime)](https://github.com/helloimcx/agentdock/issues/262) | Open |
@@ -88,3 +87,15 @@ Refreshed: 2026-12-26T03:07:20+08:00 (Asia/Shanghai)
 | 76 | [&#91;Inspiration&#93; Spec-driven project mode: native spec-kit workflow (constitution/spec/plan/tasks) with task dispatch to agents and scheduler](https://github.com/helloimcx/agentdock/issues/76) | Open |
 | 70 | [&#91;Inspiration&#93; Parallel agent fan-out: same prompt to N agents in isolated worktrees, compare and pick winner](https://github.com/helloimcx/agentdock/issues/70) | Open |
 | 64 | [&#91;Inspiration&#93; Self-refining automations: distill recurring run patterns into Skills/prompt updates with evidence](https://github.com/helloimcx/agentdock/issues/64) | Open |
+
+## Handler round 2026-12-30
+- Assigned exactly once: `repair:328` / PR #328 / Issue #322, execution `8a5777c976404f82b20c8be1e0236bfd`, fencing token 99, worker `momodeMac-Mini.local/handler`.
+- Continued the existing PR branch `fix/momo/issue-322-hermes-error`; TDD regressions and implementation are in local code commit `98f8cb7c6728eb1ab33b77d322b04353c416067c`.
+- Architecture impact is Required. Current facts, ACP protocol docs, L1/L2 provider sources, rendered HTML, light/dark PNGs, overview, and README were synchronized; the final local commit will include those artifacts and this ledger.
+- The Open Issue snapshot has 83 separate rows. Issue #322 remains open until the PR is independently reviewed and merged; delivery follows Control Plane verify → report → publish.
+
+## Current handler round
+- Assigned exactly once: `repair:306` / PR #306 / Issue #275, execution `f9aedb58aa7344b484f87cd4ad08a938`, fencing token 113, worker `momodeMac-Mini.local/handler`.
+- Continued PR #306 on `fix/repair-pr306-issue-275` from the observed head `268982601360d40ef1a6ac5bb6949be0f05e2d9e`, then merged current `origin/main` `ffbf6cdcd80e35b6360c18c3206f388efa06b474`.
+- The PR’s outstanding reviewer request is to remove the inert, incomplete `allowed-tools` frontmatter restriction; TDD coverage and full verification are in progress.
+- Architecture Impact: None. The Issue #275 implementation remains Phase 1 and Issue #275 stays open until independent review and merge.
