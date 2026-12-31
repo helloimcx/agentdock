@@ -87,6 +87,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 
 ## New
 
+### 2026-12-26
+
+- 内建 `briefing` 技能可聚合 RSS/Atom、Hacker News 和 GitHub Trending，生成每日简报并通过 scheduler 定时投递。
+
 ### 2026-12-25
 
 - Hermes 遇到 Provider HTTP 400/402 时，run 会明确失败并回传脱敏提示；失效会话会被隔离，避免延迟事件串入下一轮。
