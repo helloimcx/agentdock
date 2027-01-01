@@ -16,6 +16,7 @@ provider_files:
   source: docs/architecture/system-architecture.json
   matrix:
     - docs/architecture/system-architecture.json
+    - docs/architecture/private-memory-mcp.architecture.json
     - docs/architecture/acp-session-flow.sequence.json
     - docs/architecture/tailscale-onboarding-discovery.sequence.json
     - docs/architecture/tailscale-onboarding-enrollment.sequence.json

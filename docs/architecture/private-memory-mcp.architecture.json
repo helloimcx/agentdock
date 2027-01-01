@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "可选私有 Memory MCP 插件",
+    "locale": "zh-CN",
+    "output": "docs/architecture/private-memory-mcp.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "c0aef7c11c46324dbedaa10dd1d90b8e3f9efef0"
+    }
+  },
+  "components": [
+    {
+      "id": "agent",
+      "type": "backend",
+      "label": "Agent Runtime",
+      "sublabel": "主动提炼 · 按需召回",
+      "pos": [
+        40,
+        200
+      ],
+      "size": [
+        165,
+        64
+      ],
+      "sources": [
+        {
+          "path": "apps/daemon/src/router/workspace-route-config.ts",
+          "line": 90,
+          "end_line": 158
+        }
+      ]
+    },
+    {
+      "id": "mcp",
+      "type": "security",
+      "label": "Memory MCP",
+      "sublabel": "工作区令牌 · 限流",
+      "pos": [
+        320,
+        200
+      ],
+      "size": [
+        155,
+        64
+      ],
+      "sources": [
+        {
+          "path": "tools/memory-mcp/memory_mcp.py",
+          "line": 257,
+          "end_line": 383
+        }
+      ]
+    },
+    {
+      "id": "mem0",
+      "type": "backend",
+      "label": "Mem0 OSS SDK",
+      "sublabel": "infer=false · 串行 worker",
+      "pos": [
+        630,
+        200
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "sources": [
+        {
+          "path": "tools/memory-mcp/memory_mcp.py",
+          "line": 198,
+          "end_line": 254
+        }
+      ]
+    },
+    {
+      "id": "embed",
+      "type": "backend",
+      "label": "FastEmbed / ONNX",
+      "sublabel": "BGE-small-zh · 512 维",
+      "pos": [
+        630,
+        40
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "sources": [
+        {
+          "path": "tools/memory-mcp/memory_mcp.py",
+          "line": 189,
+          "end_line": 218
+        }
+      ]
+    },
+    {
+      "id": "local",
+      "type": "database",
+      "label": "Qdrant Local",
+      "sublabel": "嵌入式持久化",
+      "pos": [
+        630,
+        390
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "sources": [
+        {
+          "path": "tools/memory-mcp/memory_mcp.py",
+          "line": 155,
+          "end_line": 218
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "AgentDock 工作区",
+      "wraps": [
+        "agent"
+      ],
+      "pad": 20
+    },
+    {
+      "kind": "region",
+      "label": "独立记忆插件单进程",
+      "wraps": [
+        "mcp",
+        "mem0",
+        "embed",
+        "local"
+      ],
+      "pad": 24
+    }
+  ],
+  "connections": [
+    {
+      "from": "agent",
+      "to": "mcp",
+      "label": "HTTP MCP · 令牌",
+      "variant": "security"
+    },
+    {
+      "from": "mcp",
+      "to": "mem0",
+      "label": "授权后读写",
+      "variant": "emphasis"
+    },
+    {
+      "from": "mem0",
+      "to": "embed",
+      "label": "本地向量化",
+      "variant": "emphasis"
+    },
+    {
+      "from": "mem0",
+      "to": "local",
+      "label": "检索 / 持久化",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "可选接入",
+      "items": [
+        "仅支持现有 HTTP MCP 的 Agent；手动读写，不修改 Run/Session 生命周期。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "本地推理",
+      "items": [
+        "先下载模型再离线服务。无外部 LLM key，无独立数据库服务。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "权限与故障",
+      "items": [
+        "每次请求按令牌绑定工作区；超时后写入状态可能未知，不自动重放。"
+      ]
+    }
+  ]
+}
