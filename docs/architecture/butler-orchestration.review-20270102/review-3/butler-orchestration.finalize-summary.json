@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-331-handler-20270102/docs/architecture/butler-orchestration.workflow.json",
+    "sha256": "ff06f687857502b72ca673bb0e1c28d9964ac19c19246387cc8dad3a580bf54e",
+    "bytes": 9472
+  },
+  "artifact": {
+    "path": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-331-handler-20270102/docs/architecture/butler-orchestration.html",
+    "sha256": "a0072aa80a551ed59ccaee0ef9de44ef2131e5687473972123075a03d31b9995",
+    "bytes": 871503
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-331-handler-20270102/docs/architecture/butler-orchestration.review-20270102/review-3/butler-orchestration.finalize.json",
+    "summaryReceipt": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-331-handler-20270102/docs/architecture/butler-orchestration.review-20270102/review-3/butler-orchestration.finalize-summary.json",
+    "browserCheckReceipt": "/Users/momo/code/agentdock/.git-worktrees/repair-pr-331-handler-20270102/docs/architecture/butler-orchestration.review-20270102/review-3/butler-orchestration.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "474193ba5b5cf8368223c3fcfe91b3624a4e03fb",
+    "count": 10
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.5.0",
+    "availableVersion": "3.5.0",
+    "releaseNotes": null,
+    "checkedAt": "2027-01-01T13:03:33.528Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1519,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

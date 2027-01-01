@@ -5,7 +5,13 @@
     "title": "管家 LAC 委派与持续跟踪",
     "locale": "zh-CN",
     "quality_profile": "showcase",
-    "output": "docs/architecture/butler-orchestration.html"
+    "output": "docs/architecture/butler-orchestration.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "474193ba5b5cf8368223c3fcfe91b3624a4e03fb"
+    }
   },
   "lanes": [
     {
@@ -105,7 +111,7 @@
       "col": 4,
       "type": "messagebus",
       "label": "Worker 回报与检查点",
-      "sublabel": "校验委派与 run · progress",
+      "sublabel": "run · progress · blockedReason",
       "width": 172,
       "sources": [
         {
@@ -133,6 +139,11 @@
           "path": "apps/daemon/src/butler/butler-observation.ts",
           "line": 29,
           "end_line": 58
+        },
+        {
+          "path": "apps/daemon/src/butler/butler-observation.ts",
+          "line": 60,
+          "end_line": 66
         }
       ]
     },
@@ -325,7 +336,8 @@
       "title": "任务观测从已归属的记录读取",
       "items": [
         "lac butler info 返回当前 delegation 的 report.progress、checkpoint outcome/summary/observedAt，以及精确 thread/run 的审批 kind、risk、标题、状态和创建时间；存储中的审批仍由 Core Security Store 拥有。",
-        "waiting_external 状态可再次登记只读检查说明和间隔，重算 nextCheckAt，同时保留既有预算与截止时间。"
+        "waiting_external 状态可再次登记只读检查说明和间隔，重算 nextCheckAt，同时保留既有预算与截止时间。",
+        "Unknown or missing exact-run submissions expose blockedReason=execution_uncertain and remain waiting; Core does not replay the worker operation."
       ]
     },
     {

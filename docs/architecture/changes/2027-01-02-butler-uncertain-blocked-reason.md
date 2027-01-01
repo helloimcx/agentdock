@@ -21,8 +21,8 @@ This completes the `execution_uncertain` state already declared by the shared Bu
 
 ## Evidence and validation
 
-- `apps/daemon/src/butler/butler-observation.ts`: exact-run lookup, missing-record handling, and unknown-outcome mapping.
-- `apps/daemon/src/butler/butler-dispatcher.ts`: observed state persistence and owner progress notification.
-- `packages/contracts/src/butler.ts`: existing blocker union.
-- The new `execution_uncertain` assertions failed before the mapping was added; the focused Butler regression suite passed after the fix.
-- The current Butler workflow source and rendered artifacts are refreshed with this state; final Archify and repository verification receipts are recorded with the handler delivery.
+- `apps/daemon/src/butler/butler-observation.ts:12-22,60-62`: exact-run lookup, missing-record handling, and unknown-outcome mapping.
+- `apps/daemon/src/butler/butler-dispatcher.ts:153-167,173-188,427-437`: observed state persistence and owner progress notification.
+- `packages/contracts/src/butler.ts:73`: existing blocker union.
+- Both new `execution_uncertain` assertions failed before the mapping was added. After the fix, the focused Butler service and CLI suites passed 68/68.
+- Archify workflow finalize passed validation, delivery, strict provenance check, and browser-check with 10 repository references; both static SVG themes passed CAMO checks. `pnpm lint:arch` passed 13 typed specifications.
