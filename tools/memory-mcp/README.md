@@ -65,9 +65,12 @@ to match; the sample service expects its bind address and port). Do not share
 an admin token or the whole token file with the Agent. The scoped token may be
 visible to the Agent runtime or possessed by its operator, so protect it and
 rotate it on disclosure. New sessions pick up the MCP configuration; check that
-the selected Agent adapter supports HTTP MCP before enabling. To disable,
-remove/disable just that MCP setting; no existing Markdown memory migration
-or daemon restart is necessary for new sessions.
+the selected Agent adapter supports HTTP MCP before enabling. Pi Durable
+currently rejects MCP; adapters that lack the selected transport cannot use
+this managed external provider. To disable, switch memory_provider to
+`{ "type": "native" }` (or remove that field) in the same save before disabling
+or removing its selected MCP entry; no existing Markdown memory migration or
+daemon restart is necessary for new sessions.
 
 Select this MCP as the managed memory provider for the workspace by adding
 `agent.options.memory_provider: { "type": "mcp", "server": "memory" }` to its

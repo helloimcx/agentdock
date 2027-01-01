@@ -15,6 +15,12 @@ test('workspace memory provider is explicit, validates server name, and defaults
   assert.throws(() => resolveWorkspaceMemoryProvider(external, [{ ...server, enabled: false }]), /enabled MCP/);
   assert.throws(() => resolveWorkspaceMemoryProvider({ type: 'mcp', server: 'agentdock-lac-control' }, [{...server, name: 'agentdock-lac-control'}]), /reserved/);
   assert.throws(() => resolveWorkspaceMemoryProvider({ type: 'bad' }, []), /memory_provider/);
+  for (const type of ['http', 'sse'] as const) {
+    for (const url of ['not-a-url', 'ftp://host/memory', 'https://']) {
+      assert.throws(() => resolveWorkspaceMemoryProvider(external, [{ ...server, type, url }]), /HTTP/);
+    }
+    assert.deepEqual(resolveWorkspaceMemoryProvider(external, [{ ...server, type, url: 'http://localhost:8080/mcp' }]), external);
+  }
 });
 
 test('external memory policy removes old managed memory instructions but retains scheduling guidance', () => {

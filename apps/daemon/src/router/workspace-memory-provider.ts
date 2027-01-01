@@ -18,10 +18,19 @@ export function resolveWorkspaceMemoryProvider(raw: unknown, servers: AgentMcpSe
   }
   const server = input.server;
   if (INTERNAL_MCP_SERVERS.has(server.toLowerCase())) throw new Error('Memory provider cannot use a reserved internal server.');
-  if (!servers.some((entry) => entry.name === server && entry.enabled !== false)) {
-    throw new Error('Memory provider requires a named enabled MCP server.');
-  }
+  const selected = servers.find((entry) => entry.name === server && entry.enabled !== false);
+  if (!selected) throw new Error('Memory provider requires a named enabled MCP server.');
+  validateMemoryEndpoint(selected);
   return { type: 'mcp', server };
+}
+
+function validateMemoryEndpoint(selected: AgentMcpServerConfig) {
+  if (selected.type !== 'http' && selected.type !== 'sse') return;
+  let endpoint: URL | undefined;
+  try { endpoint = new URL(selected.url || ''); } catch { /* Invalid endpoint. */ }
+  if (!endpoint?.hostname || !['http:', 'https:'].includes(endpoint.protocol)) {
+    throw new Error('Memory provider requires a valid HTTP(S) MCP endpoint.');
+  }
 }
 
 export function memoryProviderEnvironment(provider?: DesktopMemoryProvider): Record<string, string> {

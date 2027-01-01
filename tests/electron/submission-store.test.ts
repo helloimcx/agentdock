@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { ThreadSubmissionDispatcher, submissionBoundary } from '../../apps/daemon/src/acp/thread-submission-dispatcher.js';
 import { DatabaseSync } from 'node:sqlite';
-import { LocalSubmissionStore, SubmissionConflictError } from '../../apps/daemon/src/acp/store/submission-store.js';
+import { LocalSubmissionStore, SubmissionConflictError, canonicalSubmissionJson } from '../../apps/daemon/src/acp/store/submission-store.js';
 
 test('submission admission is atomic and deduplicates competing identical intents', async () => {
   const db = new DatabaseSync(':memory:');
@@ -159,6 +161,37 @@ test('recovery honors saved routing and blocks changed boundaries or missing eph
     assert.match(f.store.submissions.byRun(env.runId)?.error || '', /transient runtime environment/);
     assert.equal(JSON.stringify(f.store.submissions.byRun(env.runId)).includes('do-not-persist'), false);
     next.close();
+  } finally { f.close(); }
+});
+
+test('pre-memory-provider native pending submissions resume with the new native launch policy but remain fenced from MCP', async () => {
+  const f = fixture();
+  try {
+    // Capture the old mesh descriptor and its ordinary native environment before the upgrade.
+    const legacy = { ...f.config, env: { EXISTING: 'value' }, execution: { mode: 'mesh' as const, transport: 'remote-mesh-shell' },
+      mcpServers: [{ name: 'agentdock-lac-control', type: 'stdio' as const, command: 'lac', env: { LOCAL_AI_WORKSPACE_ID: 'agentdock' } }] };
+    const oldHash = createHash('sha256').update(canonicalSubmissionJson(legacy)).digest('hex');
+    const native = { ...legacy, memoryProvider: { type: 'native' as const },
+      env: { ...legacy.env, AGENTDOCK_MEMORY_PROVIDER: 'native', AGENTDOCK_MEMORY_SERVER: '' },
+      mcpServers: legacy.mcpServers.map(server => ({ ...server, env: { ...server.env, AGENTDOCK_MEMORY_PROVIDER: 'native', AGENTDOCK_MEMORY_SERVER: '' } })) };
+    const changed = { ...native, memoryProvider: { type: 'mcp' as const, server: 'memory' },
+      env: { ...native.env, AGENTDOCK_MEMORY_PROVIDER: 'mcp', AGENTDOCK_MEMORY_SERVER: 'memory' } };
+    assert.equal(submissionBoundary(native), oldHash);
+    assert.equal(submissionBoundary({ ...f.config, memoryProvider: native.memoryProvider, env: native.env }),
+      createHash('sha256').update(canonicalSubmissionJson({ ...f.config, env: legacy.env })).digest('hex'));
+    assert.notEqual(submissionBoundary(changed), oldHash);
+    const admitted = f.store.submissions.admit({ threadId: f.thread.id, requestId: 'pre-upgrade', payload: { input: 'queued', boundaryFingerprint: oldHash, isCommand: true } }, () => ({})).submission;
+    f.backend.close();
+    let runs = 0;
+    const dispatcher = new ThreadSubmissionDispatcher(f.store, async () => { runs++; });
+    await dispatcher.resume(async () => changed); await tick();
+    assert.equal(runs, 0);
+    assert.match(f.store.submissions.get(admitted.id)?.error || '', /boundary changed/);
+    assert.throws(() => dispatcher.remember(admitted.id, changed, {}), SubmissionConflictError);
+    await dispatcher.resume(async () => native); await tick();
+    assert.equal(runs, 1);
+    assert.equal(f.store.submissions.get(admitted.id)?.status, 'completed');
+    dispatcher.close();
   } finally { f.close(); }
 });
 
