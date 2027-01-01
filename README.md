@@ -30,7 +30,8 @@ flowchart LR
   api -->|Workspace listing resolves routes per entry| kernel[Daemon kernel and workspace router]
   api --> butler[Butler orchestration]
   butler -->|Core: run-scoped noninteractive worker| acp
-  butler -->|Pending approval: ID · reason · 5m reminder| sqlite
+  butler -->|Blocked reason: approval · capacity · uncertain run · external wait| sqlite
+  butler -->|Pending approval ID · 5m reminder| sqlite
   butler -->|Legacy Channel: bot mentions / callbacks| channels
   butler -->|Priority queue · blocker / position / queued time| sqlite
   butler -->|Task, report.progress, checkpoint observedAt, watch plan and lease| sqlite
@@ -108,7 +109,7 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 
 ### 2026-12-09
 
-- **补全 Butler 执行观测与外部任务 watch 更新（#299）**：`lac butler info` 返回最新结构化 worker 进度、带 Core 观测时间的 checkpoint 摘要和当前 run 的审批详情；`waiting_external` 状态下可更新只读检查说明与间隔，同时保留检查预算和截止时间。
+- **补全 Butler 执行观测与外部任务 watch 更新（#299）**：`lac butler info` 返回最新结构化 worker 进度、带 Core 观测时间的 checkpoint 摘要和当前 run 的审批详情；`blockedReason` 标明审批、工作区容量、执行不确定或外部等待；`waiting_external` 状态下可更新只读检查说明与间隔，同时保留检查预算和截止时间。
 
 [查看完整更新日志](CHANGELOG.md)
 

@@ -11,7 +11,7 @@ export function observeDelegation(store: LocalCoreAcpStore, delegation: ButlerDe
     approvalIds: [], blockedReason: undefined };
   const submission = store.submissions.byRun(delegation.runId);
   if (!submission) return { status: 'waiting_for_user', error: 'Execution record is unavailable; confirm before retrying.',
-    approvalIds: [], blockedReason: undefined };
+    approvalIds: [], blockedReason: 'execution_uncertain' };
   const snapshot = store.getThreadExecutionSnapshot(delegation.threadId);
   const permissions = snapshot.permissions.filter((entry) => entry.runId === delegation.runId && entry.actionable);
   const approvalIds = permissions.map((entry) => entry.approvalId);
@@ -58,7 +58,7 @@ function extractObservationMetrics(
 }
 
 function terminalResult(store: LocalCoreAcpStore, submission: ThreadSubmission, approvalIds: string[], blockedReason?: ButlerDelegation['blockedReason']): Partial<ButlerDelegation> | undefined {
-  if (submission.status === 'unknown') return { status: 'waiting_for_user', approvalIds, blockedReason,
+  if (submission.status === 'unknown') return { status: 'waiting_for_user', approvalIds, blockedReason: blockedReason || 'execution_uncertain',
     error: submission.error || 'Execution outcome is uncertain; it was not replayed.' };
   if (submission.status === 'completed') return { status: 'completed', approvalIds: [], blockedReason: undefined,
     summary: store.submissions.getFinal(submission.runId)?.content || '', error: undefined };

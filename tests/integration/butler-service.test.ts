@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { LocalCoreAcpStore } from '../../apps/daemon/src/acp/local-core-acp-store.js';
 import { ButlerService } from '../../apps/daemon/src/butler/butler-service.js';
+import { observeDelegation } from '../../apps/daemon/src/butler/butler-observation.js';
 import { encodeButlerBotProtocolMessage } from '../../apps/daemon/src/butler/butler-bot-protocol.js';
 
 const BOTS = {
@@ -934,7 +935,7 @@ test('restart preserves the expired approval id and command in the Butler run di
     const observed = f.service.get(task.id, task.ownerThreadId).delegations[0];
     assert.match(observed.error || '', new RegExp(approval.approvalId));
     assert.match(observed.error || '', /python3 status\.py --help/);
-    assert.equal(observed.blockedReason, undefined);
+    assert.equal(observed.blockedReason, 'execution_uncertain');
   } finally { f.close(); }
 });
 
@@ -1043,11 +1044,24 @@ test('unknown execution outcomes remain waiting and are never resent after resta
     await f.service.reconcile();
     const recovered = f.service.get(task.id, task.ownerThreadId);
     assert.equal(recovered.status, 'waiting_for_user');
+    assert.equal(recovered.delegations[0].blockedReason, 'execution_uncertain');
     assert.match(recovered.delegations[0].error!, /uncertain/i);
     assert.equal(f.calls.filter((call) => call.threadId === task.delegations[0].threadId).length, 1);
     const cancelled = await f.service.cancel(task.id, { ownerThreadId: task.ownerThreadId });
     assert.equal(cancelled.status, 'waiting_for_user');
     assert.equal(cancelled.cancellationRequested, true);
+  } finally { f.close(); }
+});
+
+test('an unavailable execution record is surfaced as execution_uncertain', async () => {
+  const f = fixture();
+  try {
+    const task = await oneTask(f);
+    const delegation = task.delegations[0]!;
+    const missingRunId = `run:agentdock::${randomUUID()}:${Date.now()}`;
+    const observed = observeDelegation(f.core, { ...delegation, runId: missingRunId });
+    assert.equal(observed.status, 'waiting_for_user');
+    assert.equal(observed.blockedReason, 'execution_uncertain');
   } finally { f.close(); }
 });
 
