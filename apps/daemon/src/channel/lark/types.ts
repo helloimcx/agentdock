@@ -3,6 +3,7 @@ import type {
   DesktopBridgeEvent,
   DesktopConnectConfig,
   DesktopProjectConfig,
+  LarkResponseVisibility,
   LocalCoreErrorInfo,
 } from '@cc/superai-contracts';
 import type { EventBus } from '@cc/plugin-sdk';
@@ -23,6 +24,7 @@ export type LarkWorkspaceBinding = {
   autoApprove: boolean;
   cardActionsEnabled: boolean;
   groupReplyAll: boolean;
+  responseVisibility: LarkResponseVisibility;
   downloadsDir?: string;
   botOpenId?: string;
   brand: 'feishu' | 'lark';
@@ -42,6 +44,7 @@ export type LarkRuntimeState = {
   autoApprove: boolean;
   cardActionsEnabled: boolean;
   groupReplyAll: boolean;
+  responseVisibility?: LarkResponseVisibility;
   downloadsDir?: string;
   botOpenId?: string;
   lastError?: string;

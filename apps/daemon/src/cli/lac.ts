@@ -1,3 +1,4 @@
+import { usesExternalMemory } from '../router/workspace-memory-provider.js';
 import process from 'node:process';
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import type {
@@ -63,13 +64,17 @@ async function dispatchDomain(
     case 'standards':
       return await runRulesDomain(action, maybeId, flags, env, io, json);
     case 'memory':
+      if (usesExternalMemory(env)) {
+        io.stderr.write('Native memory is disabled for this workspace. Use the selected memory MCP server.\n');
+        return 2;
+      }
       return await runMemoryDomain(action, maybeId, flags, env, io, json);
     case 'acp':
       return await runAcpDomain(action, flags, env, io);
     case 'butler':
       return await runButlerDomain(action, maybeId, flags, env, io, json);
     default:
-      printUsage(io.stderr);
+      printUsage(io.stderr, env);
       return 2;
   }
 }
@@ -91,7 +96,7 @@ async function runChannelDomain(action: string, flags: ParsedFlags, env: NodeJS.
   if (action === 'send-file') {
     return await handleChannelSendFile(flags, env, io, json);
   }
-  printUsage(io.stderr);
+  printUsage(io.stderr, env);
   return 2;
 }
 
@@ -105,7 +110,7 @@ async function runMonitorDomain(action: string, maybeId: string, flags: ParsedFl
     case 'delete': return await handleMonitorDelete(maybeId, flags, env, io, json);
     case 'run': return await handleMonitorRun(maybeId, flags, env, io, json);
     case 'decisions': return await handleMonitorDecisions(maybeId, flags, env, io, json);
-    default: printUsage(io.stderr); return 2;
+    default: printUsage(io.stderr, env); return 2;
   }
 }
 
@@ -118,7 +123,7 @@ async function runAutomationDomain(action: string, maybeId: string, flags: Parse
     case 'del':
     case 'delete': return await handleAutomationDelete(maybeId, flags, env, io, json);
     case 'check': return await handleAutomationCheck(maybeId, flags, env, io, json);
-    default: printUsage(io.stderr); return 2;
+    default: printUsage(io.stderr, env); return 2;
   }
 }
 
@@ -134,7 +139,7 @@ async function runScriptDomain(action: string, maybeId: string, flags: ParsedFla
     case 'approve': return await handleScriptApprovalDecision('approve', maybeId, flags, env, io, json);
     case 'reject': return await handleScriptApprovalDecision('reject', maybeId, flags, env, io, json);
     case 'revoke': return await handleScriptTransition('revoke', maybeId, flags, env, io, json);
-    default: printUsage(io.stderr); return 2;
+    default: printUsage(io.stderr, env); return 2;
   }
 }
 
@@ -147,7 +152,7 @@ async function runSchedulerDomain(action: string, maybeId: string, flags: Parsed
     case 'del':
     case 'delete': return await handleDelete(maybeId, flags, env, io, json);
     case 'run': return await handleRun(maybeId, flags, env, io, json);
-    default: printUsage(io.stderr); return 2;
+    default: printUsage(io.stderr, env); return 2;
   }
 }
 
@@ -740,7 +745,7 @@ function buildSourceConfig(sourceType: string, flags: Map<string, string[]>) {
   return config;
 }
 
-function printUsage(output: Pick<NodeJS.WriteStream, 'write'>) {
+function printUsage(output: Pick<NodeJS.WriteStream, 'write'>, env: NodeJS.ProcessEnv) {
   output.write([
     'Usage:',
     '  lac skill add <owner/repo>[@ref] [--scope user|workspace] [--skills-dir <dir>] [--force] [--json]',
@@ -783,7 +788,7 @@ function printUsage(output: Pick<NodeJS.WriteStream, 'write'>) {
     '  lac memory sync [--json]',
     '  lac acp serve --workspace <id> [--base-url <url>]',
     '  lac butler profile|bots|setup|create|delegate|list|info|followup|cancel|complete [--owner-thread <id>] [--json]',
-  ].join('\n') + '\n');
+  ].filter((line) => !usesExternalMemory(env) || !line.startsWith('  lac memory ')).join('\n') + '\n');
 }
 
 

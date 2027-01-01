@@ -1,8 +1,9 @@
-import type { ButlerBlockedReason, ButlerBotInboundMessage, ButlerBotProtocolMessage, ButlerDelegation, ButlerProfile, ButlerTask } from '@cc/superai-contracts';
+import type { ButlerBotInboundMessage, ButlerBotProtocolMessage, ButlerDelegation, ButlerProfile, ButlerTask } from '@cc/superai-contracts';
 import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
 import type { ButlerOperation } from '../acp/store/butler-store.js';
 import { childHasOutstandingExecution, includeChildUpdates, isExecutionSubmission, observeDelegation, workspaceBusy } from './butler-observation.js';
 import type { ButlerChannelTransport, ButlerRouter } from './butler-types.js';
+import { dispatchExistingDelegations, dispatchQueuedDelegations, readyButlerDelegation } from './butler-queue-scheduler.js';
 import { decodeButlerBotProtocolMessage, encodeButlerBotProtocolMessage } from './butler-bot-protocol.js';
 
 type TaskChanged = (task: ButlerTask, previous: ButlerTask) => void;
@@ -75,23 +76,51 @@ export class ButlerDispatcher {
   }
 
   async reconcile(previous: ButlerTask) {
-    if (!this.store.getThreadRow(previous.ownerThreadId)) {
-      if (!previous.ownerReassociationRequired) this.store.butler.updateTask(previous.id, {
-        ...(['completed', 'cancelled', 'failed'].includes(previous.status) ? {} : { status: 'waiting_for_user' as const }),
-        ownerReassociationRequired: true,
-        error: 'The owner conversation was removed; reattach this task from a Butler conversation.',
-      });
-      return;
+    await this.reconcileBatch([previous], (error) => { throw error; });
+  }
+
+  async reconcileBatch(previousTasks: ButlerTask[], onError: (error: unknown) => void) {
+    const contexts: Array<{ previous: ButlerTask; taskId: string }> = [];
+    for (const previous of previousTasks) {
+      try {
+        if (!this.store.getThreadRow(previous.ownerThreadId)) {
+          if (!previous.ownerReassociationRequired) this.store.butler.updateTask(previous.id, {
+            ...(['completed', 'cancelled', 'failed'].includes(previous.status) ? {} : { status: 'waiting_for_user' as const }),
+            ownerReassociationRequired: true,
+            error: 'The owner conversation was removed; reattach this task from a Butler conversation.',
+          });
+          continue;
+        }
+        if (previous.ownerReassociationRequired) continue;
+        await this.watchWorkers(previous.id);
+        contexts.push({ previous, taskId: previous.id });
+      } catch (error) {
+        onError(error);
+      }
     }
-    if (previous.ownerReassociationRequired) {
-      return;
+    for (const context of contexts) {
+      try {
+        const task = this.store.butler.get(context.taskId)!;
+        if (task.cancellationRequested) await this.dispatchCancellations(task);
+      } catch (error) {
+        onError(error);
+      }
     }
-    await this.watchWorkers(previous.id);
-    const task = this.store.butler.get(previous.id)!;
-    if (task.cancellationRequested) await this.dispatchCancellations(task);
-    else await this.dispatchReady(task);
-    this.aggregate(previous.id);
-    this.changed(this.store.butler.get(previous.id)!, previous);
+    const queueCallbacks = {
+      getTask: (taskId: string) => this.store.butler.get(taskId),
+      resolveReady: (taskId: string, delegationId: string) => readyButlerDelegation(this.store, taskId, delegationId),
+      dispatch: (task: ButlerTask, delegation: ButlerDelegation) => this.dispatchDelegationExecution(task, delegation),
+    };
+    await dispatchExistingDelegations(contexts, queueCallbacks.getTask, queueCallbacks.resolveReady, queueCallbacks.dispatch, onError);
+    await dispatchQueuedDelegations(contexts, queueCallbacks.getTask, queueCallbacks.resolveReady, queueCallbacks.dispatch, onError);
+    for (const context of contexts) {
+      try {
+        this.aggregate(context.taskId);
+        this.changed(this.store.butler.get(context.taskId)!, context.previous);
+      } catch (error) {
+        onError(error);
+      }
+    }
   }
 
   private async watchWorkers(taskId: string) {
@@ -242,35 +271,15 @@ export class ButlerDispatcher {
     this.store.butler.updateDelegation(delegation.id, { resultDeliveryState: 'unknown', status: 'waiting_for_user', error });
   }
 
-  private async dispatchReady(task: ButlerTask) {
-    for (const original of task.delegations) {
-      const currentTask = this.store.butler.get(task.id)!;
-      if (currentTask.cancellationRequested) return;
-      const delegation = currentTask.delegations.find((item) => item.id === original.id)!;
-      const queueState = evaluateDelegationQueueState(currentTask, delegation, this.store);
-      if (queueState.failed) {
-        this.store.butler.updateDelegation(delegation.id, { status: 'failed', queueReason: undefined, error: 'A required bot task did not complete.' });
-        continue;
-      }
-      if (!queueState.ready) {
-        if (delegation.status === 'queued' && (delegation.queueReason !== queueState.queueReason || (queueState.blockedReason && delegation.blockedReason !== queueState.blockedReason))) {
-          this.store.butler.updateDelegation(delegation.id, {
-            queueReason: queueState.queueReason,
-            ...(queueState.blockedReason ? { blockedReason: queueState.blockedReason } : {}),
-          });
-        }
-        continue;
-      }
-      await this.dispatchDelegationExecution(currentTask, delegation);
-    }
-  }
-
   private async dispatchDelegationExecution(task: ButlerTask, delegation: ButlerDelegation) {
     if (delegation.status === 'queued' && delegation.deliveryState === 'pending') {
-      if (delegation.queueReason || delegation.blockedReason === 'workspace_busy') {
+      if (delegation.queueReason || delegation.blockedReason === 'workspace_busy' || delegation.queuedSince) {
         this.store.butler.updateDelegation(delegation.id, {
           queueReason: undefined,
           blockedReason: delegation.blockedReason === 'workspace_busy' ? undefined : delegation.blockedReason,
+          blockingDelegationId: undefined,
+          queuePosition: undefined,
+          queuedSince: undefined,
         });
       }
       const dependencies = (delegation.dependsOn || []).map((key) => task.delegations.find((item) => item.key === key)!);
@@ -953,29 +962,4 @@ function hasActiveDelegation(task: ButlerTask, statuses: ButlerDelegation['statu
 function acceptedTaskStatus(task: ButlerTask, statuses: ButlerDelegation['status'][]) {
   return statuses.every((entry) => entry === 'completed') && task.transport === 'core' && task.completionPolicy === 'butler'
     ? 'completed' : 'reviewing';
-}
-
-function evaluateDelegationQueueState(
-  task: ButlerTask,
-  delegation: ButlerDelegation,
-  store: LocalCoreAcpStore,
-): { ready: boolean; failed?: boolean; queueReason?: string; blockedReason?: ButlerBlockedReason } {
-  const dependencies = (delegation.dependsOn || []).map((key) => task.delegations.find((item) => item.key === key)!);
-  if (dependencies.some((item) => ['failed', 'cancelled'].includes(item.status))) {
-    return { ready: false, failed: true };
-  }
-  const incompleteKeys = (delegation.dependsOn || []).filter((key) => task.delegations.find((item) => item.key === key)?.status !== 'completed');
-  if (incompleteKeys.length > 0) {
-    return { ready: false, queueReason: `waiting_dependency:${incompleteKeys.join(',')}` };
-  }
-  if (delegation.threadId && childHasOutstandingExecution(store, delegation.threadId)) {
-    return { ready: false, queueReason: 'waiting_thread' };
-  }
-  const maxConcurrency = delegation.transport === 'channel'
-    ? 1
-    : (task.trackingPolicy?.maxWorkspaceConcurrency || 4);
-  if (delegation.status === 'queued' && workspaceBusy(store, delegation.workspaceId, delegation.threadId, maxConcurrency)) {
-    return { ready: false, queueReason: 'workspace_busy', blockedReason: 'workspace_busy' };
-  }
-  return { ready: true };
 }

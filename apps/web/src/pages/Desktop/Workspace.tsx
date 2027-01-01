@@ -267,7 +267,7 @@ export default function DesktopWorkspace() {
       // Keep an in-flight QR when the user reopens the dialog for the same
       // instance (the background poll may have already confirmed it).
       setLarkQr((current) => current && getPlatformInstanceId(platform) === current.instanceId ? current : null);
-      setPlatformDialog({ index, draft: clone(platform) });
+      setPlatformDialog({ index, draft: normalizePlatformDraft(clone(platform)) });
     }
   };
 

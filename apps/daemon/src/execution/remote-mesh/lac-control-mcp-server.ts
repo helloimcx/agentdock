@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline';
-import { invokeLacControlTool, LAC_CONTROL_TOOLS } from './lac-control.js';
+import { invokeLacControlTool, listLacControlTools } from './lac-control.js';
 import { runCli } from '../../cli/lac.js';
 
 export function startLacControlMcpServer(): void {
@@ -19,7 +19,7 @@ export function startLacControlMcpServer(): void {
     } else if (request.method === 'ping') {
       result = {};
     } else if (request.method === 'tools/list') {
-      result = { tools: LAC_CONTROL_TOOLS };
+      result = { tools: listLacControlTools(process.env) };
     } else if (request.method === 'tools/call') {
       const name = String(request.params?.name || '');
       result = await invokeLacControlTool(name, request.params?.arguments || {}, process.env, runCli);

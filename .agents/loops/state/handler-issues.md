@@ -1,6 +1,6 @@
 # Handler Issues Ledger
 
-Refreshed: 2026-12-30T03:02:35+08:00 (Asia/Shanghai)
+Refreshed: 2027-01-02T03:14:23+08:00 (Asia/Shanghai)
 
 ## 快照表
 | # | Issue | State |
@@ -14,7 +14,6 @@ Refreshed: 2026-12-30T03:02:35+08:00 (Asia/Shanghai)
 | 301 | [&#91;P2&#93;&#91;Butler&#93; 设备侧后台进程无法调用 lac：长外部等待只能靠活跃 run 空转维持，占设备+烧 token](https://github.com/helloimcx/agentdock/issues/301) | Open |
 | 300 | [&#91;P2&#93;&#91;Butler&#93; 报告模型没有“部分完成”表达能力：29/30 成功也只能全等或全丢](https://github.com/helloimcx/agentdock/issues/300) | Open |
 | 299 | [&#91;P1&#93;&#91;Butler&#93; lac butler info 缺执行观测：无 run 心跳/最后 worker 消息，blockedReason 通道为空实现](https://github.com/helloimcx/agentdock/issues/299) | Open |
-| 298 | [&#91;P1&#93;&#91;Butler&#93; workspace 级串行：一个长任务饿死同 workspace 的所有后续 delegation，排队原因在 info 中不可见](https://github.com/helloimcx/agentdock/issues/298) | Open |
 | 297 | [&#91;P1&#93;&#91;Butler&#93; 用户已确认完成却无法验收：lac butler complete 强制所有 delegation 为 completed，只能退化为 cancel](https://github.com/helloimcx/agentdock/issues/297) | Open |
 | 296 | [&#91;P1&#93;&#91;Butler&#93; Core 重启后 delegation 永久停在 waiting_for_user：pending submission 被标记 unknown 但不重放、无接管入口](https://github.com/helloimcx/agentdock/issues/296) | Open |
 | 295 | [&#91;Inspiration&#93; Declarative SOP workflow engine: typed agent/script/human-gate nodes with rework edges and per-node artifacts (Tencent/LoopForge)](https://github.com/helloimcx/agentdock/issues/295) | Open |
@@ -86,9 +85,40 @@ Refreshed: 2026-12-30T03:02:35+08:00 (Asia/Shanghai)
 | 79 | [&#91;Inspiration&#93; Agent capability expansion via CLI-Anything harnesses: let agents drive Blender/LibreOffice/FreeCAD etc. as skills](https://github.com/helloimcx/agentdock/issues/79) | Open |
 | 76 | [&#91;Inspiration&#93; Spec-driven project mode: native spec-kit workflow (constitution/spec/plan/tasks) with task dispatch to agents and scheduler](https://github.com/helloimcx/agentdock/issues/76) | Open |
 | 70 | [&#91;Inspiration&#93; Parallel agent fan-out: same prompt to N agents in isolated worktrees, compare and pick winner](https://github.com/helloimcx/agentdock/issues/70) | Open |
-| 64 | [&#91;Inspiration&#93; Self-refining automations: distill recurring run patterns into Skills/prompt updates with evidence](https://github.com/helloimcx/agentdock/issues/64) | Open |
+| 64 | [&#91;Inspiration&#93; Self-refining automations: distill recurring run patterns into Skills/prompt updates with evidence](https://github.com/helloimcx/agentdock/issues/64) | Open |## Previous handler round: repair:329 / PR #329
+- Assigned exactly once: `repair:329` / PR #329 / Issue #301, execution `530615f0b969495580f38005cc1e1a51`, token 97, worker `momodeMac-Mini.local/handler`.
+- Local verified commit: `7e86d941f094304539cb929fd9f8123e16a8cd63`; CP `pnpm verify` passed. CP published the BLOCKED comment at https://github.com/helloimcx/agentdock/pull/329#issuecomment-8006158433; PR and Issue remain open, and the branch was not pushed.
+- The implementation and interactive HTML provider artifacts are ready; canonical light/dark PNG export was blocked by Chrome's file URL policy. Snapshot has 83 distinct Open Issues, each on its own row.
+
+
+## Previous handler round: repair:285 / PR #285
+- Assigned exactly once: `repair:285` / PR #285 / Issue #279, execution `34a4548634f1455b93a4fc0ad16be26d`, token 103, worker `momodeMac-Mini.local/handler`.
+- Added the requested README `## New` entry and a regression test. TDD red reproduced the omission; focused regressions passed 6/6. Architecture Impact: None.
+- Refreshed this ledger to 83 distinct Open Issues; `check_ledger.py --github` passed. Committed as `2ac9c4df6eb26dda680e91de87ab880c04f60317`; CP full `pnpm verify` passed (BDD 80 scenarios / 286 steps).
+- CP accepted `APPROVE/edit_pr` and published through its outbox (`SENT`). GitHub readback confirmed PR #285 OPEN at the verified head; Issue #279 remains OPEN and the PR body retains the partial-scope statement with no closing reference.
+- Only next action: await independent review of PR #285; do not claim Issue #279 again unless Control Plane requeues its repair.
+
+## Previous handler round: repair:333 / PR #333 priority review fix
+- Assigned exactly once: `repair:333` / PR #333 / Issue #298, execution `600acc2544254a96a4793d8b1a1c1c26`, token 105, worker `momodeMac-Mini.local/handler`.
+- Latest P2 review asks global ordering by eligible delegation priority and queue time; dependency-blocked assignments must not elevate sibling tasks, and displayed positions must match dispatch order. The regression failed on the prior handler, then the focused Butler suite passed 55/55 after the fix.
+- Architecture Impact: None. Current main base: `cc6ef5e8a12ffe9e3cf884ea40657e2877cd5352`.
+- Refreshed snapshot: 83 individual Open Issues; `check_ledger.py --github` passed in both the primary checkout and isolated worktree.
+- Final Control Plane verification and report/publish outcomes are in this automation run's memory.
+
+## Previous handler round: repair:333 / PR #333 merge-conflict sync (2026-12-29)
+- Assigned exactly once: `repair:333` / PR #333 / Issue #298, execution `5bfb143563c942b3ada11f05657fa9c6`, fencing token 107, worker `momodeMac-Mini.local/handler`.
+- Control Plane repair reason: `merge_conflict`. Continued the existing branch `fix/momo/issue-298-handler` from PR head `df1753d65e918cf7ce682bf90b61c67e2f7325ed`; merged current `origin/main` base `ffbf6cdcd80e35b6360c18c3206f388efa06b474` in the isolated worktree.
+- Architecture Impact: None; this round synchronizes the existing PR branch with its current base and preserves the already reviewed Butler behavior.
+- Live snapshot: 82 distinct Open Issues, one per row. Full verification and delivery are pending for this round.
+
+
+## Previous handler round: repair:331 / PR #331 / Issue #299 (2026-12-30)
+- Assigned exactly once: `repair:331` / PR #331 / Issue #299, execution `634c90889656408bb7e5b0ab29b81452`, fencing token 109, worker `momodeMac-Mini.local/handler`.
+- Continued the existing branch from `af26cf89c06355f58fd3597b0fc7a642d6c7454f`, merged base `ffbf6cd`, and committed the sync as `2a77dbe8cae62b2cf30d9a6336ca3c2f6c6bfc4d`.
+- CP `pnpm verify` passed; `check_ledger.py --github` passed at 82 rows. CP published the APPROVE/edit_pr report; Issue #299 remained open pending independent review and merge.
 
 ## Current handler round
-- Assigned exactly once: `repair:331` / PR #331 / Issue #299, execution `634c90889656408bb7e5b0ab29b81452`, fencing token 109, worker `momodeMac-Mini.local/handler`.
-- Continued existing branch `fix/momo/issue-299-handler-20261209` from PR head `af26cf89c06355f58fd3597b0fc7a642d6c7454f`; merged current `origin/main` `ffbf6cd` to resolve the tagged merge conflict.
-- Refreshed the snapshot from GitHub: 82 distinct Open Issues, one row each. Issue #299 remains open; the existing PR is approved for manual merge and still awaits publication of this base sync.
+- Assigned exactly once: `repair:331` / PR #331 / Issue #299, execution `28780c0b409443c9a35cb186852e89da`, fencing token 115, worker `momodeMac-Mini.local/handler`.
+- Continued existing branch `fix/momo/issue-299-handler-20261209` from PR head `2a77dbe8cae62b2cf30d9a6336ca3c2f6c6bfc4d`; CP repair reason is `merge_conflict`, with current base `d1615ebc655bad4252a57610affd0e37985957d4`.
+- Architecture Impact: Required for the merged Butler queue and execution-observation workflow. Both existing change records remain; the combined facts, workflow source, overview, README and provider artifacts are being reconciled.
+- Live snapshot: 81 distinct Open Issues, one per row. Focused regressions, full verification and delivery are pending.

@@ -63,3 +63,13 @@ flowchart LR
 - 线程、run、message、approval、audit 的持久化仍归 `LocalCoreAcpStore`，router 不应绕过 store 写状态。
 - channel gateway 和 scheduler 需要发送消息时应通过 router 进入 ACP，不应直接创建 ACP backend。
 - scheduler 相关命令只通过 bridge 调用应用服务，不在 router 内复制 route 解析。
+
+## Workspace memory provider
+
+`agent.options.memory_provider` defaults to native; selecting MCP validates a named
+enabled external MCP server at both config save and route creation. The resolved
+provider flows to per-turn policy, trusted local/mesh environment, shadow mount
+filter, LAC control tool discovery/dispatch, and ACP session fingerprint. The
+selected external server receives `search`/`add` requests from the agent only;
+no automatic background capture, no new store, and no native REST/data migration.
+Manual CLI use outside an agent context remains available.

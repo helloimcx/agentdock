@@ -7,6 +7,7 @@ import {
   DEFAULT_STANDARDS_TARGET_FILES,
   defaultSandboxRuntimeImage,
   normalizeDesktopAgentModel,
+  readLarkResponseVisibility,
   PROVIDER_PRESETS,
   getProviderPresetValue,
   applyProviderPreset,
@@ -182,6 +183,7 @@ export function normalizePlatformDraft(platform: DesktopPlatformConfig): Desktop
     };
   }
   if (type === 'lark') {
+    const visibility = readLarkResponseVisibility(options);
     return {
       type,
       options: {
@@ -191,6 +193,8 @@ export function normalizePlatformDraft(platform: DesktopPlatformConfig): Desktop
         app_secret: String(options.app_secret || '').trim(),
         downloads_dir: String(options.downloads_dir || '').trim(),
         card_actions: options.card_actions === true,
+        show_thinking: visibility.showThinking,
+        show_tool_calls: visibility.showToolCalls,
       },
     };
   }

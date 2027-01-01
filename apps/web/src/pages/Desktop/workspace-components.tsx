@@ -7,6 +7,7 @@ import {
   DESKTOP_AGENT_TYPE_OPTIONS,
   DESKTOP_PLATFORM_TYPE_OPTIONS,
   getDefaultDesktopAgentModel,
+  readLarkResponseVisibility,
   type DesktopDeploymentProfile,
   type DesktopModelProvider,
   type DesktopPlatformConfig,
@@ -239,6 +240,25 @@ export function PlatformDialog({
                 />
                 Enable Lark card action buttons
               </label>
+              <label className="flex items-center gap-3 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  checked={readLarkResponseVisibility(dialog.draft.options).showThinking}
+                  onChange={(event) => onUpdateDraft((platform) => ({ ...platform, options: { ...(platform.options || {}), show_thinking: event.target.checked } }))}
+                />
+                Show thinking process and plans
+              </label>
+              <label className="flex items-center gap-3 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  checked={readLarkResponseVisibility(dialog.draft.options).showToolCalls}
+                  onChange={(event) => onUpdateDraft((platform) => ({ ...platform, options: { ...(platform.options || {}), show_tool_calls: event.target.checked } }))}
+                />
+                Show tool calls
+              </label>
+              <p className="text-xs text-muted-foreground">
+                These settings hide progress messages only. Replies, permission prompts and status notifications remain visible.
+              </p>
             </div>
           ) : null}
 

@@ -13,6 +13,9 @@ function validateAssignments(assignments: ButlerAssignmentInput[]) {
   const keys = new Set<string>();
   for (const assignment of assignments) {
     if (!assignment || ![assignment.key, assignment.title, assignment.prompt, assignment.botId].every(requiredText)) throw new ButlerError('Each assignment needs a key, managed bot, title and prompt.');
+    if (assignment.priority !== undefined && (!Number.isInteger(assignment.priority) || assignment.priority < 0 || assignment.priority > 100)) {
+      throw new ButlerError('Assignment priority must be an integer between 0 and 100.');
+    }
     if (assignment.dependsOn !== undefined && !Array.isArray(assignment.dependsOn)) throw new ButlerError('Assignment dependencies must be an array of keys.');
     if (keys.has(assignment.key)) throw new ButlerError('Assignment keys must be unique.');
     keys.add(assignment.key);

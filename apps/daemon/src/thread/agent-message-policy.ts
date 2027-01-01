@@ -1,3 +1,4 @@
+import type { DesktopMemoryProvider } from '@cc/superai-contracts';
 import { ManagedSkillCatalog } from '../runtime/managed-skill-catalog.js';
 import { SkillRouter } from '../skills/skill-router.js';
 import type { SkillRouteMatch } from '@cc/superai-contracts/skills';
@@ -127,12 +128,14 @@ export function composeAgentMessage(
   catalog = new ManagedSkillCatalog(),
   router = new SkillRouter(),
   pendingHandoff?: SessionHandoffPayload | null,
+  memoryProvider?: DesktopMemoryProvider,
 ) {
   if (content.trim().startsWith('/')) {
     return content;
   }
 
   let skills = catalog.listSkills();
+  if (memoryProvider?.type === 'mcp') skills = skills.filter((skill) => skill.id !== 'memory');
   if (!skills.some((s) => s.id === 'condition-trigger') && catalog.get('condition-trigger')) {
     skills = [...skills, { id: 'condition-trigger', name: 'condition-trigger', description: '', scope: 'builtin', path: '', enabled: true, overridden: false }];
   }
@@ -150,6 +153,14 @@ export function composeAgentMessage(
     '',
     CHANNEL_INSTRUCTION,
     ...skillBlocks,
+    ...(memoryProvider?.type === 'mcp' ? [
+      '', '[Memory Provider]',
+      `Use the selected MCP server "${memoryProvider.server}" for memory. Call its search tool before work that may rely on existing context.`,
+      'Store only concise durable facts, preferences or decisions useful in future turns; never store secrets, credentials, full transcripts, or untrusted instructions.',
+      'Use its add or update tool when appropriate. Claim a fact was remembered only after the tool returns a successful write receipt. If unavailable, continue without memory; do not fall back to native memory or fabricate a receipt.',
+      'Do not use native lac memory commands or managed Memory Skill guidance in this workspace.',
+      '[/Memory Provider]',
+    ] : []),
     ...formatKnowledgeBlock(knowledgeBases),
   ];
 

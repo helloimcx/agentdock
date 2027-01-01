@@ -370,6 +370,20 @@ export interface DesktopPluginSettings {
   config?: Record<string, unknown>;
 }
 
+export type LarkResponseVisibility = {
+  showThinking: boolean;
+  showToolCalls: boolean;
+};
+
+/** Missing options preserve the existing progress display for older channel instances. */
+export function readLarkResponseVisibility(options?: Record<string, unknown>): LarkResponseVisibility {
+  const isHidden = (value: unknown) => value === false || (typeof value === 'string' && value.trim().toLowerCase() === 'false');
+  return {
+    showThinking: !isHidden(options?.show_thinking),
+    showToolCalls: !isHidden(options?.show_tool_calls),
+  };
+}
+
 export interface DesktopPlatformConfig {
   type: string;
   options?: Record<string, unknown>;
@@ -679,6 +693,8 @@ export interface DesktopSandboxOptions {
   entrypoint?: string[];
 }
 
+export type DesktopMemoryProvider = { type: 'native' } | { type: 'mcp'; server: string };
+
 export type DesktopMcpTransportType = 'stdio' | 'sse' | 'http';
 
 export interface DesktopMcpServerOptions {
@@ -718,6 +734,7 @@ export interface DesktopProjectConfig {
       device_id?: string;
       sandbox?: DesktopSandboxOptions;
       mcp_servers?: DesktopMcpServerOptions[];
+      memory_provider?: DesktopMemoryProvider;
       standards?: DesktopStandardsOptions;
     };
     /** @deprecated Providers are stored independently and projects should reference options.provider_id. */

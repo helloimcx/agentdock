@@ -5,13 +5,7 @@
     "title": "管家 LAC 委派与持续跟踪",
     "locale": "zh-CN",
     "quality_profile": "showcase",
-    "output": "docs/architecture/butler-orchestration.html",
-    "repository": {
-      "url": "https://github.com/helloimcx/agentdock.git",
-      "provider": "github",
-      "link_mode": "web",
-      "revision": "7a38dfe91232f7b2166bb0ca1ef025505f01ffcf"
-    }
+    "output": "docs/architecture/butler-orchestration.html"
   },
   "lanes": [
     {
@@ -60,11 +54,19 @@
       "col": 2,
       "type": "database",
       "label": "Core Butler 账本",
-      "sublabel": "Task · progress · timed checkpoint",
+      "sublabel": "Priority · progress · checkpoint",
       "width": 172,
       "sources": [
-        { "path": "apps/daemon/src/acp/store/butler-store.ts", "line": 300, "end_line": 306 },
-        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 483, "end_line": 485 }
+        {
+          "path": "apps/daemon/src/acp/store/butler-store.ts",
+          "line": 202,
+          "end_line": 210
+        },
+        {
+          "path": "apps/daemon/src/butler/butler-service.ts",
+          "line": 542,
+          "end_line": 564
+        }
       ]
     },
     {
@@ -73,8 +75,20 @@
       "col": 2,
       "type": "security",
       "label": "授权与内部派发",
-      "sublabel": "Core worker: bypassPermissions per run",
-      "width": 192
+      "sublabel": "Core worker · priority · capacity guards",
+      "width": 192,
+      "sources": [
+        {
+          "path": "apps/daemon/src/butler/butler-queue-scheduler.ts",
+          "line": 14,
+          "end_line": 19
+        },
+        {
+          "path": "apps/daemon/src/butler/butler-queue-scheduler.ts",
+          "line": 68,
+          "end_line": 94
+        }
+      ]
     },
     {
       "id": "worker",
@@ -94,8 +108,11 @@
       "sublabel": "校验委派与 run · progress",
       "width": 172,
       "sources": [
-        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 478, "end_line": 486 },
-        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 495, "end_line": 501 }
+        {
+          "path": "apps/daemon/src/butler/butler-service.ts",
+          "line": 485,
+          "end_line": 504
+        }
       ]
     },
     {
@@ -107,8 +124,16 @@
       "sublabel": "核验 / 追问 / 异常",
       "yOffset": 50,
       "sources": [
-        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 186, "end_line": 191 },
-        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 393, "end_line": 401 }
+        {
+          "path": "apps/daemon/src/butler/butler-observation.ts",
+          "line": 6,
+          "end_line": 24
+        },
+        {
+          "path": "apps/daemon/src/butler/butler-observation.ts",
+          "line": 29,
+          "end_line": 58
+        }
       ]
     },
     {
@@ -128,7 +153,16 @@
       "sublabel": "外部任务 ID · nextCheckAt · budget",
       "width": 148,
       "sources": [
-        { "path": "apps/daemon/src/butler/butler-service.ts", "line": 658, "end_line": 683 }
+        {
+          "path": "apps/daemon/src/butler/butler-service.ts",
+          "line": 308,
+          "end_line": 314
+        },
+        {
+          "path": "apps/daemon/src/butler/butler-service.ts",
+          "line": 686,
+          "end_line": 718
+        }
       ]
     },
     {
@@ -159,7 +193,7 @@
       "id": "admit",
       "from": "ledger",
       "to": "dispatch",
-      "label": "先登记，再提交",
+      "label": "并发槽位 · priority · queue metadata",
       "role": "main"
     },
     {
@@ -279,6 +313,14 @@
       ]
     },
     {
+      "dot": "rose",
+      "title": "Core worker 权限限定在一次 run",
+      "items": [
+        "Core transport 的 worker 提交以 bypassPermissions 执行，可运行任意命令；该模式不是只读 allowlist 或 OS 沙箱。运行结束即关闭 ACP 会话，普通用户 turn 不继承该权限；旧 Channel worker 保持交互审批。",
+        "终态 run 仅过期该 thread/run 尚待处理的 agent approval，并在失败诊断保留脱敏审批 ID 与命令摘要。task info 仅在当前审批可操作时返回 blockedReason=pending_approval；待批五分钟后向 owner 会话排队一次提醒，发送前重新确认状态。"
+      ]
+    },
+    {
       "dot": "cyan",
       "title": "任务观测从已归属的记录读取",
       "items": [
@@ -287,11 +329,10 @@
       ]
     },
     {
-      "dot": "rose",
-      "title": "Core worker 权限限定在一次 run",
+      "dot": "violet",
+      "title": "队列状态与优先级可见",
       "items": [
-        "Core transport 的 worker 提交以 bypassPermissions 执行，可运行任意命令；该模式不是只读 allowlist 或 OS 沙箱。运行结束即关闭 ACP 会话，普通用户 turn 不继承该权限；旧 Channel worker 保持交互审批。",
-        "终态 run 仅过期该 thread/run 尚待处理的 agent approval，并在失败诊断保留脱敏审批 ID 与命令摘要。task info 仅在当前审批可操作时返回 blockedReason=pending_approval；待批五分钟后向 owner 会话排队一次提醒，发送前重新确认状态。"
+        "排队项显示原因、阻塞委派、位置和进入时间。priority 0–100 只调整尚未派发的顺序，不抢占正在运行的任务。"
       ]
     }
   ]

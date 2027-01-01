@@ -32,13 +32,15 @@ flowchart LR
   butler -->|Core: run-scoped noninteractive worker| acp
   butler -->|Pending approval: ID · reason · 5m reminder| sqlite
   butler -->|Legacy Channel: bot mentions / callbacks| channels
-  butler -->|Task, report, checkpoint, next check and lease| sqlite
+  butler -->|Priority queue · blocker / position / queued time| sqlite
+  butler -->|Task, report.progress, checkpoint observedAt, watch plan and lease| sqlite
   kernel --> sqlite[(SQLite)]
   kernel --> acp[ACP session runtime]
   agents -.->|Hermes 400/402 → quarantine session → failed reply| acp
   kernel --> scheduler[Scheduler / Automation]
   scheduler -->|Admit run · register outbox ownership before dispatch| acp
   acp --> agents[Local Pi / Codex / Claude / Hermes]
+  agents -.->|Optional workspace-scoped HTTP MCP| memory[Private Memory MCP · local embedding and vector storage]
   scheduler -->|Persist final report after ACP completion| outbox[(Delivery outbox · fixed destination)]
   outbox -->|Single final send · confirmed receipt| channels
   kernel -->|Typed submissions| durable[Pi Durable worker - optional]
@@ -70,6 +72,7 @@ flowchart LR
 持久执行工作流：[交互式图](docs/architecture/durable-execution-workflow.html) · [浅色图](docs/architecture/durable-execution-workflow.light.png) · [深色图](docs/architecture/durable-execution-workflow.dark.png)
 管家工作流：[交互式图](docs/architecture/butler-orchestration.html)
 Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onboarding-discovery.html) · [部署与身份认证](docs/architecture/tailscale-onboarding-enrollment.html) · [能力验证与工作区目标](docs/architecture/tailscale-onboarding-readiness.html)
+可选私有记忆 MCP：[交互架构图](docs/architecture/private-memory-mcp.html) · [插件部署指南](tools/memory-mcp/README.md)。默认 native；可按工作区显式选择 MCP 记忆提供方，原生存量数据不迁移。
 <!-- project-setup:architecture-diagram:end -->
 
 后台关键模块说明：
@@ -87,9 +90,17 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 
 ## New
 
+### 2027-01-01
+
+- 工作区可显式选择 `agent.options.memory_provider` 为 `native` 或 `{ type: "mcp", server: "memory" }`，使用外部 MCP 时只开放对应记忆路径，保留调度、监控与旧数据。
+
 ### 2026-12-25
 
 - Hermes 遇到 Provider HTTP 400/402 时，run 会明确失败并回传脱敏提示；失效会话会被隔离，避免延迟事件串入下一轮。
+
+### 2026-12-14
+
+- **Butler 队列可见与优先级（#298）**：`lac butler info` 显示排队原因、阻塞委派、队列位置和排队时间；`lac butler delegate --priority <0-100>` 可让高优先级待执行任务先使用空出的工作区槽位，不会打断正在运行的任务。
 
 ### 2026-12-13
 
