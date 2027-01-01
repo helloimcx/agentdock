@@ -1,4 +1,4 @@
-import type { DesktopConnectConfig } from '@cc/superai-contracts';
+import { readLarkResponseVisibility, type DesktopConnectConfig } from '@cc/superai-contracts';
 import { collectPlatformOptions } from '../shared/collect-platform-options.js';
 import type { LarkWorkspaceBinding } from './types.js';
 
@@ -25,6 +25,7 @@ export function collectLarkWorkspaceBindings(
         || options.defaultCardActionsEnabled,
       groupReplyAll: String(platformOptions.group_reply_all || '').trim().toLowerCase() === 'true'
         || platformOptions.group_reply_all === true,
+      responseVisibility: readLarkResponseVisibility(platformOptions),
       downloadsDir: String(platformOptions.downloads_dir || '').trim(),
       brand: String(platformOptions.brand || platformOptions.lark_brand || '').trim().toLowerCase() === 'lark' ? 'lark' : 'feishu',
       enabled: Boolean(String(platformOptions.app_id || '').trim() && String(platformOptions.app_secret || '').trim()),

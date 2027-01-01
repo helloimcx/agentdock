@@ -1,5 +1,5 @@
-import type { DesktopBridgeEvent } from '@cc/superai-contracts';
-import type { LarkOutboundRender, LarkTurnState } from './types.js';
+import type { DesktopBridgeEvent, LarkResponseVisibility } from '@cc/superai-contracts';
+import type { LarkOutboundRender, LarkRuntimeState, LarkThreadRoute, LarkTurnState } from './types.js';
 import { pushUniqueLine, resolveBridgeEventKind } from '../shared/bridge-event-helpers.js';
 
 export function createLarkTurnState(sessionKey: string, sourceMessageId?: string) {
@@ -184,13 +184,45 @@ export function renderLarkBridgeEventMessage(turn: LarkTurnState, event: Desktop
   };
 }
 
-export function renderLarkBridgeEventMessages(turn: LarkTurnState, event: DesktopBridgeEvent): LarkOutboundRender[] {
-  const rendered = renderLarkBridgeEventMessage(turn, event);
-  if (isThoughtBridgeEvent(event)) {
-    return [rendered];
+export function renderLarkBridgeEventMessages(
+  turn: LarkTurnState,
+  event: DesktopBridgeEvent,
+  visibility?: LarkResponseVisibility,
+): LarkOutboundRender[] {
+  const isThought = isThoughtBridgeEvent(event);
+  const isTool = resolveBridgeEventKind(event) === 'tool';
+  const isProgressEvent = event.type === 'reply' || event.type === 'preview_start' || event.type === 'update_message';
+  // A buffered thought must not escape via a later assistant/tool/status event.
+  if (visibility?.showThinking === false) {
+    clearPendingLarkThought(turn);
   }
-  const pendingThought = takePendingLarkThoughtRender(turn);
-  return pendingThought ? [pendingThought, rendered] : [rendered];
+  const hidden = isProgressEvent && (
+    (isThought && visibility?.showThinking === false) || (isTool && visibility?.showToolCalls === false)
+  );
+  const rendered = hidden ? [] : [renderLarkBridgeEventMessage(turn, event)];
+  const pendingThought = isThought ? null : takePendingLarkThoughtRender(turn);
+  return pendingThought ? [pendingThought, ...rendered] : rendered;
+}
+
+/** Apply changes to one running instance and discard its unrendered thoughts immediately. */
+export function refreshLarkResponseVisibility(
+  state: LarkRuntimeState,
+  visibility: LarkResponseVisibility,
+  routes: ReadonlyMap<string, LarkThreadRoute>,
+  turns: ReadonlyMap<string, LarkTurnState>,
+): void {
+  state.responseVisibility = visibility;
+  if (visibility.showThinking) return;
+  for (const [sessionKey, route] of routes) {
+    if (route.workspaceId !== state.workspaceId || (route.instanceId || 'default') !== (state.instanceId || 'default')) continue;
+    const turn = turns.get(sessionKey);
+    if (turn) clearPendingLarkThought(turn);
+  }
+}
+
+function clearPendingLarkThought(turn: LarkTurnState): void {
+  turn.pendingThoughtKey = undefined;
+  turn.pendingThoughtText = undefined;
 }
 
 function takePendingLarkThoughtRender(turn: LarkTurnState): LarkOutboundRender | null {
@@ -201,8 +233,7 @@ function takePendingLarkThoughtRender(turn: LarkTurnState): LarkOutboundRender |
   turn.thoughtSegmentSequence += 1;
   const baseKey = turn.pendingThoughtKey || 'thinking-preview';
   const rendered = renderProgressMessage(`thinking:${baseKey}:${turn.thoughtSegmentSequence}`, renderProcessText('thought', text));
-  turn.pendingThoughtKey = undefined;
-  turn.pendingThoughtText = undefined;
+  clearPendingLarkThought(turn);
   return rendered;
 }
 

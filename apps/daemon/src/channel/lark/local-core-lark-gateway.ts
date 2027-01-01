@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { randomInt } from 'node:crypto';
+import { readLarkResponseVisibility } from '@cc/superai-contracts';
 import type {
   ChannelInboundContentPart,
   ChannelOutboundMessageInput,
@@ -48,6 +49,7 @@ import {
   consumeLarkBridgeEvent,
   createLarkTurnState,
   getLarkRenderedMessageId,
+  refreshLarkResponseVisibility,
   renderLarkBridgeEventMessages,
   setLarkRenderedMessageId,
 } from './runtime-state.js';
@@ -211,6 +213,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
         autoApprove: false,
         cardActionsEnabled: this.defaultCardActionsEnabled,
         groupReplyAll: false,
+        responseVisibility: readLarkResponseVisibility(),
         downloadsDir: '',
         brand: 'feishu',
         enabled: false,
@@ -402,7 +405,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
           return;
         }
         this.consumeBridgeEvent(turn, event);
-        const renderedMessages = renderLarkBridgeEventMessages(turn, event);
+        const renderedMessages = renderLarkBridgeEventMessages(turn, event, state.responseVisibility);
         for (const renderedMessage of renderedMessages) {
           if (!renderedMessage.text && renderedMessage.buttonRows.length === 0) {
             this.logEmptyRender(sessionKey, event.type);
@@ -599,6 +602,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
       autoApprove: binding.autoApprove,
       cardActionsEnabled: binding.cardActionsEnabled,
       groupReplyAll: binding.groupReplyAll,
+      responseVisibility: binding.responseVisibility,
       downloadsDir: binding.downloadsDir,
       botOpenId: binding.botOpenId,
     };
@@ -754,6 +758,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
       autoApprove: binding.autoApprove,
       cardActionsEnabled: binding.cardActionsEnabled,
       groupReplyAll: binding.groupReplyAll,
+      responseVisibility: binding.responseVisibility,
       downloadsDir: binding.downloadsDir,
       botOpenId: binding.botOpenId,
     };
@@ -780,6 +785,10 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
       groupReplyAll: state.groupReplyAll,
       botOpenId: state.botOpenId,
     });
+  }
+
+  protected refreshSameIdentityBinding(state: LarkRuntimeState, binding: LarkWorkspaceBinding): void {
+    refreshLarkResponseVisibility(state, binding.responseVisibility, this.threadRouting, this.outboundTurns);
   }
 
   protected isSameIdentity(state: LarkRuntimeState, binding: LarkWorkspaceBinding): boolean {

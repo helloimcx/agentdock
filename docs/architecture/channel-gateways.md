@@ -81,3 +81,7 @@ side-thread 定时任务的按钮上下文必须使用本次执行 thread id，�
 - 发送文件、图片和显式 outbound 文本应走 `ChannelOutboundMessageInput`；定时任务过程回传应走 scheduled bridge session。不要让 scheduler 或 ACP 工具直接调用平台 API。
 - `platform_thread_bindings` 是 channel thread 和 Local Core thread 的桥；新入口必须维护该绑定。
 - 多实例平台必须保留 `route.instanceId`，避免 Lark/微信多 bot 或多账号串投。
+
+### 飞书回复展示
+
+每个 Lark/Feishu 实例的 `platforms[].options` 可独立设置 `show_thinking`（思考、计划）和 `show_tool_calls`（工具调用消息）。两个选项默认开启，兼容旧配置。可在工作区 Channels 的 Lark/Feishu 配置界面取消勾选，保存后无需重连机器人即可生效。关闭仅过滤发送给飞书的过程消息；正文、最终回复、授权确认及状态通知继续送达，Agent 的工具执行、会话历史和其他渠道不受影响。
