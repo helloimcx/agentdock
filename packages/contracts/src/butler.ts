@@ -170,6 +170,8 @@ export interface ButlerDelegation extends ButlerAssignmentInput {
   lastHeartbeatAt?: string;
   /** Latest assistant progress content or message preview produced by the worker (truncated). */
   lastWorkerMessage?: string;
+  /** Structured progress from the most recent worker report for this exact run. */
+  lastProgress?: ButlerWorkerReport['progress'];
   approvalIds: string[];
   approvals?: ButlerApprovalDetail[];
   updatedAt: string;
@@ -177,7 +179,7 @@ export interface ButlerDelegation extends ButlerAssignmentInput {
   transport?: 'channel' | 'core';
   executionBinding?: ButlerExecutionBinding;
   /** Latest durable checkpoint created after an external side effect; it is not an accepted result. */
-  checkpoint?: ButlerWorkerReport;
+  checkpoint?: ButlerCheckpoint;
   report?: ButlerWorkerReport;
   reportVersion?: number;
   nextCheckAt?: string;
@@ -203,6 +205,12 @@ export interface ButlerWorkerReport {
   progress?: { percent?: number; message?: string };
   evidence?: Array<{ source: string; observedAt: string; value: unknown }>;
   suggestedCheckAfterSeconds?: number;
+}
+
+/** A worker checkpoint with the Core-owned time at which it was durably observed. */
+export interface ButlerCheckpoint extends ButlerWorkerReport {
+  /** Absent on checkpoints written before Core began recording observation time. */
+  observedAt?: string;
 }
 
 export interface ButlerAgentContext {

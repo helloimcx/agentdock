@@ -5,7 +5,13 @@
     "title": "管家 LAC 委派与持续跟踪",
     "locale": "zh-CN",
     "quality_profile": "showcase",
-    "output": "docs/architecture/butler-orchestration.html"
+    "output": "docs/architecture/butler-orchestration.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "474193ba5b5cf8368223c3fcfe91b3624a4e03fb"
+    }
   },
   "lanes": [
     {
@@ -54,8 +60,20 @@
       "col": 2,
       "type": "database",
       "label": "Core Butler 账本",
-      "sublabel": "Priority · workspace slots",
-      "width": 172
+      "sublabel": "Priority · progress · checkpoint",
+      "width": 172,
+      "sources": [
+        {
+          "path": "apps/daemon/src/acp/store/butler-store.ts",
+          "line": 202,
+          "end_line": 210
+        },
+        {
+          "path": "apps/daemon/src/butler/butler-service.ts",
+          "line": 542,
+          "end_line": 564
+        }
+      ]
     },
     {
       "id": "dispatch",
@@ -63,8 +81,20 @@
       "col": 2,
       "type": "security",
       "label": "授权与内部派发",
-      "sublabel": "Core worker: bypassPermissions per run",
-      "width": 192
+      "sublabel": "Core worker · priority · capacity guards",
+      "width": 192,
+      "sources": [
+        {
+          "path": "apps/daemon/src/butler/butler-queue-scheduler.ts",
+          "line": 14,
+          "end_line": 19
+        },
+        {
+          "path": "apps/daemon/src/butler/butler-queue-scheduler.ts",
+          "line": 68,
+          "end_line": 94
+        }
+      ]
     },
     {
       "id": "worker",
@@ -81,8 +111,15 @@
       "col": 4,
       "type": "messagebus",
       "label": "Worker 回报与检查点",
-      "sublabel": "校验委派与 run",
-      "width": 172
+      "sublabel": "run · progress · blockedReason",
+      "width": 172,
+      "sources": [
+        {
+          "path": "apps/daemon/src/butler/butler-service.ts",
+          "line": 485,
+          "end_line": 504
+        }
+      ]
     },
     {
       "id": "review",
@@ -91,7 +128,24 @@
       "type": "backend",
       "label": "唤醒管家原会话",
       "sublabel": "核验 / 追问 / 异常",
-      "yOffset": 50
+      "yOffset": 50,
+      "sources": [
+        {
+          "path": "apps/daemon/src/butler/butler-observation.ts",
+          "line": 6,
+          "end_line": 24
+        },
+        {
+          "path": "apps/daemon/src/butler/butler-observation.ts",
+          "line": 29,
+          "end_line": 58
+        },
+        {
+          "path": "apps/daemon/src/butler/butler-observation.ts",
+          "line": 60,
+          "end_line": 66
+        }
+      ]
     },
     {
       "id": "notify",
@@ -108,7 +162,19 @@
       "type": "database",
       "label": "持久只读检查计划",
       "sublabel": "外部任务 ID · nextCheckAt · budget",
-      "width": 148
+      "width": 148,
+      "sources": [
+        {
+          "path": "apps/daemon/src/butler/butler-service.ts",
+          "line": 308,
+          "end_line": 314
+        },
+        {
+          "path": "apps/daemon/src/butler/butler-service.ts",
+          "line": 686,
+          "end_line": 718
+        }
+      ]
     },
     {
       "id": "check",
@@ -152,7 +218,7 @@
       "id": "checkpoint",
       "from": "worker",
       "to": "ledger",
-      "label": "Side effect ID · phase=checkpoint",
+      "label": "Side effect ID · checkpoint + Core observedAt",
       "role": "async",
       "channelY": 68
     },
@@ -263,6 +329,15 @@
       "items": [
         "Core transport 的 worker 提交以 bypassPermissions 执行，可运行任意命令；该模式不是只读 allowlist 或 OS 沙箱。运行结束即关闭 ACP 会话，普通用户 turn 不继承该权限；旧 Channel worker 保持交互审批。",
         "终态 run 仅过期该 thread/run 尚待处理的 agent approval，并在失败诊断保留脱敏审批 ID 与命令摘要。task info 仅在当前审批可操作时返回 blockedReason=pending_approval；待批五分钟后向 owner 会话排队一次提醒，发送前重新确认状态。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "任务观测从已归属的记录读取",
+      "items": [
+        "lac butler info 返回当前 delegation 的 report.progress、checkpoint outcome/summary/observedAt，以及精确 thread/run 的审批 kind、risk、标题、状态和创建时间；存储中的审批仍由 Core Security Store 拥有。",
+        "waiting_external 状态可再次登记只读检查说明和间隔，重算 nextCheckAt，同时保留既有预算与截止时间。",
+        "Unknown or missing exact-run submissions expose blockedReason=execution_uncertain and remain waiting; Core does not replay the worker operation."
       ]
     },
     {
