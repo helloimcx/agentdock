@@ -40,6 +40,7 @@ flowchart LR
   kernel --> scheduler[Scheduler / Automation]
   scheduler -->|Admit run · register outbox ownership before dispatch| acp
   acp --> agents[Local Pi / Codex / Claude / Hermes]
+  agents -.->|Optional workspace-scoped HTTP MCP| memory[Private Memory MCP · local embedding and vector storage]
   scheduler -->|Persist final report after ACP completion| outbox[(Delivery outbox · fixed destination)]
   outbox -->|Single final send · confirmed receipt| channels
   kernel -->|Typed submissions| durable[Pi Durable worker - optional]
@@ -71,6 +72,7 @@ flowchart LR
 持久执行工作流：[交互式图](docs/architecture/durable-execution-workflow.html) · [浅色图](docs/architecture/durable-execution-workflow.light.png) · [深色图](docs/architecture/durable-execution-workflow.dark.png)
 管家工作流：[交互式图](docs/architecture/butler-orchestration.html)
 Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onboarding-discovery.html) · [部署与身份认证](docs/architecture/tailscale-onboarding-enrollment.html) · [能力验证与工作区目标](docs/architecture/tailscale-onboarding-readiness.html)
+可选私有记忆 MCP：[交互架构图](docs/architecture/private-memory-mcp.html) · [插件部署指南](tools/memory-mcp/README.md)。不改变默认运行时与原有工作区记忆。
 <!-- project-setup:architecture-diagram:end -->
 
 后台关键模块说明：

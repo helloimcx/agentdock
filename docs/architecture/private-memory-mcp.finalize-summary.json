@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/momo/code/agentdock-memory-plugin/docs/architecture/private-memory-mcp.architecture.json",
+    "sha256": "1e26fc8bcce80011c2e1a0e4d8025817a7b4586938003f3e76c416564069d869",
+    "bytes": 3822
+  },
+  "artifact": {
+    "path": "/Users/momo/code/agentdock-memory-plugin/docs/architecture/private-memory-mcp.html",
+    "sha256": "b6400b38c8f0deba00710bbcc8f9b4644a8128b6f81224baccedb7fada7cc5e8",
+    "bytes": 816106
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/tmp/memory-arch-review-l2/private-memory-mcp.finalize.json",
+    "summaryReceipt": "/tmp/memory-arch-review-l2/private-memory-mcp.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/memory-arch-review-l2/private-memory-mcp.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.5.0",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.5.0",
+    "severity": "normal",
+    "summary": "Ships Macro-Grid & Workflow craft, zero-dep MCP server, browser core, PR Artifacts V1, one-screen Viewer with direct HTML save, and Node Inspector.",
+    "checkedAt": "2027-01-01T12:59:44.932Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.5.0. A previous check at 2027-01-01T12:59:44.932Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.5.0. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:beaf5f36a6d929fcc8bde223c71ead1480236e4d7345e633d905bf366fa7d1cc"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2176,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

@@ -9,6 +9,7 @@ flowchart LR
   kernel --> scheduler[Scheduler / Automation]
   scheduler --> acp
   acp --> agents[Local Pi / Codex / Claude / Hermes]
+  agents -.->|Optional workspace-scoped HTTP MCP| memory[Private Memory MCP]
   acp --> sandbox[OpenSandbox]
   api -->|Authenticated Mesh REST| mesh[Mesh Gateway / Dispatcher]
   mesh --> kernel

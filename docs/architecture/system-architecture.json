@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "98f8cb7c6728eb1ab33b77d322b04353c416067c"
+      "revision": "c0aef7c11c46324dbedaa10dd1d90b8e3f9efef0"
     },
     "views": [
       {
@@ -188,8 +188,16 @@
         64
       ],
       "sources": [
-        { "path": "apps/daemon/src/acp/local-core-acp-backend.ts", "line": 108, "end_line": 128 },
-        { "path": "apps/daemon/src/acp/local-core-acp-backend.ts", "line": 766, "end_line": 814 }
+        {
+          "path": "apps/daemon/src/acp/local-core-acp-backend.ts",
+          "line": 108,
+          "end_line": 128
+        },
+        {
+          "path": "apps/daemon/src/acp/local-core-acp-backend.ts",
+          "line": 766,
+          "end_line": 814
+        }
       ]
     },
     {
@@ -220,8 +228,16 @@
         64
       ],
       "sources": [
-        { "path": "apps/daemon/src/agents/hermes/behavior.ts", "line": 13, "end_line": 46 },
-        { "path": "apps/daemon/src/acp/local-core-acp-transport.ts", "line": 77, "end_line": 88 }
+        {
+          "path": "apps/daemon/src/agents/hermes/behavior.ts",
+          "line": 13,
+          "end_line": 46
+        },
+        {
+          "path": "apps/daemon/src/acp/local-core-acp-transport.ts",
+          "line": 77,
+          "end_line": 88
+        }
       ]
     },
     {
@@ -307,6 +323,27 @@
         190,
         70
       ]
+    },
+    {
+      "id": "private_memory_mcp",
+      "type": "external",
+      "label": "私有记忆 MCP（可选）",
+      "sublabel": "Mem0 · 本地嵌入式检索",
+      "pos": [
+        975,
+        30
+      ],
+      "size": [
+        175,
+        55
+      ],
+      "sources": [
+        {
+          "path": "tools/memory-mcp/memory_mcp.py",
+          "line": 318,
+          "end_line": 383
+        }
+      ]
     }
   ],
   "boundaries": [
@@ -350,6 +387,14 @@
         "mesh_receipt_journal"
       ],
       "pad": 16
+    },
+    {
+      "kind": "security-group",
+      "label": "独立记忆插件进程",
+      "wraps": [
+        "private_memory_mcp"
+      ],
+      "pad": 12
     }
   ],
   "connections": [
@@ -482,6 +527,15 @@
       "from": "core_api",
       "to": "butler",
       "label": "Butler REST · LAC"
+    },
+    {
+      "id": "agent-to-private-memory",
+      "from": "local_agents",
+      "to": "private_memory_mcp",
+      "label": "MCP（按需）",
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "bottom"
     }
   ],
   "cards": [
@@ -511,7 +565,8 @@
         "ACP 协议运行时解耦多种本地模型（Codex/Claude/Pi/Hermes）",
         "支持基于 OpenSandbox 的云端安全隔离容器与状态持久挂载",
         "定时调度器打通自动化执行与渠道消息流式结果主动投递",
-        "Core ACP 按任务续租 Android 亮屏并反馈"
+        "Core ACP 按任务续租 Android 亮屏并反馈",
+        "可选私有记忆 MCP：经工作区令牌访问独立 Mem0 + 本地向量存储；不替换原有工作记忆"
       ]
     }
   ]

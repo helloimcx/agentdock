@@ -39,6 +39,7 @@ flowchart LR
   kernel --> scheduler[Scheduler / Automation]
   scheduler --> acp
   acp --> agents[Local Pi / Codex / Claude / Hermes]
+  agents -.->|Optional workspace-scoped HTTP MCP| memory[Private Memory MCP · local embedding and vector storage]
   agents -->|Standalone lac / structured MCP over stdio| lac[LAC Host Dispatcher]
   lac -->|Allowlisted CLI handlers · host workspace/thread context| api
   kernel -->|稳定提交身份| durable[可选 Pi Durable worker]
@@ -65,6 +66,7 @@ AgentDock 采用 Archify 建立多层活文档架构资产矩阵，并通过 `pn
 | 层级 | 领域 / 模块 | 图表类型 | 交付物 (HTML / 图像) | 规范源文件 (JSON) | 对应设计文档 |
 |---|---|---|---|---|---|
 | **L1 全局系统** | 端到端系统架构、工作区列表错误隔离与 Mesh | `architecture` | [交互全景图](system-architecture.html) · [浅色图](system-architecture.light.png) · [深色图](system-architecture.dark.png) | [`system-architecture.json`](system-architecture.json) | [架构总览](overview.md) |
+| **L2 可选记忆插件** | 工作区授权、单进程 Mem0 / FastEmbed / Qdrant Local | `architecture` | [交互图](private-memory-mcp.html) · [浅色图](private-memory-mcp.light.png) · [深色图](private-memory-mcp.dark.png) | [规范](private-memory-mcp.architecture.json) | [插件部署指南](../../tools/memory-mcp/README.md) |
 | **L2 Mesh 接入 1/3** | 发现、权限与 SSH 预检 | `sequence` | [交互时序图](tailscale-onboarding-discovery.html) · [浅色图](tailscale-onboarding-discovery.light.png) · [深色图](tailscale-onboarding-discovery.dark.png) | [`tailscale-onboarding-discovery.sequence.json`](tailscale-onboarding-discovery.sequence.json) | [Mesh 接入边界](mesh.md) · [接入变更](changes/2026-10-25-tailscale-one-click-onboarding.md) |
 | **L2 Mesh 接入 2/3** | Bridge、部署与身份认证 | `sequence` | [交互时序图](tailscale-onboarding-enrollment.html) · [浅色图](tailscale-onboarding-enrollment.light.png) · [深色图](tailscale-onboarding-enrollment.dark.png) | [`tailscale-onboarding-enrollment.sequence.json`](tailscale-onboarding-enrollment.sequence.json) | [Mesh 接入边界](mesh.md) · [接入变更](changes/2026-10-25-tailscale-one-click-onboarding.md) |
 | **L2 Mesh 接入 3/3** | 能力验证与工作区目标 | `sequence` | [交互时序图](tailscale-onboarding-readiness.html) · [浅色图](tailscale-onboarding-readiness.light.png) · [深色图](tailscale-onboarding-readiness.dark.png) | [`tailscale-onboarding-readiness.sequence.json`](tailscale-onboarding-readiness.sequence.json) | [Mesh 接入边界](mesh.md) · [接入变更](changes/2026-10-25-tailscale-one-click-onboarding.md) |
