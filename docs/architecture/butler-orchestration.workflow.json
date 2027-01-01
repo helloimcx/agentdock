@@ -54,7 +54,7 @@
       "col": 2,
       "type": "database",
       "label": "Core Butler 账本",
-      "sublabel": "Task · Operation · checkpoint",
+      "sublabel": "Priority · workspace slots",
       "width": 172
     },
     {
@@ -138,7 +138,7 @@
       "id": "admit",
       "from": "ledger",
       "to": "dispatch",
-      "label": "先登记，再提交",
+      "label": "并发槽位 · priority · queue metadata",
       "role": "main"
     },
     {
@@ -263,6 +263,13 @@
       "items": [
         "Core transport 的 worker 提交以 bypassPermissions 执行，可运行任意命令；该模式不是只读 allowlist 或 OS 沙箱。运行结束即关闭 ACP 会话，普通用户 turn 不继承该权限；旧 Channel worker 保持交互审批。",
         "终态 run 仅过期该 thread/run 尚待处理的 agent approval，并在失败诊断保留脱敏审批 ID 与命令摘要。task info 仅在当前审批可操作时返回 blockedReason=pending_approval；待批五分钟后向 owner 会话排队一次提醒，发送前重新确认状态。"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "队列状态与优先级可见",
+      "items": [
+        "排队项显示原因、阻塞委派、位置和进入时间。priority 0–100 只调整尚未派发的顺序，不抢占正在运行的任务。"
       ]
     }
   ]

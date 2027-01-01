@@ -1708,3 +1708,115 @@ test('issue #298: saturation of workspace concurrency sets queueReason and block
   } finally { f.close(); }
 });
 
+test('issue #298: queued work exposes blocker, position and age, and dispatches higher priority first', async () => {
+  const f = fixture();
+  try {
+    f.endpoints.find((bot) => bot.id === BOTS.development.id)!.workspaceId = BOTS.research.workspaceId;
+    const profile = await f.service.configure({
+      transport: 'core', managerBotId: BOTS.manager.id,
+      trackingPolicy: { defaultCheckIntervalSeconds: 60, checkBudget: 5, deadlineSeconds: 3600, maxWorkspaceConcurrency: 1 },
+      managedBots: [{ botId: BOTS.research.id }, { botId: BOTS.development.id }],
+    });
+    const holderTask = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:holder',
+      title: 'Current workspace task', assignments: [{ key: 'holder', botId: BOTS.research.id, title: 'Holder', prompt: 'Hold the slot.' }] });
+    const holder = holderTask.delegations[0]!;
+    const backgroundTask = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:background',
+      title: 'Background work', assignments: [{ key: 'background', botId: BOTS.research.id,
+        title: 'Background', prompt: 'Low priority.', priority: 1 }] });
+    const interactiveTask = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:interactive',
+      title: 'Interactive work', assignments: [{ key: 'interactive', botId: BOTS.development.id,
+        title: 'Interactive', prompt: 'High priority.', priority: 10 }] });
+
+    const background = f.service.get(backgroundTask.id, profile.threadId).delegations[0]!;
+    const interactive = f.service.get(interactiveTask.id, profile.threadId).delegations[0]!;
+    assert.equal(background.status, 'queued');
+    assert.equal(interactive.status, 'queued');
+    assert.equal(background.queueReason, 'workspace_busy');
+    assert.equal(background.blockingDelegationId, holder.id);
+    assert.equal(interactive.blockingDelegationId, holder.id);
+    assert.equal(interactive.queuePosition, 1);
+    assert.equal(background.queuePosition, 2);
+    assert.ok(background.queuedSince);
+    assert.ok(interactive.queuedSince);
+
+    finish(f, holder.runId!);
+    await f.service.reconcile();
+    const after = f.service.get(interactiveTask.id, profile.threadId);
+    assert.ok(after.delegations.find((entry) => entry.key === 'interactive')?.runId);
+    assert.equal(f.service.get(backgroundTask.id, profile.threadId).delegations[0]?.status, 'queued');
+  } finally { f.close(); }
+});
+
+test('issue #298 review: a dependency-blocked priority cannot outrank ready work across tasks', async () => {
+  const f = fixture();
+  try {
+    f.endpoints.find((bot) => bot.id === BOTS.development.id)!.workspaceId = BOTS.research.workspaceId;
+    const profile = await f.service.configure({
+      transport: 'core', managerBotId: BOTS.manager.id,
+      trackingPolicy: { defaultCheckIntervalSeconds: 60, checkBudget: 5, deadlineSeconds: 3600, maxWorkspaceConcurrency: 1 },
+      managedBots: [{ botId: BOTS.research.id }, { botId: BOTS.development.id }],
+    });
+    const holderTask = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:priority-holder',
+      title: 'Priority holder', assignments: [{ key: 'holder', botId: BOTS.research.id, title: 'Holder', prompt: 'Hold the slot.' }] });
+    const taskWithDependency = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:priority-dependency',
+      title: 'Dependency and sibling', assignments: [
+        { key: 'prerequisite', botId: BOTS.research.id, title: 'Prerequisite', prompt: 'Wait for the slot.', priority: 0 },
+        { key: 'dependent', botId: BOTS.development.id, title: 'Dependent', prompt: 'Wait for prerequisite.', priority: 100, dependsOn: ['prerequisite'] },
+        { key: 'sibling', botId: BOTS.research.id, title: 'Sibling', prompt: 'Lower priority ready work.', priority: 1 },
+      ] });
+    const otherTask = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:priority-other-task',
+      title: 'Other task', assignments: [{ key: 'medium', botId: BOTS.development.id,
+        title: 'Medium priority', prompt: 'Run before lower priority work.', priority: 10 }] });
+
+    const dependencyView = f.service.get(taskWithDependency.id, profile.threadId).delegations;
+    const dependentBefore = dependencyView.find((entry) => entry.key === 'dependent')!;
+    const siblingBefore = dependencyView.find((entry) => entry.key === 'sibling')!;
+    const mediumBefore = f.service.get(otherTask.id, profile.threadId).delegations[0]!;
+    assert.equal(dependentBefore.queueReason, 'waiting_dependency:prerequisite');
+    assert.equal(mediumBefore.queuePosition, 1);
+    assert.ok(siblingBefore.queuePosition! > mediumBefore.queuePosition!);
+
+    finish(f, holderTask.delegations[0]!.runId!);
+    await f.service.reconcile();
+
+    const mediumAfter = f.service.get(otherTask.id, profile.threadId).delegations[0]!;
+    const dependencyAfter = f.service.get(taskWithDependency.id, profile.threadId).delegations;
+    const siblingAfter = dependencyAfter.find((entry) => entry.key === 'sibling')!;
+    const prerequisiteAfter = dependencyAfter.find((entry) => entry.key === 'prerequisite')!;
+    const dependentAfter = dependencyAfter.find((entry) => entry.key === 'dependent')!;
+    assert.ok(mediumAfter.runId, 'the highest-priority eligible queued delegation should dispatch first');
+    assert.equal(siblingAfter.status, 'queued');
+    assert.equal(siblingAfter.runId, undefined);
+    assert.equal(siblingAfter.queuePosition, 1);
+    assert.equal(prerequisiteAfter.queuePosition, 2);
+    assert.equal(dependentAfter.queueReason, 'waiting_dependency:prerequisite');
+  } finally { f.close(); }
+});
+
+test('issue #298 review: queue position ignores pending work in other workspaces', async () => {
+  const f = fixture();
+  try {
+    const profile = await f.service.configure({
+      transport: 'core', managerBotId: BOTS.manager.id,
+      trackingPolicy: { defaultCheckIntervalSeconds: 60, checkBudget: 5, deadlineSeconds: 3600, maxWorkspaceConcurrency: 1 },
+      managedBots: [{ botId: BOTS.research.id }, { botId: BOTS.development.id }],
+    });
+    const researchHolder = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:research-holder',
+      title: 'Research holder', assignments: [{ key: 'holder', botId: BOTS.research.id, title: 'Holder', prompt: 'Hold research slot.' }] });
+    const researchQueue = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:research-queue',
+      title: 'Research queue', assignments: [{ key: 'queued', botId: BOTS.research.id, title: 'Queued', prompt: 'Wait for research.', priority: 1 }] });
+    const developmentHolder = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:development-holder',
+      title: 'Development holder', assignments: [{ key: 'holder', botId: BOTS.development.id, title: 'Holder', prompt: 'Hold development slot.' }] });
+    const developmentQueue = await f.service.create({ ownerThreadId: profile.threadId, requestId: 'request:issue-298:development-queue',
+      title: 'Development queue', assignments: [{ key: 'queued', botId: BOTS.development.id, title: 'Queued', prompt: 'Wait for development.', priority: 10 }] });
+
+    const researchQueued = f.service.get(researchQueue.id, profile.threadId).delegations[0]!;
+    const developmentQueued = f.service.get(developmentQueue.id, profile.threadId).delegations[0]!;
+    assert.equal(researchQueued.queuePosition, 1);
+    assert.equal(developmentQueued.queueReason, 'workspace_busy');
+    assert.equal(developmentQueued.queuePosition, 1);
+    assert.ok(researchHolder.delegations[0]?.runId);
+    assert.ok(developmentHolder.delegations[0]?.runId);
+  } finally { f.close(); }
+});
+
