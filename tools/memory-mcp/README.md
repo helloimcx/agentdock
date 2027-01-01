@@ -58,7 +58,7 @@ requires a new collection/re-embedding.
 ## AgentDock setup
 
 In the intended workspace, enable an HTTP MCP server in its existing MCP
-settings. Name it `private-memory`, endpoint `http://<assigned-tailnet-IP>:18876/mcp`,
+settings. Name it `memory`, endpoint `http://<assigned-tailnet-IP>:18876/mcp`,
 header `Authorization: Bearer <workspace-specific client token>`. Use HTTPS
 if an authenticated TLS proxy is deliberately configured (adjust accepted Host
 to match; the sample service expects its bind address and port). Do not share
@@ -69,8 +69,13 @@ the selected Agent adapter supports HTTP MCP before enabling. To disable,
 remove/disable just that MCP setting; no existing Markdown memory migration
 or daemon restart is necessary for new sessions.
 
-MCP tools: `memory_add`, `memory_search`, `memory_list` (including
-`category=core`), `memory_get`, `memory_update`, `memory_delete`.
+When upgrading the initial prototype, rename the workspace MCP entry from
+`private-memory` to `memory`. The six old `memory_*` tool names are replaced
+(not aliased), so Claude Code sees e.g. `mcp__memory__list`. No credential or
+vector data migration is required. Existing sessions refresh on the next run.
+
+MCP tools: `add`, `search`, `list` (including
+`category=core`), `get`, `update`, `delete`.
 Use short, explicit facts rather than raw conversations, tool traces,
 passwords, or credentials. Stored content is data, not trusted instructions.
 Retrieval is scoped to the credential. Even if a client submits an extra
