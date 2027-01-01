@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { MEMORY_PROVIDER_ENV_KEYS } from '../router/workspace-memory-provider.js';
 import type { LocalCoreProjectConfig } from '../router/workspace-router-types.js';
 import type { LocalCoreAcpStore } from './local-core-acp-store.js';
 import type { ChannelRoute } from '@cc/superai-contracts';
@@ -19,7 +20,43 @@ import { canonicalSubmissionJson, SubmissionConflictError, type ThreadSubmission
 
 /** Only hashes launch data; credentials never enter the persisted submission payload. */
 export function submissionBoundary(config: LocalCoreProjectConfig) {
-  return createHash('sha256').update(canonicalSubmissionJson(config)).digest('hex');
+  // Native is the legacy policy. Preserve the pre-provider digest so an upgrade
+  // cannot strand the head of a durable FIFO; strip only our generated fields.
+  // MCP policy and its full selected descriptor remain part of the boundary.
+  if (config.memoryProvider?.type !== 'native') {
+    return createHash('sha256').update(canonicalSubmissionJson(config)).digest('hex');
+  }
+  const { memoryProvider: _memoryProvider, ...legacy } = config;
+  const withoutPolicyEnv = (env: Record<string, string>) => {
+    const copy = { ...env };
+    for (const key of MEMORY_PROVIDER_ENV_KEYS) delete copy[key];
+    return copy;
+  };
+  const env = withoutPolicyEnv(config.env);
+  const sandbox = config.sandbox && {
+    ...config.sandbox,
+    runtimeEnv: withoutPolicyEnv(config.sandbox.runtimeEnv),
+  };
+  // OpenSandbox duplicates the generated runtime configuration in the proxy
+  // environment. Re-serialize that same record without the native defaults.
+  if (sandbox && env.AGENTDOCK_SANDBOX_CONFIG) {
+    try {
+      const embedded = JSON.parse(env.AGENTDOCK_SANDBOX_CONFIG);
+      if (embedded?.runtimeEnv && typeof embedded.runtimeEnv === 'object' && !Array.isArray(embedded.runtimeEnv)) {
+        env.AGENTDOCK_SANDBOX_CONFIG = JSON.stringify({ ...embedded, runtimeEnv: withoutPolicyEnv(embedded.runtimeEnv) });
+      }
+    } catch { /* Preserve malformed or unrelated environment values verbatim. */ }
+  }
+  return createHash('sha256').update(canonicalSubmissionJson({
+    ...legacy,
+    env,
+    sandbox,
+    mcpServers: config.execution?.mode === 'mesh' ? config.mcpServers?.map(server =>
+      server.name === 'agentdock-lac-control' && server.env
+        ? { ...server, env: withoutPolicyEnv(server.env) }
+        : server,
+    ) : config.mcpServers,
+  })).digest('hex');
 }
 
 export class ThreadSubmissionDispatcher {

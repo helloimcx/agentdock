@@ -22,6 +22,7 @@ import type {
   WorkspaceSecuritySettings,
   WorkspaceSecuritySettingsUpdateInput,
   DesktopProjectConfig,
+  DesktopMemoryProvider,
   DesktopStandardsOptions,
   ThreadDetail,
   ThreadGetOptions,
@@ -366,7 +367,7 @@ export class WorkspaceRouter {
     const route = isLocalSlashCommand(content)
       ? await this.getWorkspaceRoute(workspaceId)
       : await this.getThreadWorkspaceRoute(threadId, workspaceId, options);
-    const preparedContent = await this.prepareAgentMessage(threadId, content, route.config.workDir);
+    const preparedContent = await this.prepareAgentMessage(threadId, content, route.config.workDir, route.config.memoryProvider);
     return this.localCoreAcp.sendThreadMessage(threadId, preparedContent, route.config, {
       ...options,
       submissionIdentity: options?.submissionIdentity ?? { input: content, permissionMode: options?.permissionMode,
@@ -435,7 +436,7 @@ export class WorkspaceRouter {
     };
   }
 
-  private async prepareAgentMessage(threadId: string, content: string | ChannelInboundMessageContent, workspacePath: string) {
+  private async prepareAgentMessage(threadId: string, content: string | ChannelInboundMessageContent, workspacePath: string, memoryProvider?: DesktopMemoryProvider) {
     const displayText = typeof content === 'string' ? content : content.displayText;
     if (displayText.trim().startsWith('/')) {
       return content;
@@ -455,6 +456,7 @@ export class WorkspaceRouter {
       new ManagedSkillCatalog({ workspacePath }),
       undefined,
       pendingHandoff,
+      memoryProvider,
     );
     const wrapped = this.isButlerThread(threadId)
       ? composeButlerMessage(composed, new ManagedSkillCatalog({ workspacePath }).get('butler')?.content || '')

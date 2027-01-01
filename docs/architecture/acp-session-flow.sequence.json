@@ -23,7 +23,7 @@
           "acp_mgr",
           "sandbox"
         ],
-        "note": "请求以稳定 requestId 接收；按配置启动 ACP 沙箱会话。Pi Durable 使用共享 Harness 和全局 SQLite，每线程独立 Conversation。"
+        "note": "请求以稳定 requestId 接收；按配置启动 ACP 沙箱会话；工作区 memory provider 切换使旧 ACP 会话身份失效。Pi Durable 使用共享 Harness 和全局 SQLite，每线程独立 Conversation。"
       },
       {
         "id": "streaming-and-permission",

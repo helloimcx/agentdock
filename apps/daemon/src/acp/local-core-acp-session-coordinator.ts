@@ -1,3 +1,4 @@
+import { MEMORY_PROVIDER_ENV_KEYS, memoryProviderEnvironment, memoryProviderSessionFingerprint } from '../router/workspace-memory-provider.js';
 import { createHash } from 'node:crypto';
 import { delimiter, win32 } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -71,6 +72,7 @@ const MESH_RUNTIME_RESERVED_ENV = new Set([
   'AGENTDOCK_SANDBOX_RUN_ID', 'AGENTDOCK_BUTLER_CONTEXT_TOKEN', 'AGENTDOCK_LOCAL_CORE_URL', 'AGENTDOCK_MESH_NODE_ID', 'AGENTDOCK_MESH_SHELL_TOKEN',
   'AGENTDOCK_MESH_ADMIN_TOKEN', 'AGENTDOCK_MESH_TIMEOUT_MS', 'AGENTDOCK_MESH_NODE_PLATFORM', 'AGENTDOCK_MESH_NODE_LABEL',
   'AGENTDOCK_MESH_CWD_DIR', 'TMPDIR', 'TMP', 'TEMP', 'PATH', 'SHELL', 'CLAUDE_CODE_SHELL',
+  ...MEMORY_PROVIDER_ENV_KEYS,
 ]);
 
 function filterMeshRuntimeEnv(runtimeEnv: Record<string, string>): Record<string, string> {
@@ -111,7 +113,7 @@ function applyPlatformBindingEnv(env: Record<string, string>, binding: NonNullab
 
 function filterRuntimeOverrides(runtimeEnv: Record<string, string>, isRemoteMesh: boolean): Record<string, string> {
   return isRemoteMesh ? filterMeshRuntimeEnv(runtimeEnv) : Object.fromEntries(
-    Object.entries(runtimeEnv).filter(([key]) => key !== 'AGENTDOCK_BUTLER_CONTEXT_TOKEN'),
+    Object.entries(runtimeEnv).filter(([key]) => key !== 'AGENTDOCK_BUTLER_CONTEXT_TOKEN' && !MEMORY_PROVIDER_ENV_KEYS.some((reserved) => reserved === key)),
   );
 }
 
@@ -120,7 +122,7 @@ function bindMeshLacMcpContext(config: LocalCoreProjectConfig, runtimeEnv: Recor
   const contextKeys = [
     'LOCAL_AI_CORE_BASE', 'LOCAL_AI_WORKSPACE_ID', 'LOCAL_AI_THREAD_ID', 'LOCAL_AI_PLATFORM',
     'LOCAL_AI_PLATFORM_INSTANCE_ID', 'LOCAL_AI_CHAT_ID', 'LOCAL_AI_PLATFORM_USER_ID', 'LOCAL_AI_ROUTE_TYPE', 'AGENTDOCK_SANDBOX_RUN_ID',
-    'AGENTDOCK_BUTLER_CONTEXT_TOKEN',
+    'AGENTDOCK_BUTLER_CONTEXT_TOKEN', ...MEMORY_PROVIDER_ENV_KEYS,
   ];
   const contextEnv = Object.fromEntries(contextKeys.flatMap((key) => runtimeEnv[key] === undefined ? [] : [[key, runtimeEnv[key]]])) as Record<string, string>;
   return {
@@ -166,6 +168,7 @@ function buildAgentRuntimeEnv(store: LocalCoreAcpStore, threadId: string, existi
     ...env,
     ...buildMeshLaunchEnv(config),
     ...filterRuntimeOverrides(runtimeEnv, isRemoteMesh),
+    ...memoryProviderEnvironment(config?.memoryProvider),
     ...(runId ? { AGENTDOCK_SANDBOX_RUN_ID: runId } : {}),
     LOCAL_AI_THREAD_ID: threadId,
     ...(capability ? { AGENTDOCK_BUTLER_CONTEXT_TOKEN: capability } : {}),
@@ -206,6 +209,7 @@ function buildLaunchConfigKey(config: LocalCoreProjectConfig) {
     execution: config.execution || null,
     sandbox: config.sandbox || null,
     mcpServers: toAcpMcpServers(config),
+    memoryProvider: config.memoryProvider || null,
   });
 }
 
@@ -213,6 +217,7 @@ function buildSessionProviderKey(config: LocalCoreProjectConfig) {
   const env = config.env || {};
   const rawApiKey = env.OPENAI_API_KEY || env.HERMES_API_KEY || env.ANTHROPIC_API_KEY || '';
   const keyHash = rawApiKey ? createHash('sha256').update(rawApiKey).digest('hex').slice(0, 16) : '';
+  const memoryFingerprint = memoryProviderSessionFingerprint(config.memoryProvider, config.mcpServers);
   return JSON.stringify({
     agentType: config.agentType,
     model: config.model || '',
@@ -220,6 +225,7 @@ function buildSessionProviderKey(config: LocalCoreProjectConfig) {
     keyHash,
     executionMode: config.execution?.mode || 'local',
     executionNodeId: config.execution?.nodeId || '',
+    ...(memoryFingerprint ? { memoryFingerprint } : {}),
   });
 }
 
@@ -237,9 +243,9 @@ function canReuseSession(existing: AcpSessionState | undefined, launch: Resolved
   );
 }
 
-function resolveStoredSessionIdentity(row: ReturnType<LocalCoreAcpStore['getThreadRow']>, providerKey: string) {
+function resolveStoredSessionIdentity(row: ReturnType<LocalCoreAcpStore['getThreadRow']>, providerKey: string, externalMemory = false) {
   const storedSessionId = row?.acp_session_id;
-  const hasProviderMismatch = Boolean(row?.acp_launch_config_key && row.acp_launch_config_key !== providerKey);
+  const hasProviderMismatch = Boolean(storedSessionId && ((row?.acp_launch_config_key && row.acp_launch_config_key !== providerKey) || (externalMemory && !row?.acp_launch_config_key)));
   const canLoad = Boolean(storedSessionId && row?.acp_supports_load && !hasProviderMismatch);
   return { storedSessionId, hasProviderMismatch, canLoad };
 }
@@ -362,7 +368,7 @@ export class LocalCoreAcpSessionCoordinator {
     this.options.log?.(`[acp.session:${threadId}] initialize done in ${Date.now() - startedAt}ms`);
     const row = this.options.store.getThreadRow(threadId);
     const providerKey = buildSessionProviderKey(config);
-    const identity = resolveStoredSessionIdentity(row, providerKey);
+    const identity = resolveStoredSessionIdentity(row, providerKey, config.memoryProvider?.type === 'mcp');
     if (identity.hasProviderMismatch && identity.storedSessionId) {
       this.options.log?.(
         `[acp.session:${threadId}] provider configuration mismatch (stored=${sanitizeProviderKeyForLog(row?.acp_launch_config_key)} current=${sanitizeProviderKeyForLog(providerKey)}); ` +

@@ -364,3 +364,32 @@ test('End-to-end MeshGateway executeAndWait transparent execution with live clie
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('external memory removes native managed shadow mounts and guidance without mutating native workspace data', async () => {
+  const { toLocalCoreProjectConfig } = await import('../../apps/daemon/src/router/workspace-route-config.js');
+  const { refreshMeshShadowSkillMounts } = await import('../../apps/daemon/src/runtime/workspace-skills-resolver.js');
+  const { existsSync, readFileSync, rmSync } = await import('node:fs');
+  const dir = await mkdtemp(join(tmpdir(), 'agentdock-memory-mesh-'));
+  const project: DesktopProjectConfig = { name: 'memory-mesh', device_id: 'node:e6e4fb0e-1a3f-4f5f-b089-84ba2bb24d1c', platforms: [], agent: {type: 'pi', options: { work_dir: dir, command: process.execPath, mcp_servers: [{name: 'memory', type: 'http', url:'https://memory.invalid/mcp'}] } } };
+  const state: RuntimeConfigState = {storage:'sqlite', databasePath:join(dir,'core.db'),baseDir:dir,config:{projects:[]}};
+  try {
+    const native = toLocalCoreProjectConfig(state, project);
+    const skill = join(native.workDir,'.agents','skills','memory');
+    assert.equal(existsSync(skill),true);
+    project.agent.options!.memory_provider = {type:'mcp',server:'memory'};
+    project.agent.options!.env = {AGENTDOCK_MEMORY_PROVIDER:'native'};
+    const external = toLocalCoreProjectConfig(state,project);
+    assert.equal(external.env.AGENTDOCK_MEMORY_PROVIDER,'mcp');
+    assert.equal(external.mcpServers?.find(x=>x.name==='agentdock-lac-control')?.env?.AGENTDOCK_MEMORY_PROVIDER,'mcp');
+    assert.equal(existsSync(skill),false);
+    assert.equal(existsSync(join(external.workDir,'.claude','skills','memory')),false);
+    assert.doesNotMatch(readFileSync(join(external.workDir,'CLAUDE.md'),'utf8'), /LAC Control tools for workspace memory/);
+    assert.match(external.execution?.systemPromptAppend || '', /selected MCP server for memory/);
+    refreshMeshShadowSkillMounts({baseDir:dir,workspaceId:project.name});
+    assert.equal(existsSync(skill),false);
+    delete project.agent.options!.memory_provider;
+    const restored = toLocalCoreProjectConfig(state,project);
+    assert.equal(restored.env.AGENTDOCK_MEMORY_PROVIDER,'native');
+    assert.equal(existsSync(skill),true);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});

@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "pending",
   "provenance": "current",
-  "deliveryReceiptId": "ce8b70e1-a93e-441f-90d8-1cf4654e4c9b",
+  "deliveryReceiptId": "cb976e01-6798-4dd7-b870-dda0061c9caa",
   "artifact": {
-    "path": "/Users/momo/code/agentdock-memory-plugin/docs/architecture/system-architecture.html",
-    "sha256": "3582d268ca107ffd20bd9ee7e568dd64a12d4008f774dc7343e4e7e14ff6a41b",
-    "bytes": 857673
+    "path": "/Users/momo/code/agentdock-memory-provider/docs/architecture/system-architecture.html",
+    "sha256": "506797ec4f8e43f5560def06c788adc48e07b9d69067cea6cd60737335e03aa2",
+    "bytes": 857708
   },
   "state": {
     "detail": "read",
@@ -928,7 +928,7 @@
     "contactSheet": "system-architecture.visual-check.html"
   },
   "sidecars": {
-    "directory": "/tmp/memory-arch-capture-l1",
+    "directory": "/tmp/agentdock-memory-provider-system-architecture-visual",
     "receipt": "system-architecture.visual-check.json",
     "contactSheet": "system-architecture.visual-check.html",
     "files": [
@@ -938,23 +938,23 @@
         "file": "system-architecture.visual-check.html"
       },
       {
-        "sha256": "9798e141b8574e9e1b1b897c6175ed562daffef3dfef50a27584810bb93613d7",
-        "bytes": 181464,
+        "sha256": "29b40e0ace96f27f78bc0f6dca73a5b85e658e733a1b11336cca3709d66f4352",
+        "bytes": 181868,
         "file": "system-architecture.visual-check.1440x900.light.png"
       },
       {
-        "sha256": "1e5aa36fc71b1af867103d40551f61154c415eaff765ce1da61e4c5d8d2713ae",
-        "bytes": 201886,
+        "sha256": "c429dac40e9fa1e98b3313bec4b6bb9aae2a7b9f04885f34492141c3c468b0cf",
+        "bytes": 202340,
         "file": "system-architecture.visual-check.1440x900.dark.png"
       },
       {
-        "sha256": "5edf77b0a0370a4fb1155a80ad61abd3f617430bc2afb9d17daf3b13c85623b1",
-        "bytes": 278618,
+        "sha256": "269bd9e89506a7f8d06b1c145cb2eaf3bc32186e85f62c39086d32f7c8d6bb08",
+        "bytes": 279169,
         "file": "system-architecture.visual-check.2048x1320.light.png"
       },
       {
-        "sha256": "e8db5d81b527c511ae6d7a0258c1c67fb0a12f2e8d09f6b73c1a31a1776a002f",
-        "bytes": 314409,
+        "sha256": "f44e69601da7106a20c11900fbb6381487f812acf00f73730cbc9417463b4cfa",
+        "bytes": 314970,
         "file": "system-architecture.visual-check.2048x1320.dark.png"
       }
     ]

@@ -1,6 +1,6 @@
 ---
 name: memory
-description: Query, record, and maintain persistent workspace memory across rules, decisions, procedures, and gotchas.
+description: Query, record, and maintain persistent workspace memory across rules, decisions, procedures, and gotchas. (Native memory workspaces only.)
 ---
 
 Use this skill when you need to consult or record durable project context:

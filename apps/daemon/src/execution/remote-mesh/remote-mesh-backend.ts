@@ -1,3 +1,4 @@
+import { memoryProviderEnvironment } from '../../router/workspace-memory-provider.js';
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -89,6 +90,7 @@ function provisionShadowSkills(
   node: MeshNodeMetadata | { label?: string; platform?: string; id?: string },
   workspaceSkillsPath?: string,
   workspaceId?: string,
+  externalMemory = false,
 ): void {
   try {
     const meta: MeshShadowMeta = {
@@ -96,6 +98,7 @@ function provisionShadowSkills(
       platform: String(node?.platform || 'unknown').trim() || 'unknown',
       workspaceId,
       workspacePath: workspaceSkillsPath,
+      externalMemory,
     };
     writeFileSync(resolve(shadowDir, MESH_SHADOW_META_FILENAME), JSON.stringify(meta, null, 2), 'utf8');
   } catch {
@@ -108,11 +111,13 @@ function provisionShadowSkills(
       targetDir: resolve(shadowDir, '.agents', 'skills'),
       workspacePath: workspaceSkillsPath,
       platform,
+      excludeSkillIds: externalMemory ? ['memory'] : undefined,
     });
     mountActiveSkillsSync({
       targetDir: resolve(shadowDir, '.claude', 'skills'),
       workspacePath: workspaceSkillsPath,
       platform,
+      excludeSkillIds: externalMemory ? ['memory'] : undefined,
     });
   } catch {
     // Best-effort skill injection
@@ -124,8 +129,9 @@ function provisionShadowDirectory(
   node: MeshNodeMetadata | { label?: string; platform?: string; id?: string },
   workspaceSkillsPath?: string,
   workspaceId?: string,
+  externalMemory = false,
 ): string {
-  const claudeMdContent = buildDeviceClaudeMd(node);
+  const claudeMdContent = buildDeviceClaudeMd(node, externalMemory);
   try {
     writeFileSync(resolve(shadowDir, 'CLAUDE.md'), claudeMdContent, 'utf8');
     writeFileSync(resolve(shadowDir, 'AGENTS.md'), claudeMdContent, 'utf8');
@@ -133,7 +139,7 @@ function provisionShadowDirectory(
     // Best-effort provisioning
   }
 
-  provisionShadowSkills(shadowDir, node, workspaceSkillsPath, workspaceId);
+  provisionShadowSkills(shadowDir, node, workspaceSkillsPath, workspaceId, externalMemory);
 
   const binDir = resolve(shadowDir, '.bin');
   mkdirSync(binDir, { recursive: true });
@@ -211,21 +217,22 @@ export class RemoteMeshExecutionBackend implements AgentExecutionBackend {
       input.launchConfig.workDir,
     );
 
-    const shellWrapperPath = provisionShadowDirectory(shadowDir, node, workspaceSkillsPath, safeWorkspaceId);
+    const externalMemory = input.launchConfig.memoryProvider?.type === 'mcp';
+    const shellWrapperPath = provisionShadowDirectory(shadowDir, node, workspaceSkillsPath, safeWorkspaceId, externalMemory);
     const binDir = resolve(shadowDir, '.bin');
 
     const localCoreUrl = String(process.env.AGENTDOCK_LOCAL_CORE_URL || 'http://127.0.0.1:9831').trim();
     const adminToken = String(process.env.AGENTDOCK_MESH_ADMIN_TOKEN || '').trim();
-    const agentEnv = { ...(input.launchConfig.env || {}) };
+    const agentEnv = { ...(input.launchConfig.env || {}), ...memoryProviderEnvironment(input.launchConfig.memoryProvider) };
     delete agentEnv.AGENTDOCK_MESH_ADMIN_TOKEN;
     delete agentEnv.AGENTDOCK_MESH_SHELL_TOKEN;
 
     // Mesh shell handles device I/O; the separate host MCP exposes only allowlisted LAC operations.
     const existingMcp = input.launchConfig.mcpServers || [];
     const mcpServers = existingMcp.filter((s) => s.name !== 'agentdock-remote-mesh' && s.name !== 'agentdock-lac-control');
-    mcpServers.push(lacControlMcpServer(input.launchConfig.env, input.launchConfig.workspaceId));
+    mcpServers.push(lacControlMcpServer(agentEnv, input.launchConfig.workspaceId));
 
-    const systemPromptAppend = buildDeviceSystemPrompt(node);
+    const systemPromptAppend = buildDeviceSystemPrompt(node, externalMemory);
 
     const delimiter = process.platform === 'win32' ? ';' : ':';
     const existingPath = agentEnv.PATH || process.env.PATH || '';

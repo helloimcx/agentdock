@@ -1,3 +1,4 @@
+import { memoryProviderEnvironment } from '../router/workspace-memory-provider.js';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import type { DesktopBridgeEvent, LocalCoreErrorCode } from '@cc/superai-contracts';
@@ -53,6 +54,7 @@ export function buildAcpChildEnvironment(
     ...inheritedEnv,
     ...input.config.env,
     ...input.runtimeEnv,
+    ...memoryProviderEnvironment(input.config.memoryProvider),
   };
   if (input.config.execution?.mode === 'mesh') {
     delete env.AGENTDOCK_MESH_ADMIN_TOKEN;

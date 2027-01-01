@@ -759,3 +759,12 @@ This sequence lists a Desktop directory and requires permission.
 - Tool progress messages are upserted by stable tool message id when a pending tool id exists.
 - The renderer sorts loaded history by stored message order before timestamp. This keeps history stable when an upsert updates a message timestamp.
 - Permission button responses are not echoed as user chat messages for interactive permission prompts.
+
+### Memory provider selection
+
+The managed workspace memory mode is included in trusted launch context. The
+selected MCP descriptor is hashed into the persisted ACP provider key, so
+changing provider/server/credentials cannot reload a session initialized with
+old tools. Missing legacy provider keys remain compatible with native mode,
+but external mode creates a new ACP session. Native pages and thread history
+are not removed.

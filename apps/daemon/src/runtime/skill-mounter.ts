@@ -26,6 +26,7 @@ export interface MountActiveSkillsOptions {
   userHome?: string;
   platform?: string;
   targetDir?: string;
+  excludeSkillIds?: readonly string[];
 }
 
 function loadMountManifest(manifestPath: string): { manifest: MountManifest | null; valid: boolean } {
@@ -139,7 +140,7 @@ export function mountActiveSkillsSync(options: MountActiveSkillsOptions = {}): s
   const catalog = options.catalog || new ManagedSkillCatalog({ workspacePath: options.workspacePath });
   const activeSkills = catalog
     .listSkills({ workspacePath: options.workspacePath, platform })
-    .filter((s) => s.enabled && !s.overridden);
+    .filter((s) => s.enabled && !s.overridden && !options.excludeSkillIds?.includes(s.id));
   const targetSkillsDir = options.targetDir || resolveAgentSkillsDirectory(options.agentId || 'default', options.userHome);
 
   mkdirSync(targetSkillsDir, { recursive: true });

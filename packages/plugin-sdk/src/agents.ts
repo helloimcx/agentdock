@@ -1,3 +1,4 @@
+import type { DesktopMemoryProvider } from '@cc/superai-contracts';
 import type { PluginContext, PluginManifest, RuntimePlugin } from './runtime-types.js';
 
 export interface AgentCapability {
@@ -17,6 +18,7 @@ export interface AgentLaunchConfig {
   execution?: AgentExecutionDescriptor;
   sandbox?: AgentSandboxLaunchConfig;
   mcpServers?: AgentMcpServerConfig[];
+  memoryProvider?: DesktopMemoryProvider;
 }
 
 export type AgentMcpTransportType = 'stdio' | 'sse' | 'http';

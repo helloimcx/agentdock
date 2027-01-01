@@ -12,6 +12,11 @@ import {
   resolveSandboxStateHostPath,
   sandboxProxyLaunchEnv,
 } from '../../apps/daemon/src/sandbox/sandbox-config.js';
+import { createHash } from 'node:crypto';
+import { canonicalSubmissionJson } from '../../apps/daemon/src/acp/store/submission-store.js';
+import { submissionBoundary } from '../../apps/daemon/src/acp/thread-submission-dispatcher.js';
+import { prepareAgentExecutionLaunch } from '../../apps/daemon/src/execution/agent-execution-backend.js';
+import { memoryProviderEnvironment } from '../../apps/daemon/src/router/workspace-memory-provider.js';
 import { toLocalCoreProjectConfig } from '../../apps/daemon/src/router/workspace-route-config.js';
 import { buildOpenSandboxCreateInput, normalizeEndpoint, resolveOpenSandboxApiKey } from '../../apps/daemon/src/sandbox/sandbox-manager.js';
 import { SandboxManager } from '../../apps/daemon/src/sandbox/sandbox-manager.js';
@@ -202,6 +207,31 @@ test('workspace route launches sandbox proxy when sandbox is enabled', () => {
     }
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('native pending submission digest retains pre-provider OpenSandbox configuration', () => {
+  const root = mkdtempSync(join(tmpdir(), 'agentdock-sandbox-boundary-'));
+  try {
+    const input = { configState: configState(join(root, 'config.toml')), project: project({ enabled: true }), launchConfig: launchConfig() };
+    const legacy = prepareAgentExecutionLaunch(input);
+    const provider = {type:'native' as const};
+    const native = prepareAgentExecutionLaunch({ ...input, launchConfig: { ...input.launchConfig,
+      memoryProvider: provider, env: { ...input.launchConfig.env, ...memoryProviderEnvironment(provider) } } });
+    assert.equal(native.sandbox?.runtimeEnv.AGENTDOCK_MEMORY_PROVIDER, 'native');
+    assert.equal(JSON.parse(native.env.AGENTDOCK_SANDBOX_CONFIG).runtimeEnv.AGENTDOCK_MEMORY_PROVIDER, 'native');
+    assert.equal(submissionBoundary(native), createHash('sha256').update(canonicalSubmissionJson(legacy)).digest('hex'));
+    // Thread workspace resolution modifies the outer sandbox descriptor without
+    // regenerating its already-serialized proxy environment.
+    const withThreadPath = (config: AgentLaunchConfig) => ({ ...config,
+      sandbox: { ...config.sandbox!, workspaceHostPath: join(root, 'thread') } });
+    assert.equal(submissionBoundary(withThreadPath(native)),
+      createHash('sha256').update(canonicalSubmissionJson(withThreadPath(legacy))).digest('hex'));
+    assert.notEqual(submissionBoundary(withThreadPath(native)), submissionBoundary(native));
+    const external = { type: 'mcp' as const, server: 'memory' };
+    const changed = prepareAgentExecutionLaunch({ ...input, launchConfig: { ...input.launchConfig,
+      memoryProvider: external, env: { ...input.launchConfig.env, ...memoryProviderEnvironment(external) } } });
+    assert.notEqual(submissionBoundary(changed), submissionBoundary(native));
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('legacy sandbox image overrides without transport use the generic HTTP bridge', () => {

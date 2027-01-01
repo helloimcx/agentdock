@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "59f913e6-5495-4052-bbd6-e9b3af3ae942",
+  "receiptId": "a17fb872-59c5-4785-ab27-79fc91e1e58b",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
-  "input": "/Users/momo/code/agentdock-memory-plugin/docs/architecture/private-memory-mcp.architecture.json",
-  "output": "/Users/momo/code/agentdock-memory-plugin/docs/architecture/private-memory-mcp.html",
+  "input": "/Users/momo/code/agentdock-memory-provider/docs/architecture/private-memory-mcp.architecture.json",
+  "output": "/Users/momo/code/agentdock-memory-provider/docs/architecture/private-memory-mcp.html",
   "specification": {
-    "sha256": "1e26fc8bcce80011c2e1a0e4d8025817a7b4586938003f3e76c416564069d869",
-    "bytes": 3822
+    "sha256": "a4bbc8e9732a56387a255a0463c5c5f868db2ef38e66398a33438b750b036cc3",
+    "bytes": 3855
   },
   "artifact": {
-    "sha256": "b6400b38c8f0deba00710bbcc8f9b4644a8128b6f81224baccedb7fada7cc5e8",
-    "bytes": 816106
+    "sha256": "f2737facbdf19281fec66f754d1b6638df2ffebcbdda54a6437546d5f7e732e5",
+    "bytes": 816127
   }
 }

@@ -134,6 +134,7 @@ function createCoordinatorHarness(): CoordinatorHarness {
         closeReason: null,
         promptPromise: null,
         launchPermissionMode: '',
+        runtimeEnv: input.runtimeEnv,
       };
       spawned.push(session);
       return session;
@@ -336,4 +337,21 @@ test('mcpServers strictly conform to official ACP schema (zMcpServer) across ses
   } finally {
     rmSync(harness.dir, { recursive: true, force: true });
   }
+});
+
+test('memory provider selection replaces stale ACP session and reserved env cannot be overridden', async () => {
+  const harness = createCoordinatorHarness();
+  try {
+    const thread = harness.store.createThread('mcp-workspace', 'Memory provider', 'pi');
+    harness.store.updateThreadSession(thread.id, 'acp-legacy', true);
+    const bridgeKey = `session:${thread.id}`;
+    const configured = { ...launchConfig([{ name: 'memory', type: 'http', url: 'https://mcp.example.com', headers: { Authorization: 'Bearer synthetic' } }]), memoryProvider: { type: 'mcp', server: 'memory' } as const };
+    await harness.coordinator.ensureSession(thread.id, bridgeKey, configured, {runtimeEnv: {AGENTDOCK_MEMORY_PROVIDER: 'native'}});
+    assert.equal(harness.requests.filter(x => x.method === 'session/load').length, 0);
+    assert.equal(harness.requests.filter(x => x.method === 'session/new').length, 1);
+    assert.equal(harness.spawned[0].runtimeEnv.AGENTDOCK_MEMORY_PROVIDER, 'mcp');
+    assert.doesNotMatch(harness.store.getThreadRow(thread.id)!.acp_launch_config_key!, /synthetic/);
+    await harness.coordinator.ensureSession(thread.id, bridgeKey, {...configured, memoryProvider: {type: 'native'}});
+    assert.equal(harness.requests.filter(x => x.method === 'session/new').length, 2);
+  } finally { rmSync(harness.dir, { recursive: true, force: true }); }
 });

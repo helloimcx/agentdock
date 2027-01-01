@@ -1,6 +1,11 @@
 #!/bin/sh
 set -u
 
+if [ "${AGENTDOCK_MEMORY_PROVIDER:-native}" = mcp ]; then
+  echo "Native memory is disabled for this workspace. Use the selected memory MCP server." >&2
+  exit 2
+fi
+
 API_BASE="${LOCAL_AI_CORE_BASE_URL:-http://127.0.0.1:9831/api/local/v1}"
 WORKSPACE_ID="${LOCAL_AI_WORKSPACE_ID:-default}"
 
