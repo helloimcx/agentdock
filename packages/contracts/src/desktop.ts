@@ -693,6 +693,8 @@ export interface DesktopSandboxOptions {
   entrypoint?: string[];
 }
 
+export type DesktopMemoryProvider = { type: 'native' } | { type: 'mcp'; server: string };
+
 export type DesktopMcpTransportType = 'stdio' | 'sse' | 'http';
 
 export interface DesktopMcpServerOptions {
@@ -732,6 +734,7 @@ export interface DesktopProjectConfig {
       device_id?: string;
       sandbox?: DesktopSandboxOptions;
       mcp_servers?: DesktopMcpServerOptions[];
+      memory_provider?: DesktopMemoryProvider;
       standards?: DesktopStandardsOptions;
     };
     /** @deprecated Providers are stored independently and projects should reference options.provider_id. */

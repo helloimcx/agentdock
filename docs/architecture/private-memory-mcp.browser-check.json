@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "not-requested",
   "provenance": "current",
-  "deliveryReceiptId": "59f913e6-5495-4052-bbd6-e9b3af3ae942",
+  "deliveryReceiptId": "a17fb872-59c5-4785-ab27-79fc91e1e58b",
   "artifact": {
-    "path": "/Users/momo/code/agentdock-memory-plugin/docs/architecture/private-memory-mcp.html",
-    "sha256": "b6400b38c8f0deba00710bbcc8f9b4644a8128b6f81224baccedb7fada7cc5e8",
-    "bytes": 816106
+    "path": "/Users/momo/code/agentdock-memory-provider/docs/architecture/private-memory-mcp.html",
+    "sha256": "f2737facbdf19281fec66f754d1b6638df2ffebcbdda54a6437546d5f7e732e5",
+    "bytes": 816127
   },
   "state": {
     "detail": "read",
@@ -715,7 +715,7 @@
     "contactSheet": null
   },
   "sidecars": {
-    "directory": "/tmp/memory-arch-review-l2",
+    "directory": "/tmp/agentdock-memory-provider-private-memory-mcp-browser",
     "receipt": "private-memory-mcp.browser-check.json",
     "files": []
   }

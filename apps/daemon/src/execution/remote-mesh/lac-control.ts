@@ -1,3 +1,5 @@
+import { MEMORY_PROVIDER_ENV_KEYS, usesExternalMemory } from '../../router/workspace-memory-provider.js';
+
 export type LacShellClassification =
   | { kind: 'remote' }
   | { kind: 'lac'; argv: string[] }
@@ -18,6 +20,7 @@ const CONTEXT_ENV_KEYS = [
   'LOCAL_AI_ROUTE_TYPE',
   'AGENTDOCK_SANDBOX_RUN_ID',
   'AGENTDOCK_BUTLER_CONTEXT_TOKEN',
+  ...MEMORY_PROVIDER_ENV_KEYS,
 ] as const;
 
 const CLI_POLICY: Record<string, { positionals: number; flags: readonly string[] }> = {
@@ -242,6 +245,9 @@ export async function dispatchLacCommand(
   env: NodeJS.ProcessEnv,
   run: RunCli,
 ): Promise<LacCliResult> {
+  if (usesExternalMemory(env) && parsePolicyArgs(argv.slice(1)).positionals[0] === 'memory') {
+    return { stdout: '', stderr: 'Native memory is disabled for this workspace. Use the selected memory MCP server.\n', exitCode: 2 };
+  }
   const error = validateLacArgv(argv);
   if (error) return { stdout: '', stderr: `${error}\n`, exitCode: 2 };
 
@@ -288,6 +294,10 @@ export const LAC_CONTROL_TOOLS = [
   },
 ] as const;
 
+export function listLacControlTools(env: NodeJS.ProcessEnv) {
+  return usesExternalMemory(env) ? LAC_CONTROL_TOOLS.filter((tool) => !tool.name.startsWith('memory_')) : LAC_CONTROL_TOOLS;
+}
+
 type McpResponse = { content: { type: 'text'; text: string }[]; isError: boolean; structuredContent?: unknown };
 
 function allowedToolArgs(name: string): string[] {
@@ -321,7 +331,7 @@ export async function invokeLacControlTool(
   env: NodeJS.ProcessEnv,
   run: RunCli,
 ): Promise<McpResponse> {
-  const tool = LAC_CONTROL_TOOLS.find((entry) => entry.name === name);
+  const tool = listLacControlTools(env).find((entry) => entry.name === name);
   if (!tool) return { content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true };
   try {
     const args = validateToolArgs(name, rawArgs);

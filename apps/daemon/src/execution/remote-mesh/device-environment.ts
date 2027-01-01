@@ -64,7 +64,7 @@ export function buildAndroidMobileInstructions(): string {
   ].join('\n');
 }
 
-export function buildDeviceClaudeMd(node?: MeshNodeMetadata): string {
+export function buildDeviceClaudeMd(node?: MeshNodeMetadata, externalMemory = false): string {
   const label = String(node?.label || '').trim() || 'Remote-Device';
   const platform = String(node?.platform || '').trim() || 'unknown';
   const hint = resolvePlatformHint(platform);
@@ -83,7 +83,9 @@ export function buildDeviceClaudeMd(node?: MeshNodeMetadata): string {
     'To read or modify files on the device, use standard shell utilities (cat, grep, sed, echo, etc.).',
     '',
     '## Local AI Core tools',
-    'Use the AgentDock LAC Control tools for workspace memory and scheduled job, monitor, or automation queries; these operate on the current AgentDock workspace.',
+    externalMemory
+      ? 'Use AgentDock LAC Control for scheduled job, monitor, or automation queries only; workspace memory is provided by the selected MCP server.'
+      : 'Use the AgentDock LAC Control tools for workspace memory and scheduled job, monitor, or automation queries; these operate on the current AgentDock workspace.',
     'For existing `lac` CLI skills, run one standalone `lac ...` command at a time. Do not combine it with pipes, redirects, substitutions, or other shell commands. File-based LAC commands are not available in remote workspaces yet.',
   ];
 
@@ -95,7 +97,7 @@ export function buildDeviceClaudeMd(node?: MeshNodeMetadata): string {
   return sections.join('\n');
 }
 
-export function buildDeviceSystemPrompt(node?: MeshNodeMetadata): string {
+export function buildDeviceSystemPrompt(node?: MeshNodeMetadata, externalMemory = false): string {
   const label = String(node?.label || '').trim() || 'Remote-Device';
   const platform = String(node?.platform || '').trim() || 'unknown';
   const hint = resolvePlatformHint(platform);
@@ -109,6 +111,6 @@ export function buildDeviceSystemPrompt(node?: MeshNodeMetadata): string {
     `This workspace is connected directly to a remote ${platform} device named "${label}" via AgentDock Mesh.`,
     `Ordinary terminal commands execute directly on this target device through your native Bash tool (${hint}); standalone allowlisted \`lac ...\` commands are handled by the host Local AI Core.${mobileNotice}`,
     `Do not search for ADB or external connection bridges. To inspect or edit files, use standard shell commands (cat, grep, sed, echo).`,
-    `Use the AgentDock LAC Control tools for current-workspace memory, scheduler, monitor, and automation queries. Existing \`lac ...\` CLI calls work as one standalone command; do not combine them with pipes, redirects, substitutions, or other shell commands. File-based LAC commands are not available in remote workspaces yet.`,
+    `Use the AgentDock LAC Control tools for ${externalMemory ? 'scheduler, monitor, and automation queries; use the selected MCP server for memory' : 'current-workspace memory, scheduler, monitor, and automation queries'}. Existing \`lac ...\` CLI calls work as one standalone command; do not combine them with pipes, redirects, substitutions, or other shell commands. File-based LAC commands are not available in remote workspaces yet.`,
   ].join('\n');
 }

@@ -328,7 +328,7 @@
       "id": "private_memory_mcp",
       "type": "external",
       "label": "私有记忆 MCP（可选）",
-      "sublabel": "Mem0 · 本地嵌入式检索",
+      "sublabel": "工作区显式 MCP · 本地检索",
       "pos": [
         975,
         30
@@ -532,7 +532,7 @@
       "id": "agent-to-private-memory",
       "from": "local_agents",
       "to": "private_memory_mcp",
-      "label": "MCP（按需）",
+      "label": "选择 MCP 后读写",
       "variant": "security",
       "fromSide": "top",
       "toSide": "bottom"

@@ -10,6 +10,7 @@ export interface MeshShadowMeta {
   platform?: string;
   workspaceId?: string;
   workspacePath?: string;
+  externalMemory?: boolean;
 }
 
 /** Converts a workspace ID to a filesystem-safe directory name. */
@@ -100,12 +101,14 @@ function remountSingleShadowDirectory(
       workspacePath: resolvedWsPath,
       platform,
       catalog,
+      excludeSkillIds: meta.externalMemory ? ['memory'] : undefined,
     });
     mountActiveSkillsSync({
       targetDir: join(shadowDir, '.claude', 'skills'),
       workspacePath: resolvedWsPath,
       platform,
       catalog,
+      excludeSkillIds: meta.externalMemory ? ['memory'] : undefined,
     });
   } catch {
     // Best-effort shadow remount

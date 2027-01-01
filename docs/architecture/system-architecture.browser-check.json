@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "not-requested",
   "provenance": "current",
-  "deliveryReceiptId": "ce8b70e1-a93e-441f-90d8-1cf4654e4c9b",
+  "deliveryReceiptId": "cb976e01-6798-4dd7-b870-dda0061c9caa",
   "artifact": {
-    "path": "/Users/momo/code/agentdock-memory-plugin/docs/architecture/system-architecture.html",
-    "sha256": "3582d268ca107ffd20bd9ee7e568dd64a12d4008f774dc7343e4e7e14ff6a41b",
-    "bytes": 857673
+    "path": "/Users/momo/code/agentdock-memory-provider/docs/architecture/system-architecture.html",
+    "sha256": "506797ec4f8e43f5560def06c788adc48e07b9d69067cea6cd60737335e03aa2",
+    "bytes": 857708
   },
   "state": {
     "detail": "read",
@@ -715,7 +715,7 @@
     "contactSheet": null
   },
   "sidecars": {
-    "directory": "/tmp/memory-arch-review-l1-repair",
+    "directory": "/tmp/agentdock-memory-provider-system-architecture-browser",
     "receipt": "system-architecture.browser-check.json",
     "files": []
   }

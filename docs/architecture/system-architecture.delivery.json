@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "ce8b70e1-a93e-441f-90d8-1cf4654e4c9b",
+  "receiptId": "cb976e01-6798-4dd7-b870-dda0061c9caa",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
-  "input": "/Users/momo/code/agentdock-memory-plugin/docs/architecture/system-architecture.json",
-  "output": "/Users/momo/code/agentdock-memory-plugin/docs/architecture/system-architecture.html",
+  "input": "/Users/momo/code/agentdock-memory-provider/docs/architecture/system-architecture.json",
+  "output": "/Users/momo/code/agentdock-memory-provider/docs/architecture/system-architecture.html",
   "specification": {
-    "sha256": "c8161ef8a5bcadc49ca85a37c0ae60a9e0e887e32c909e55ca12890396786f66",
-    "bytes": 13279
+    "sha256": "dced566c7020ad1ad62e7b2efd00c22e6bbd318dba4bc0c13f89da6c329579a6",
+    "bytes": 13290
   },
   "artifact": {
-    "sha256": "3582d268ca107ffd20bd9ee7e568dd64a12d4008f774dc7343e4e7e14ff6a41b",
-    "bytes": 857673
+    "sha256": "506797ec4f8e43f5560def06c788adc48e07b9d69067cea6cd60737335e03aa2",
+    "bytes": 857708
   }
 }

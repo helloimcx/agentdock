@@ -9,6 +9,7 @@ import {
 import { resolveAgentRuntimeDefinition, type AgentRuntimeDefinition } from '../agents/registry.js';
 import { collectProviderEnv as collectSharedProviderEnv } from '../agents/shared/launch-utils.js';
 import { prepareAgentExecutionLaunch } from '../execution/agent-execution-backend.js';
+import { resolveWorkspaceMemoryProvider, memoryProviderEnvironment } from './workspace-memory-provider.js';
 import { StandardsService } from '../standards/standards-service.js';
 
 export function normalizePlatformTypes(project?: DesktopProjectConfig | null) {
@@ -143,6 +144,8 @@ export function toLocalCoreProjectConfig(configState: RuntimeConfigState, projec
     throw new Error(`Workspace "${project.name}" requires [projects.agent.options].command for Local AI Core ACP execution.`);
   }
   const defaultArgs = launchDefaults.args || [];
+  const mcpServers = normalizeMcpServerOptions(project.agent?.options?.mcp_servers);
+  const memoryProvider = resolveWorkspaceMemoryProvider(project.agent?.options?.memory_provider, mcpServers);
   const launchConfig: AgentLaunchConfig = {
     workspaceId: project.workspace_id || project.name,
     agentType,
@@ -153,9 +156,11 @@ export function toLocalCoreProjectConfig(configState: RuntimeConfigState, projec
       ...(launchDefaults.env || {}),
       ...providerEnv,
       ...env,
+      ...memoryProviderEnvironment(memoryProvider),
     },
     model,
-    mcpServers: normalizeMcpServerOptions(project.agent?.options?.mcp_servers),
+    mcpServers,
+    memoryProvider,
   };
   try {
     new StandardsService().ensureWorkspaceMaterialized(workDir, project);

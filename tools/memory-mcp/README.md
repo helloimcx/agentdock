@@ -69,6 +69,17 @@ the selected Agent adapter supports HTTP MCP before enabling. To disable,
 remove/disable just that MCP setting; no existing Markdown memory migration
 or daemon restart is necessary for new sessions.
 
+Select this MCP as the managed memory provider for the workspace by adding
+`agent.options.memory_provider: { "type": "mcp", "server": "memory" }` to its
+existing runtime configuration (the matching MCP entry must be enabled).
+Default `native` keeps the existing workspace memory policy. MCP mode adds
+per-turn guidance to search before relying on prior context, stores only durable
+non-secret facts, and requires real write receipts; it disables native LAC memory
+commands/tools and excludes the managed Memory Skill in mesh shadow mounts.
+Other MCP servers and scheduling tools are not altered. Provider changes rebuild
+ACP sessions; existing native pages and external vector data remain untouched.
+This is policy selection, not an additional filesystem or API security sandbox.
+
 When upgrading the initial prototype, rename the workspace MCP entry from
 `private-memory` to `memory`. The six old `memory_*` tool names are replaced
 (not aliased), so Claude Code sees e.g. `mcp__memory__list`. No credential or

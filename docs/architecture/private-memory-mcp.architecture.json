@@ -18,7 +18,7 @@
       "id": "agent",
       "type": "backend",
       "label": "Agent Runtime",
-      "sublabel": "主动提炼 · 按需召回",
+      "sublabel": "工作区显式 provider",
       "pos": [
         40,
         200
@@ -172,7 +172,7 @@
       "dot": "cyan",
       "title": "可选接入",
       "items": [
-        "仅支持现有 HTTP MCP 的 Agent；手动读写，不修改 Run/Session 生命周期。"
+        "缺省 native；显式 MCP 模式按轮召回、按回执写入，禁用 native LAC 记忆；切换会话身份随之更新。"
       ]
     },
     {

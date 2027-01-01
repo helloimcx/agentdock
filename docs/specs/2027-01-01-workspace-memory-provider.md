@@ -1,0 +1,9 @@
+# Workspace memory provider (approved 2027-01-01)
+
+Workspace `agent.options.memory_provider` is an explicit choice: `{type:'native'}` (missing = native) or `{type:'mcp',server:'memory'}`. MCP mode requires a named, enabled, valid configured MCP server, not AgentDock's reserved internal control servers. Existing arbitrary MCP configuration is independent; we do not infer a memory provider from its name.
+
+MCP mode directs each non-slash turn to use the selected server's search first, and record useful durable, non-secret facts only after a confirmed write receipt. It omits the native managed Memory Skill from policy and managed workspace shadow mounts, and suppresses/denies native `lac memory` commands and memory MCP control methods from the trusted launch context. Native mode preserves existing behavior. Other LAC domains, other MCP servers, user files, APIs and existing native memory data remain untouched. This is a runtime selection policy, not an additional security sandbox or arbitrary shell/API access control. Manual administrator CLI use without an agent context remains supported.
+
+Local and remote-mesh launch must propagate the selected mode as a reserved environment value rather than allow runtime env overrides. Switching selection or selected server configuration invalidates reusable/stored ACP session identity; older native records without a key may load only in native mode. No secrets enter the persisted provider fingerprint. No live configuration, data migration, deployment or merge is part of this change.
+
+Acceptance: legacy projects remain native, invalid/missing/disabled/internal MCP references reject, LAC memory list/query/CLI blocked in external mode while scheduler/monitor/automation stay available, selected tool guidance and shadow skill reconciliation agree, switching mode/server invalidates session/load, request overrides cannot change trusted mode, tests and static architecture checks verify.

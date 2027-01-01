@@ -5342,7 +5342,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
         <g data-graph-role="automatic-crossover" style="--step:20">
           <path data-graph-role="automatic-crossover-underlay" d="M 1060 120 L 1060 85" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="local_agents" data-edge-to="private_memory_mcp" data-edge-label="MCP（按需）" data-edge-key="20" data-edge-id="agent-to-private-memory" data-composition-points="1060,120;1060,85" data-composition-crossover="halo" data-composition-independent="true" d="M 1060 120 L 1060 85" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-edge-from="local_agents" data-edge-to="private_memory_mcp" data-edge-label="选择 MCP 后读写" data-edge-key="20" data-edge-id="agent-to-private-memory" data-composition-points="1060,120;1060,85" data-composition-crossover="halo" data-composition-independent="true" d="M 1060 120 L 1060 85" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
 
         <!-- Components -->
@@ -5532,8 +5532,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <text data-detail="context" x="425" y="519" class="t-muted" font-size="9" text-anchor="middle">Run-scoped auth · approvals</text>
         </g>
 
-        <g id="node-private_memory_mcp" data-node-id="private_memory_mcp" data-node-label="私有记忆 MCP（可选）" tabindex="0" role="button" aria-label="聚焦私有记忆 MCP（可选），Mem0 · 本地嵌入式检索, 独立记忆插件进程" aria-pressed="false" data-node-kind="external" data-node-sublabel="Mem0 · 本地嵌入式检索" data-node-context="独立记忆插件进程">
-          <title>私有记忆 MCP（可选） · Mem0 · 本地嵌入式检索 · 独立记忆插件进程</title>
+        <g id="node-private_memory_mcp" data-node-id="private_memory_mcp" data-node-label="私有记忆 MCP（可选）" tabindex="0" role="button" aria-label="聚焦私有记忆 MCP（可选），工作区显式 MCP · 本地检索, 独立记忆插件进程" aria-pressed="false" data-node-kind="external" data-node-sublabel="工作区显式 MCP · 本地检索" data-node-context="独立记忆插件进程">
+          <title>私有记忆 MCP（可选） · 工作区显式 MCP · 本地检索 · 独立记忆插件进程</title>
           <rect x="975" y="30" width="175" height="55" rx="8" class="c-mask"/>
           <rect x="975" y="30" width="175" height="55" rx="8" class="c-external" data-animate="node" style="--step:12" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(981 36) scale(0.6875)">
@@ -5541,7 +5541,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="1062.5" y="55.5" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">私有记忆 MCP（可选）</text>
-        <text data-detail="context" x="1062.5" y="71.5" class="t-muted" font-size="9" text-anchor="middle">Mem0 · 本地嵌入式检索</text>
+        <text data-detail="context" x="1062.5" y="71.5" class="t-muted" font-size="9" text-anchor="middle">工作区显式 MCP · 本地检索</text>
         </g>
 
         <!-- Connection labels -->
@@ -5625,9 +5625,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="327.4" y="410.5" width="91.6" height="14" rx="3" class="c-mask"/>
           <text x="373.2" y="420.5" class="t-edge-default" font-size="8" text-anchor="middle">Butler REST · LAC</text>
         </g>
-        <g data-detail="context" data-edge-from="local_agents" data-edge-to="private_memory_mcp" data-edge-label="MCP（按需）" data-edge-key="20" data-edge-id="agent-to-private-memory">
-          <rect x="1028.6" y="100" width="62.8" height="14" rx="3" class="c-mask"/>
-          <text x="1060" y="110" class="t-edge-security" font-size="8" text-anchor="middle">MCP（按需）</text>
+        <g data-detail="context" data-edge-from="local_agents" data-edge-to="private_memory_mcp" data-edge-label="选择 MCP 后读写" data-edge-key="20" data-edge-id="agent-to-private-memory">
+          <rect x="1019" y="100" width="82" height="14" rx="3" class="c-mask"/>
+          <text x="1060" y="110" class="t-edge-security" font-size="8" text-anchor="middle">选择 MCP 后读写</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->
