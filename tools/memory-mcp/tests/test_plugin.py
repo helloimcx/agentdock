@@ -73,16 +73,26 @@ def test_http_scope_and_host_guard(tmp_path):
         assert rpc(client, "c"*43, "tools/list").status_code == 401
         assert rpc(client, TOK_A, "tools/list", host="evil.example").status_code == 421
         assert rpc(client, TOK_A, "tools/list", origin="https://evil.example").status_code == 403
-        item = call(client, TOK_A, "memory_add", {"text":"NAS 项目记忆", "category":"fact"})["memory"]
-        assert call(client, TOK_B, "memory_get", {"memory_id":item["id"]})["memory"] is None
-        assert call(client, TOK_B, "memory_search", {"query":"NAS"})["results"] == []
-        invalid = rpc(client, TOK_B, "tools/call", {"name":"memory_add", "arguments":
+        init = rpc(client, TOK_A, "initialize", {
+            "protocolVersion":"2025-03-26","capabilities":{},
+            "clientInfo":{"name":"contract","version":"1"}
+        })
+        assert init.json()["result"]["serverInfo"]["name"] == "memory"
+        tools = rpc(client, TOK_A, "tools/list").json()["result"]["tools"]
+        assert {tool["name"] for tool in tools} == {"add","search","list","get","update","delete"}
+        old = rpc(client, TOK_A, "tools/call", {"name":"memory_list","arguments":{}})
+        assert old.json()["result"].get("isError")
+
+        item = call(client, TOK_A, "add", {"text":"NAS 项目记忆", "category":"fact"})["memory"]
+        assert call(client, TOK_B, "get", {"memory_id":item["id"]})["memory"] is None
+        assert call(client, TOK_B, "search", {"query":"NAS"})["results"] == []
+        invalid = rpc(client, TOK_B, "tools/call", {"name":"add", "arguments":
             {"text":"bad","workspace_id":"fnos-test"}})
         # The SDK ignores an unknown argument. Verify it can never alter scope.
         attempted = invalid.json()["result"]["structuredContent"]["memory"]
-        assert call(client, TOK_A, "memory_get", {"memory_id":attempted["id"]})["memory"] is None
-        assert call(client, TOK_B, "memory_get", {"memory_id":attempted["id"]})["memory"]["memory"] == "bad"
-        assert call(client, TOK_A, "memory_get", {"memory_id":item["id"]})["memory"]["memory"] == "NAS 项目记忆"
+        assert call(client, TOK_A, "get", {"memory_id":attempted["id"]})["memory"] is None
+        assert call(client, TOK_B, "get", {"memory_id":attempted["id"]})["memory"]["memory"] == "bad"
+        assert call(client, TOK_A, "get", {"memory_id":item["id"]})["memory"]["memory"] == "NAS 项目记忆"
 
 def test_public_listener_and_duplicate_tokens_denied(tmp_path):
     import pytest
@@ -119,7 +129,7 @@ def test_http_body_cap_and_validation(tmp_path):
                    "accept":"application/json, text/event-stream"}
         assert client.post("/mcp", headers=headers, content=b"x"*70000).status_code == 413
         assert client.post("/mcp", headers=headers, content=iter([b"a"*40000,b"b"*40000])).status_code == 413
-        oversized = rpc(client,TOK_A,"tools/call",{"name":"memory_get","arguments":{"memory_id":"x"*1000}})
+        oversized = rpc(client,TOK_A,"tools/call",{"name":"get","arguments":{"memory_id":"x"*1000}})
         assert oversized.json()["result"].get("isError")
 
 def test_cold_model_cache_fails_without_network(tmp_path, monkeypatch):

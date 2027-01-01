@@ -33,34 +33,34 @@ def smoke(conf):
     assert request(url, "invalid", "tools/list")[0] == 401
     init = rpc(url,a,"initialize",{"protocolVersion":"2025-03-26","capabilities":{},
                                     "clientInfo":{"name":"private-memory-smoke","version":"1"}})
-    assert "serverInfo" in init
+    assert init["serverInfo"]["name"] == "memory"
     tools = rpc(url,a,"tools/list")["tools"]
-    assert {tool["name"] for tool in tools} == {"memory_add","memory_search","memory_list",
-        "memory_get","memory_update","memory_delete"}
+    assert {tool["name"] for tool in tools} == {"add","search","list",
+        "get","update","delete"}
     if phase == "write":
         fact = "测试项目：紫色灯塔设备的维护窗口固定在周二。"
         args = {"text":fact,"category":"fact"}
-        row = call(url,a,"memory_add",args)["memory"]; mid=row["id"]
-        assert call(url,a,"memory_add",args)["memory"]["id"] == mid
-        found = call(url,a,"memory_search",{"query":"紫色灯塔什么时候维护"})["results"]
+        row = call(url,a,"add",args)["memory"]; mid=row["id"]
+        assert call(url,a,"add",args)["memory"]["id"] == mid
+        found = call(url,a,"search",{"query":"紫色灯塔什么时候维护"})["results"]
         assert found and found[0]["id"] == mid
-        assert call(url,b,"memory_search",{"query":"紫色灯塔"})["results"] == []
-        assert call(url,b,"memory_get",{"memory_id":mid})["memory"] is None
-        assert call(url,b,"memory_update",{"memory_id":mid,"text":"bad"})["memory"] is None
-        assert not call(url,b,"memory_delete",{"memory_id":mid})["deleted"]
-        updated = call(url,a,"memory_update",{"memory_id":mid,"text":"测试项目：紫色灯塔设备维护窗口改为周四。","category":"core"})["memory"]
+        assert call(url,b,"search",{"query":"紫色灯塔"})["results"] == []
+        assert call(url,b,"get",{"memory_id":mid})["memory"] is None
+        assert call(url,b,"update",{"memory_id":mid,"text":"bad"})["memory"] is None
+        assert not call(url,b,"delete",{"memory_id":mid})["deleted"]
+        updated = call(url,a,"update",{"memory_id":mid,"text":"测试项目：紫色灯塔设备维护窗口改为周四。","category":"core"})["memory"]
         assert updated["category"] == "core" and "周四" in updated["memory"]
-        assert call(url,a,"memory_list",{"category":"core"})["results"][0]["id"] == mid
+        assert call(url,a,"list",{"category":"core"})["results"][0]["id"] == mid
         print(json.dumps({"phase":"write","ok":True,"memory_id":mid,
             "checks":["authentication","initialize","six tools","semantic recall","dedupe",
                       "cross-workspace read/write/delete denial","correction","core list"]}))
     elif phase == "read":
         mid=conf["memory_id"]
-        assert "周四" in call(url,a,"memory_get",{"memory_id":mid})["memory"]["memory"]
-        assert call(url,b,"memory_get",{"memory_id":mid})["memory"] is None
-        assert call(url,a,"memory_delete",{"memory_id":mid})["deleted"]
-        assert call(url,a,"memory_get",{"memory_id":mid})["memory"] is None
-        assert call(url,a,"memory_search",{"query":"紫色灯塔"})["results"] == []
+        assert "周四" in call(url,a,"get",{"memory_id":mid})["memory"]["memory"]
+        assert call(url,b,"get",{"memory_id":mid})["memory"] is None
+        assert call(url,a,"delete",{"memory_id":mid})["deleted"]
+        assert call(url,a,"get",{"memory_id":mid})["memory"] is None
+        assert call(url,a,"search",{"query":"紫色灯塔"})["results"] == []
         print(json.dumps({"phase":"read","ok":True,"checks":["restart persistence","isolated read","delete","no recall after delete"]}))
     else:
         raise ValueError("Unknown phase")
