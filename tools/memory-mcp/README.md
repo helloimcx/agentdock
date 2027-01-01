@@ -87,7 +87,10 @@ If the model cache is missing, startup fails without downloading. A single
 worker serializes the embedded store; excess concurrent requests fail fast.
 Request body is capped at 64 KiB, with a five-second body-read deadline; model
 operations have the configured deadline. A timed-out write might still finish:
-check by querying before retrying. If the endpoint is down, continue without
+check by querying before retrying. A timed-out worker is not forcibly
+interrupted; if an underlying native operation never returns, the service
+remains busy and graceful shutdown waits. Supervise this independent process
+and reconcile any unknown writes before restarting. If the endpoint is down, continue without
 memory and do not report a successful write. This is an independent service;
 there is no change to AgentDock's core lifecycle or automatic recall/capture
 yet. Remote transport behavior varies by Agent adapter. This is retrieval

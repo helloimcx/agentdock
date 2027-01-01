@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 *.pyc
 data/
+server.json
+client-tokens.json
+client-test.json
