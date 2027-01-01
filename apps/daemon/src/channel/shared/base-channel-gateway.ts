@@ -302,6 +302,7 @@ export abstract class BaseChannelGateway<
         continue;
       }
       if (current?.status === 'running' && this.isSameIdentity(current, binding)) {
+        this.refreshSameIdentityBinding(current, binding);
         continue;
       }
       await this.startWorkspace(binding);
@@ -313,6 +314,9 @@ export abstract class BaseChannelGateway<
   protected isSameIdentity(_state: TRuntimeState, _binding: TBinding): boolean {
     return false;
   }
+
+  /** Apply settings that do not require restarting a running transport. */
+  protected refreshSameIdentityBinding(_state: TRuntimeState, _binding: TBinding): void {}
 
   async enable(workspaceId: string, instanceId?: string) {
     const binding = await this.getBinding(workspaceId, instanceId);
