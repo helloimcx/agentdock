@@ -81,7 +81,7 @@ async function assertHistoryColumnTypes(pool:Pool,schema:string) {
   const result=await pool.query(`SELECT c.relname,a.attname,format_type(a.atttypid,a.atttypmod) AS type,a.attnotnull
     FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname=$1 AND c.relname IN ('threads','messages') AND a.attnum>0 AND NOT a.attisdropped`,[schema]);
-  const required:Record<string,string>={threads:THREAD_FIELDS,messages:MESSAGE_FIELDS};
+  const required:Record<string,string>={threads:THREAD_FIELDS,messages:'thread_id,'+MESSAGE_FIELDS};
   const nullable=new Set(['tool_call_json','bridge_kind','bridge_status']);
   const numeric=new Set(['history_count','seq']);
   for(const [table,fields] of Object.entries(required)) for(const field of fields.split(',')) {

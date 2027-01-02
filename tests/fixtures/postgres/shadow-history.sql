@@ -60,3 +60,11 @@ CREATE TABLE shadow_history_wrong_type.messages (LIKE shadow_history_fixture.mes
 ALTER TABLE shadow_history_wrong_type.messages ALTER COLUMN seq TYPE text USING seq::text;
 GRANT USAGE ON SCHEMA shadow_history_wrong_type TO fixture_shadow_reader;
 GRANT SELECT ON shadow_history_wrong_type.threads, shadow_history_wrong_type.messages TO fixture_shadow_reader;
+
+CREATE SCHEMA shadow_history_wrong_thread_type;
+REVOKE ALL ON SCHEMA shadow_history_wrong_thread_type FROM PUBLIC;
+CREATE TABLE shadow_history_wrong_thread_type.threads (LIKE shadow_history_fixture.threads INCLUDING ALL);
+CREATE TABLE shadow_history_wrong_thread_type.messages (LIKE shadow_history_fixture.messages INCLUDING ALL);
+ALTER TABLE shadow_history_wrong_thread_type.messages ALTER COLUMN thread_id TYPE text USING convert_from(thread_id,'UTF8');
+GRANT USAGE ON SCHEMA shadow_history_wrong_thread_type TO fixture_shadow_reader;
+GRANT SELECT ON shadow_history_wrong_thread_type.threads, shadow_history_wrong_thread_type.messages TO fixture_shadow_reader;

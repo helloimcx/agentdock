@@ -49,7 +49,7 @@ test('shadow history refuses ambiguous thread identities shared across workspace
 test('shadow read refuses inherited relations and a wrong message sequence type',{skip:!config},async(t)=>{
   const dir=mkdtempSync(join(tmpdir(),'shadow-inherited-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const path=join(dir,'config.json'); const cfg=JSON.parse(readFileSync(config!,'utf8'));
-  for(const schema of ['shadow_history_inherited','shadow_history_wrong_type']) {
+  for(const schema of ['shadow_history_inherited','shadow_history_wrong_type','shadow_history_wrong_thread_type']) {
     writeFileSync(path,JSON.stringify({...cfg,schema}),{mode:0o600});
     await assert.rejects(async()=>{const opened=await PgShadowHistoryReadPort.open(path,'workspace-a');await opened.close();},/verified shadow tables/);
   }
