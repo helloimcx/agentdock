@@ -16,7 +16,8 @@ import type {
 } from './acp-store-types.js';
 import { normalizeMessageContent } from '../../thread/workspace-thread-mappers.js';
 import { encodeThreadId } from '../../thread/workspace-thread-id.js';
-import { ACTIVE_RUN_STATUSES_SQL, normalizeBridgeKind, normalizeBridgeStatus, parseJson } from './utils.js';
+import { ACTIVE_RUN_STATUSES_SQL, normalizeBridgeKind, normalizeBridgeStatus } from './utils.js';
+import { capToolCallOutput, parseToolCallColumn, projectPersistedMessage, TRUNCATION_MARKER } from '../../thread/persisted-message.js';
 
 // Order matters: also reused by INSERT INTO messages below — keep its VALUES placeholder count in sync.
 const MESSAGE_COLUMNS = 'id, thread_id, role, content, tool_call_json, bridge_kind, bridge_status, timestamp, kind, seq';
@@ -30,31 +31,11 @@ export const THREAD_GET_DEFAULT_LIMIT = 200;
 const THREAD_COLUMNS = 'id, workspace_id, session_id, bridge_session_key, title, agent_type, created_at, updated_at, history_count, excerpt, acp_session_id, acp_supports_load, agent_mode';
 // Also reused by the INSERT INTO runs in updateRun — keep its VALUES placeholder count in sync.
 const RUN_COLUMNS = 'id, thread_id, status, started_at, updated_at';
-/** Read-side cap for toolCall.output restored from tool_call_json, matching the
- *  cap get() has always applied; full outputs stay available via run-message REST. */
-const THREAD_TOOL_OUTPUT_MAX_CHARS = 65536;
-
-const TRUNCATION_MARKER = '\n... [output truncated for performance]';
-
 /** Write-side cap for kind='progress' rows: whale threads accumulated single
  *  progress rows of ~124KB (webReader/curl tool outputs; one prod thread holds
  *  30MB of them) and the 2026-11-25 OOM death crashed materializing such TEXT
  *  into JS via StatementSync::All. Finals are never capped. */
 const PROGRESS_CONTENT_MAX_CHARS = 65536;
-
-function capToolCallOutput(toolCall: DesktopBridgeToolCall, maxChars: number): DesktopBridgeToolCall {
-  if (toolCall.output === undefined || toolCall.output.length <= maxChars) return toolCall;
-  return {
-    ...toolCall,
-    output: `${toolCall.output.slice(0, maxChars)}${TRUNCATION_MARKER}`,
-  };
-}
-
-function parseToolCallColumn(toolCallJson: string | null | undefined): DesktopBridgeToolCall | undefined {
-  const toolCall = parseJson<DesktopBridgeToolCall | null>(toolCallJson || 'null', null) || undefined;
-  if (!toolCall) return undefined;
-  return capToolCallOutput(toolCall, THREAD_TOOL_OUTPUT_MAX_CHARS);
-}
 
 function capProgressContent(content: string, kind: string | undefined): string {
   if (kind !== 'progress' || content.length <= PROGRESS_CONTENT_MAX_CHARS) return content;
@@ -170,20 +151,7 @@ export class LocalThreadStore {
       bridgeSessionKey: row.bridge_session_key,
       agentType: row.agent_type,
       agentMode: row.agent_mode,
-      messages: messages.map((message) => {
-        const toolCall = parseToolCallColumn(message.tool_call_json);
-        return {
-          id: message.id,
-          role: message.role,
-          content: message.content,
-          toolCall,
-          bridgeKind: normalizeBridgeKind(message.bridge_kind),
-          bridgeStatus: normalizeBridgeStatus(message.bridge_status),
-          timestamp: message.timestamp,
-          kind: message.kind,
-          seq: message.seq,
-        };
-      }),
+      messages: messages.map(projectPersistedMessage),
       selectedKnowledgeBaseIds,
       pendingPermissionRequest: null,
       hasMore,

@@ -347,6 +347,16 @@ function startWebServer({ host, port, coreOrigin }) {
   return server;
 }
 
+// A healthy existing daemon must not cause an explicit storage selection to be ignored.
+async function validateCoreStorage(checkDirectory = false) {
+  if (!checkDirectory && process.env.AGENTDOCK_CORE_STORAGE === undefined && process.env.AGENTDOCK_CORE_POSTGRES_CONFIG_FILE === undefined) return;
+  const selectorPath = path.join(packageRoot, 'dist-electron', 'apps', 'daemon', 'src', 'storage', 'production-core-mode.js');
+  if (!existsSync(selectorPath)) throw Error('Production Core storage: mode selection is unavailable before a compatible build.');
+  const { selectProductionCoreStorage, assertProductionCoreDirectory } = await import(pathToFileURL(selectorPath).href);
+  selectProductionCoreStorage();
+  if (checkDirectory) assertProductionCoreDirectory(coreEnv().AI_WORKSTATION_USER_DATA_DIR.trim() || path.join(homedir(), '.agentdock'));
+}
+
 async function runCore() {
   const child = await startCoreProcess();
   child.on('exit', (code, signal) => {
@@ -399,10 +409,13 @@ const { command, flags } = parseArgs(process.argv.slice(2));
 
 try {
   if (command === 'daemon' || command === 'core') {
+    await validateCoreStorage(true);
     await runCore();
   } else if (command === 'web') {
+    await validateCoreStorage();
     await runWeb(flags);
   } else if (command === 'serve') {
+    await validateCoreStorage(true);
     await runServe(flags);
   } else {
     printHelp();

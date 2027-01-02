@@ -2,11 +2,14 @@ import process from 'node:process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { LocalCoreController } from './local-core-controller.js';
+import { assertProductionCoreDirectory, selectProductionCoreStorage } from '../storage/production-core-mode.js';
 import { LocalAiCoreServer } from './server.js';
 import { createLossyStdoutLineWriter, formatBridgeLogLine } from './bridge-stdout-log.js';
 
 async function main() {
+  selectProductionCoreStorage();
   const userDataPath = process.env.AI_WORKSTATION_USER_DATA_DIR?.trim() || join(process.cwd(), '.agentdock-core');
+  assertProductionCoreDirectory(userDataPath);
   const host = process.env.AI_WORKSTATION_HOST?.trim() || '127.0.0.1';
   mkdirSync(userDataPath, { recursive: true });
   const controller = new LocalCoreController(userDataPath);

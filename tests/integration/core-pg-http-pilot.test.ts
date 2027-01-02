@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { PgExecutionStore } from '../../apps/daemon/src/storage/postgres/execution-store.js';
+import { LocalCoreAcpStore } from '../../apps/daemon/src/acp/local-core-acp-store.js';
 import { mkdtempSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -278,3 +281,60 @@ test(
     }
   },
 );
+
+test('PG HTTP history keeps legacy tool, bridge, sequence and pagination projections identical to SQLite', { skip: !coreFile || !durableFile }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pg-http-legacy-history-'));
+  const workDir = join(root, 'workspace');
+  mkdirSync(workDir);
+  const workspaceId = 'history-' + randomUUID(), token = randomUUID() + randomUUID();
+  const options = {
+    coreFile: coreFile!, durableFile: durableFile!, userDataPath: join(root, 'core'), port: 0, token,
+    config: { workspaceId, agentType: 'pi-durable', command: 'unused', args: [], workDir, model: 'mock', env: { OPENAI_API_KEY: 'fixture', OPENAI_BASE_URL: 'http://127.0.0.1:9/v1' } },
+  };
+  let api: PgCoreHttpPilot | undefined;
+  let pg: PgExecutionStore | undefined;
+  let sqlite: LocalCoreAcpStore | undefined;
+  let sqliteDb: DatabaseSync | undefined;
+  try {
+    api = await PgCoreHttpPilot.start(options);
+    const read = async (path: string, body?: object) => {
+      const response = await fetch(api!.baseUrl + path, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+      assert.equal(response.status, 200);
+      return (await response.json()).data;
+    };
+    const thread = await read('/threads', { workspaceId, title: 'History fixture' });
+    pg = await PgExecutionStore.open(coreFile!);
+    const sqlitePath = join(root, 'sqlite');
+    sqlite = new LocalCoreAcpStore(sqlitePath);
+    const legacy = sqlite.createThread(workspaceId, 'Legacy history fixture', 'hermes');
+    sqliteDb = new DatabaseSync(join(sqlitePath, 'runtime', 'local-core.db'));
+    const now = new Date().toISOString();
+    const rows = [
+      [randomUUID(), 'user', 'original request', null, null, null, now, 'final', 0],
+      [randomUUID(), 'assistant', 'tool event', JSON.stringify({ name: 'Terminal', status: 'completed', output: 'x'.repeat(70000) }), 'tool', null, now, 'progress', 1],
+      [randomUUID(), 'assistant', 'permission event', '{broken-json', 'permission', 'awaiting_input', now, 'progress', 2],
+      [randomUUID(), 'assistant', 'legacy null output', JSON.stringify({name: 'Terminal', status: 'completed', output: null}), 'tool', null, now, 'progress', 3],
+      [randomUUID(), 'assistant', 'legacy nested output', JSON.stringify({name: 'Terminal', status: 'completed', output: {nested:'fixture'}}), 'tool', null, now, 'progress', 4],
+      [randomUUID(), 'assistant', 'legacy scalar metadata', '"legacy-string"', 'tool', null, now, 'progress', 5],
+    ];
+    await pg.transaction(async (c) => {
+      for (const row of rows) await c.query('INSERT INTO messages(id,thread_id,role,content,tool_call_json,bridge_kind,bridge_status,timestamp,kind,seq) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [row[0], thread.id, ...row.slice(1)]);
+    });
+    for (const row of rows) sqliteDb.prepare('INSERT INTO messages(id,thread_id,role,content,tool_call_json,bridge_kind,bridge_status,timestamp,kind,seq) VALUES(?,?,?,?,?,?,?,?,?,?)').run(row[0], legacy.id, ...row.slice(1));
+    const path = '/threads/' + encodeURIComponent(thread.id);
+    const actual = await read(path + '?limit=5');
+    const expected = sqlite.getThread(legacy.id, [], { limit: 5 });
+    assert.deepEqual(actual.messages, JSON.parse(JSON.stringify(expected.messages)));
+    assert.equal(actual.hasMore, expected.hasMore);
+    assert.equal(actual.firstSeq, 1);
+    assert.equal(actual.lastSeq, 5);
+    assert.match(actual.messages[0].toolCall.output, /output truncated/);
+    assert.equal(actual.messages[1].bridgeStatus, 'awaiting_input');
+    assert.equal(actual.messages[2].toolCall.output, '');
+    assert.equal(actual.messages[3].toolCall.output, '');
+    assert.equal(actual.messages[4].toolCall, undefined);
+    assert.deepEqual((await read(path + '?limit=2&before_seq=1')).messages, JSON.parse(JSON.stringify(sqlite.getThread(legacy.id, [], { limit: 2, beforeSeq: 1 }).messages)));
+  } finally {
+    sqliteDb?.close(); sqlite?.close(); await pg?.close(); await api?.close(); rmSync(root, { recursive: true, force: true });
+  }
+});

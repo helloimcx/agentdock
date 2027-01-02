@@ -11,6 +11,8 @@ import type { DurableConfig } from '../agents/pi-durable/protocol.js';
 import { PgPiExecutionPilot, pilotBoundary } from '../storage/postgres/pi-execution-pilot.js';
 import type { PgThreadRow } from '../storage/postgres/execution-store.js';
 import { RequestValidationError } from './request-validation.js';
+import { projectPersistedMessage } from '../thread/persisted-message.js';
+import type { ThreadHistoryReadPort } from '../storage/thread-history-port.js';
 
 export class PgPilotNotFound extends Error {}
 const active = (status: string) => ['queued', 'running', 'awaiting_input'].includes(status);
@@ -41,14 +43,7 @@ function runsOf(snapshot: PgSnapshot): RunSummary[] {
   }));
 }
 function detail(snapshot: PgSnapshot): ThreadDetail {
-  const messages = snapshot.messages.map((m) => ({
-    id: m.id,
-    role: m.role as ThreadDetail['messages'][number]['role'],
-    content: m.content,
-    timestamp: m.timestamp,
-    kind: m.kind as ThreadDetail['messages'][number]['kind'],
-    seq: Number(m.seq),
-  }));
+  const messages = snapshot.messages.map(projectPersistedMessage);
   return {
     ...summary(snapshot.thread, runsOf(snapshot).find((r) => active(r.status))?.id),
     messages,
@@ -60,7 +55,7 @@ function detail(snapshot: PgSnapshot): ThreadDetail {
   };
 }
 /** Async contract adapter. All durable reads and admission use the isolated PG pair. */
-export class PgThreadApi {
+export class PgThreadApi implements ThreadHistoryReadPort {
   private readonly epoch = randomUUID();
   constructor(
     private readonly pilot: PgPiExecutionPilot,

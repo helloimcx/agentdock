@@ -10,6 +10,7 @@ import {
   normalizePermissionResponse,
 } from '@cc/superai-contracts';
 import { LocalCoreAcpStore, redactSecrets } from './local-core-acp-store.js';
+import { sqliteThreadHistoryReadPort, type ThreadHistoryReadPort } from '../storage/thread-history-port.js';
 import type { SubmissionStatus } from './store/submission-store.js';
 import type { EventBus } from '@cc/plugin-sdk';
 import type {
@@ -85,8 +86,10 @@ export class LocalCoreAcpBackend {
   private readonly durable: LocalCoreAcpPiDurableRuntime;
   private readonly actions: LocalCoreAcpActions;
   private readonly runCostRecorder: AcpRunCostRecorder;
+  private readonly historyReads: ThreadHistoryReadPort;
 
   constructor(private readonly options: LocalCoreAcpBackendOptions) {
+    this.historyReads = sqliteThreadHistoryReadPort(options.store);
     this.runCostRecorder = createAcpRunCostRecorder({
       runThreadMap: options.runThreadMap,
       store: options.store,
@@ -281,7 +284,7 @@ export class LocalCoreAcpBackend {
   }
 
   async listThreads(workspaceId: string): Promise<ThreadSummary[]> {
-    return this.options.store.listThreadSummaries(workspaceId);
+    return this.historyReads.listThreads(workspaceId);
   }
 
   async createThread(workspaceId: string, title: string, agentType = LOCALCORE_ACP_AGENT_TYPE, agentMode = DEFAULT_AGENT_MODE): Promise<ThreadDetail> {
@@ -289,7 +292,7 @@ export class LocalCoreAcpBackend {
   }
 
   async getThread(threadId: string, options?: ThreadGetOptions): Promise<ThreadDetail> {
-    const detail = this.options.store.getThread(threadId, [], options);
+    const detail = await this.historyReads.getThread(threadId, options);
     return {
       ...detail,
       pendingPermissionRequest: this.turnCoordinator.getPendingPermissionRequest(this.sessionCoordinator.getSession(threadId), detail),

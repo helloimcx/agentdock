@@ -1,0 +1,19 @@
+# Execution plan: production PostgreSQL
+
+This plan sequences independently mergeable vertical slices. Deployment of #352 leaves SQLite authoritative. Each slice must pass targeted RED/GREEN regression, exact-head full CI, independent cloud review and realistic E2E; no protection bypass assumed.
+
+1. **Migration readiness and storage port.** Add deterministic read-only source preflight and schema/column drift/gap reports; no sensitive values. Define explicit async repository interfaces with a SQLite adapter preserving existing behavior. Wire normal Core bootstrap through the storage composition boundary, with an unavailable PG production mode failing before any connection or writes until all ports present. First vertical slice: thread/session/run/submission/message/task state for both ACP compatibility and native Pi, no forced session conversion. Test production entry point and read/write parity, restart and stable IDs.
+2. **Identity and effects.** Fully migrate workspace registry, provider/config/permissions and all channel users/bindings, approvals, delivery receipts/outbox, and session handoffs. Connect real gateway adapters through the authoritative PG port; preserve external-effect recovery and fence stale workers.
+3. **Other domains.** Schedule and automation with legacy owner mapping, scripts/monitors/evaluations; Butler + mesh operations/cursors and device coordination; cost/trace/budget and memory + FTS. Migrate all remaining relations, preserve source metadata. Test both backends as each boundary moves; no hybrid mode with split authorities in production.
+4. **Operational preparation in parallel where safe.** Dedicated staging DB & separate roles, no public port; representative volume backup/restore and actual off-device recovery; system-level no-login startup (requires local administrator access and a maintenance window). Verify network route and private authenticated Core ingress before relocating Core. Keep production service unchanged.
+5. **Shadow import.** Quiesced consistent read-only copy; credential lifecycle separated; full named-column migration and streamed row/ID/chunk-hash + references, unknown reconciliation and inactive effect journals. Stage only without real gateway credentials. Validate API contract and approved controlled real tests on isolated identities. Reject any lossy mapping or unsupported state.
+6. **Final cutover.** Drain admissions, capture final watermark/freeze existing writer, create verified backup, migrate and reconcile delta, activate only the single PG-backed Core, verify Web/channel/runtime and counts. Retain old SQLite read-only. Do not move traffic before all criteria hold. Reverse migration required once PG receives live writes.
+
+## Current deployment boundary
+The merged PG HTTP standalone is a separate scoped loopback pilot, not production Core. The production store is synchronous SQLite across major domains; the pilot maps are narrow even where table names exist. Full production switching cannot be implemented by changing `AGENTDOCK_DURABLE_POSTGRES_CONFIG_FILE` or replacing the production daemon startup command.
+
+### First integration slice
+
+- Read-only source preflight on a quiesced snapshot, with known-column validation and explicit fail-closed readiness/unknown-execution reporting.
+- Select the normal Core storage backend before state creation; `postgres` selection remains blocked until complete production repositories exist. No implicit SQLite fallback.
+- Route persisted thread reads through an async read interface. Share the SQLite and PG history projection including legacy tool calls, bridge status, output cap, stable IDs, sequences and pagination. This is a read-contract slice only; production execution writes, full history import and runtime/session routing still require implementation.
