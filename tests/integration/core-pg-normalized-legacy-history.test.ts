@@ -48,7 +48,22 @@ test('real PostgreSQL raw history is normalized losslessly, including a NUL mess
   await empty.transaction(async c=>{
    assert.equal((await c.query('SELECT count(*)::int AS n FROM threads')).rows[0].n,0);
    assert.equal((await c.query('SELECT count(*)::int AS n FROM messages')).rows[0].n,0);
-   await c.query('DROP TRIGGER fixture_history_late_mutation ON threads');await c.query('DROP FUNCTION fixture_history_late_mutation()');
+   await c.query('DROP TRIGGER fixture_history_late_mutation ON threads');
+   await c.query('CREATE CONSTRAINT TRIGGER fixture_history_deferred_mutation AFTER INSERT ON threads DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fixture_history_late_mutation()');
+  });
+  await assert.rejects(importNormalizedLegacyHistory(source!,target!),/digest|checksum|mismatch/i);
+  await empty.transaction(async c=>{
+   assert.equal((await c.query('SELECT count(*)::int AS n FROM threads')).rows[0].n,0);
+   assert.equal((await c.query('SELECT count(*)::int AS n FROM messages')).rows[0].n,0);
+   await c.query('DROP TRIGGER fixture_history_deferred_mutation ON threads');await c.query('DROP FUNCTION fixture_history_late_mutation()');
+   await c.query("CREATE FUNCTION fixture_history_side_effect() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO workspace_registry(id,display_name,path) VALUES('fixture-side-effect','fixture','/fixture') ON CONFLICT DO NOTHING; RETURN NEW; END $$");
+   await c.query('CREATE TRIGGER fixture_history_side_effect AFTER INSERT ON threads FOR EACH ROW EXECUTE FUNCTION fixture_history_side_effect()');
+  });
+  await assert.rejects(importNormalizedLegacyHistory(source!,target!),/empty|business/i);
+  await empty.transaction(async c=>{
+   assert.equal((await c.query('SELECT count(*)::int AS n FROM threads')).rows[0].n,0);
+   assert.equal((await c.query('SELECT count(*)::int AS n FROM workspace_registry')).rows[0].n,0);
+   await c.query('DROP TRIGGER fixture_history_side_effect ON threads');await c.query('DROP FUNCTION fixture_history_side_effect()');
   });
  }finally{await empty.close();}
  const result=await importNormalizedLegacyHistory(source!,target!);
