@@ -765,7 +765,7 @@ test('lark gateway records structured error state when startup fails', async () 
     project: { name: 'workspace-1' },
   });
 
-  const status = gateway.getStatus('workspace-1');
+  const status = await gateway.getStatus('workspace-1');
   assert.equal(status.status, 'error');
   assert.equal(status.connected, false);
   assert.equal(status.lastErrorInfo?.code, 'channel_auth_failed');
@@ -2325,7 +2325,7 @@ test('lark channel keeps multiple bot instances in one workspace isolated', asyn
   });
 
   await gateway.refreshBindings();
-  const statuses = gateway.listStatuses();
+  const statuses = await gateway.listStatuses();
 
   assert.deepEqual(statuses.map((status) => [status.workspaceId, status.instanceId, status.appId, status.status]), [
     ['default', 'bot-a', 'cli_a', 'running'],

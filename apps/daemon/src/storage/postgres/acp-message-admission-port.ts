@@ -6,7 +6,7 @@ import { normalizeMessageContent } from '../../thread/workspace-thread-mappers.j
 import type { AdmissionCommitted, ThreadMessageAdmissionInput, ThreadMessageAdmissionPort } from '../thread-message-admission-port.js';
 import { PgExecutionStore } from './execution-store.js';
 import { readCorePgConfig } from './core-config.js';
-import { nativeRequestExists } from './native-admission-boundary.js';
+import { nativeRequestExists,hasLegacyChannelBinding } from './native-admission-boundary.js';
 
 // Separate compatibility receipt ledger shares the execution relations; native Pi dispatch never reads it.
 export const COMPAT_ADMISSION_V1_DDL=`CREATE TABLE compat_admission_meta(id integer PRIMARY KEY CHECK(id=1),version integer NOT NULL);
@@ -61,7 +61,7 @@ async function lockCompatibleThread(c:PoolClient,input:ThreadMessageAdmissionInp
  if(input.task&&(input.task.workspaceId!==row.workspace_id||input.task.runtimeId!==row.agent_type))throw Error('Compatibility task workspace/runtime does not match the thread.');
  if((await c.query("SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND status IN ('pending','dispatching','running','unknown') LIMIT 1",[input.submission.threadId])).rowCount)throw Error('Unresolved native receipt blocks compatibility execution.');
  // Production channel ownership/receipts must enter through the real scoped channel adapter.
- if((await c.query('SELECT 1 FROM platform_thread_bindings WHERE thread_id=$1',[input.submission.threadId])).rowCount)throw Error('Dedicated channel thread requires channel ingress.');
+ if((await c.query('SELECT 1 FROM platform_thread_bindings WHERE thread_id=$1',[input.submission.threadId])).rowCount||await hasLegacyChannelBinding(c,input.submission.threadId))throw Error('Dedicated channel thread requires channel ingress.');
 }
 async function appendMessage(c:PoolClient,threadId:string,role:'user'|'assistant',content:string,ts:string) {
  const seq=(await c.query<{n:string}>('SELECT COALESCE(MAX(seq),-1)+1 AS n FROM messages WHERE thread_id=$1',[threadId])).rows[0].n;
@@ -200,7 +200,7 @@ export class PgAcpMessageAdmissionPort implements ThreadMessageAdmissionPort {
    const row=await lockReceipt(c,id);
    // Local commands and permission actions require a distinct authoritative effect adapter.
    if(row.status!=='pending'||row.operation_kind!=='message'||!row.task_id)return undefined;
-   if(await nativeRequestExists(c,row.thread_id,row.operation_kind,row.request_id))return undefined;
+   if(await nativeRequestExists(c,row.thread_id,row.operation_kind,row.request_id)||await hasLegacyChannelBinding(c,row.thread_id))return undefined;
    const blocked=await c.query("SELECT 1 FROM compat_submissions WHERE thread_id=$1 AND (status IN ('running','unknown','dispatching') OR (status='pending' AND admission_seq<(SELECT admission_seq FROM compat_submissions WHERE id=$2))) LIMIT 1",[row.thread_id,id]);
    if(blocked.rowCount)return undefined;
    const ts=new Date().toISOString(),token=randomUUID();

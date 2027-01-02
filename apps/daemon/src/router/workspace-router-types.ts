@@ -1,3 +1,4 @@
+import type { ChannelIdentityAuthority } from '../storage/channel-identity-authority.js';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type {
   AutomationDefinition,
@@ -35,6 +36,7 @@ export type WorkspaceRouterOptions = {
   readRuntimeConfig: () => Promise<RuntimeConfigState>;
   configurationAuthority?:RuntimeConfigAuthority;
   providerAuthority?:ModelProviderAuthority;
+  channelIdentity?:ChannelIdentityAuthority;
   getCapabilities: () => LocalCoreCapabilities;
   getAgentRuntimes?: () => AgentRuntime[];
   eventBus: EventBus;

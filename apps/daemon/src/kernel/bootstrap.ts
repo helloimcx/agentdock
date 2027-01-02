@@ -1,3 +1,4 @@
+import { sqliteChannelIdentityAuthority,type ChannelIdentityAuthority } from '../storage/channel-identity-authority.js';
 import { writeSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
@@ -70,6 +71,7 @@ export interface LocalCoreRuntimeBootstrap {
   store: LocalCoreAcpStore;
   configurationAuthority:RuntimeConfigAuthority;
   providerAuthority:ModelProviderAuthority;
+  channelIdentity:ChannelIdentityAuthority;
   agentRuntimes: AgentRuntime[];
   channelRuntimes: ChannelRuntime[];
   channelRuntime: ChannelRuntime;
@@ -214,6 +216,7 @@ export function bootstrapLocalCoreRuntime(options: {
   log?: (message: string) => void;
   configurationAuthority?:RuntimeConfigAuthority;
   providerAuthority?:ModelProviderAuthority;
+  channelIdentity?:ChannelIdentityAuthority;
 }): LocalCoreRuntimeBootstrap {
   const storage = selectProductionCoreStorage();
   assertProductionCoreDirectory(options.userDataPath);
@@ -231,6 +234,7 @@ export function bootstrapLocalCoreRuntime(options: {
   const store = openProductionCoreStore(options.userDataPath, storage);
   const configurationAuthority=options.configurationAuthority??sqliteRuntimeConfigAuthority(store);
   const providerAuthority=options.providerAuthority??sqliteModelProviderAuthority(store);
+  const channelIdentity=options.channelIdentity??sqliteChannelIdentityAuthority(store);
   const localCoreAgentPlugin = kernel.plugins.get('builtin.agent-localcore-acp');
   if (!isAgentPlugin(localCoreAgentPlugin)) {
     throw new Error('Missing built-in LocalCore ACP agent plugin.');
@@ -240,6 +244,7 @@ export function bootstrapLocalCoreRuntime(options: {
   let weixinChannelRuntime!: ChannelRuntime;
   const channelPlugins = createRuntimeChannelPlugins({
     store,
+    channelIdentity,
     readConfig: async () => {
       const configState = await configurationAuthority.read();
       return configState.config as DesktopConnectConfig | null | undefined;
@@ -314,6 +319,7 @@ export function bootstrapLocalCoreRuntime(options: {
     readRuntimeConfig: () => configurationAuthority.read(),
     configurationAuthority,
     providerAuthority,
+    channelIdentity,
     getCapabilities: () => kernel.getCapabilitySnapshot(),
     getAgentRuntimes: () => agentRuntimes,
     eventBus: kernel.context.bus,
@@ -416,6 +422,7 @@ export function bootstrapLocalCoreRuntime(options: {
     store,
     configurationAuthority,
     providerAuthority,
+    channelIdentity,
     agentRuntimes,
     channelRuntimes,
     channelRuntime,

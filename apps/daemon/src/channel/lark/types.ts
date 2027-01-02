@@ -1,3 +1,4 @@
+import type { ChannelIdentityAuthority } from '../../storage/channel-identity-authority.js';
 import type {
   ChannelInboundContentPart,
   DesktopBridgeEvent,
@@ -107,6 +108,7 @@ export type LarkOutboundRender = {
 
 export type LocalCoreLarkGatewayOptions = {
   store: LocalCoreAcpStore;
+  channelIdentity?:ChannelIdentityAuthority;
   readConfig: () => Promise<DesktopConnectConfig | null | undefined>;
   getWorkspaceRouter: () => WorkspaceRouter;
   eventBus: EventBus;

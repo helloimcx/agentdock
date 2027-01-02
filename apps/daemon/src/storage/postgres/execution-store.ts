@@ -21,7 +21,7 @@ import { scheduleDeliveryForRun } from './schedule-store.js';
 import { enqueueDelivery, projectDelivery } from './delivery-store.js';
 import { expireRunApprovals, projectApproval } from './approval-store.js';
 import type { DeliveryIntent, ThreadMessage } from '@cc/superai-contracts';
-import { compatibilityLedgerExists, compatibilityRequestExists, hasUnresolvedCompatibility } from './native-admission-boundary.js';
+import { compatibilityLedgerExists, compatibilityRequestExists, hasUnresolvedCompatibility,hasLegacyChannelBinding,legacyChannelLedgerExists } from './native-admission-boundary.js';
 export interface PgAdmissionInput {
   threadId: string;
   requestId: string;
@@ -306,6 +306,7 @@ export class PgExecutionStore {
     validateAdmission(input);
     const th = await this.lockNativeThread(c, input.threadId);
     if (await hasUnresolvedCompatibility(c,input.threadId)) throw Error('Unresolved compatibility receipt blocks native execution.');
+    if(await hasLegacyChannelBinding(c,input.threadId))throw Error('Legacy channel thread requires scoped legacy channel ingress.');
     if(await compatibilityRequestExists(c,input.threadId,'message',input.requestId))throw Error('Request identity is reserved by other runtime receipt; explicit reconciliation required.');
     const digest = createHash('sha256')
       .update(canonicalSubmissionJson({ input: input.prompt }))
@@ -379,7 +380,7 @@ export class PgExecutionStore {
       if ((await this.lockThread(c, initial.thread_id)).agent_type !== 'pi-durable' || await hasUnresolvedCompatibility(c,initial.thread_id)) return undefined;
       const current = await this.byId(c, id);
       if (current.status !== 'pending') return undefined;
-      if(await compatibilityRequestExists(c,current.thread_id,'message',current.request_id))return undefined;
+      if(await compatibilityRequestExists(c,current.thread_id,'message',current.request_id)||await hasLegacyChannelBinding(c,current.thread_id))return undefined;
       if (['schedule:', 'channel:', 'monitor:'].some((prefix) => current.request_id.startsWith(prefix))) {
         const authorized = await c.query(`SELECT 1 FROM thread_submissions s WHERE s.id=$1 AND ${RESERVED_RECEIPTS_SQL}`, [id]);
         if (!authorized.rowCount) return undefined;
@@ -545,6 +546,7 @@ export class PgExecutionStore {
         throw Error('Recovery blocked: runtime boundary changed.');
       if (row.status !== 'running' || !row.expired) return false;
       if(await compatibilityRequestExists(c,row.thread_id,'message',row.request_id))throw Error('Recovery blocked: request identity reserved by other runtime receipt.');
+      if(await hasLegacyChannelBinding(c,row.thread_id))throw Error('Recovery blocked: legacy channel boundary.');
       const ts = now();
       await c.query(
         "UPDATE thread_submissions SET status='pending',claim_token=NULL,lease_until=NULL,updated_at=$2 WHERE id=$1",
@@ -589,11 +591,13 @@ export class PgExecutionStore {
     includeChannel = false,
     includeMonitor = false,
   ): Promise<PgSubmission | undefined> {
+    const legacyChannelFilter=await legacyChannelLedgerExists(this.pool)?"AND NOT EXISTS(SELECT 1 FROM legacy_channel_bindings lb WHERE lb.thread_id=s.thread_id)":'';
     const compatFilter=await compatibilityLedgerExists(this.pool)?"AND NOT EXISTS (SELECT 1 FROM compat_submissions cp WHERE cp.thread_id=s.thread_id AND (cp.status IN ('pending','dispatching','running','unknown') OR (cp.operation_kind='message' AND cp.request_id=s.request_id)))":'';
     const result = await this.pool.query<SubmissionRow>(
       `SELECT s.* FROM thread_submissions s JOIN threads t ON t.id=s.thread_id
        WHERE t.workspace_id=$1 AND t.agent_type='pi-durable' AND s.status='pending' AND s.payload_json::jsonb->>'boundaryFingerprint'=$2
        ${compatFilter}
+       ${legacyChannelFilter}
        AND ${RESERVED_RECEIPTS_SQL}
        AND ($3::boolean OR NOT EXISTS(SELECT 1 FROM pg_schedule_slots p WHERE p.submission_id=s.id))
        AND ($4::boolean OR NOT EXISTS(SELECT 1 FROM channel_message_admissions m WHERE m.submission_id=s.id))

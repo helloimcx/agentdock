@@ -1,3 +1,4 @@
+import type { ChannelIdentityAuthority } from '../../storage/channel-identity-authority.js';
 import type { SessionCommandResult } from '../../thread/session-command-service.js';
 import type { ThreadSlashCommandDispatcher } from '../../thread/thread-slash-command-dispatcher.js';
 
@@ -35,6 +36,7 @@ export type ChannelSessionCommandStore = {
 export type ChannelSessionCommandRuntimeOptions<TRoute> = {
   dispatcher: ThreadSlashCommandDispatcher;
   store: ChannelSessionCommandStore;
+  channelIdentity?:ChannelIdentityAuthority;
   getThreadSessionKey: (threadId: string) => string;
   setThreadRoute: (sessionKey: string, route: TRoute) => void;
   createRoute: (input: ChannelSessionCommandInput, threadId: string) => TRoute;
@@ -83,11 +85,11 @@ export class ChannelSessionCommandRuntime<TRoute> {
     let activeThreadId = input.currentThreadId;
     for (const effect of result.effects || []) {
       if (effect.type === 'created_thread') {
-        this.inheritAgentState(input, input.currentThreadId, effect.threadId);
+        await this.inheritAgentState(input, input.currentThreadId, effect.threadId);
       }
       if (effect.type === 'activate_thread') {
         activeThreadId = effect.threadId;
-        this.activateThread(input, effect.threadId);
+        await this.activateThread(input, effect.threadId);
       }
     }
 
@@ -95,7 +97,7 @@ export class ChannelSessionCommandRuntime<TRoute> {
     return { handled: true, threadId: activeThreadId, result };
   }
 
-  private inheritAgentState(
+  private async inheritAgentState(
     input: ChannelSessionCommandInput,
     sourceThreadId: string,
     targetThreadId: string,
@@ -105,7 +107,7 @@ export class ChannelSessionCommandRuntime<TRoute> {
     if (inheritedMode && inheritedMode !== 'default') {
       this.options.store.updateThreadAgentMode?.(targetThreadId, inheritedMode);
     }
-    const binding = this.options.store.getPlatformThreadBinding?.(
+    const binding = await (this.options.channelIdentity??this.options.store).getPlatformThreadBinding?.(
       input.workspaceId,
       input.chatId,
       input.platformUserId,
@@ -117,19 +119,14 @@ export class ChannelSessionCommandRuntime<TRoute> {
     }
   }
 
-  private activateThread(input: ChannelSessionCommandInput, threadId: string) {
+  private async activateThread(input: ChannelSessionCommandInput, threadId: string) {
     const now = new Date().toISOString();
-    this.options.store.updateAuthorizedUserThread(input.workspaceId, input.platformUserId, threadId, input.platformKey);
-    this.options.store.upsertPlatformThreadBinding({
-      workspace_id: input.workspaceId,
-      platform: input.platformKey,
-      chat_id: input.chatId,
-      platform_user_id: input.platformUserId,
-      thread_id: threadId,
-      last_platform_message_id: null,
-      created_at: now,
-      updated_at: now,
-    });
+    const binding={workspace_id:input.workspaceId,platform:input.platformKey,chat_id:input.chatId,platform_user_id:input.platformUserId,thread_id:threadId,last_platform_message_id:null,created_at:now,updated_at:now};
+    if(this.options.channelIdentity)await this.options.channelIdentity.bindThread(binding,'activate');
+    else {
+      await this.options.store.updateAuthorizedUserThread(input.workspaceId,input.platformUserId,threadId,input.platformKey);
+      await this.options.store.upsertPlatformThreadBinding(binding);
+    }
     this.options.setThreadRoute(
       this.options.getThreadSessionKey(threadId),
       this.options.createRoute(input, threadId),

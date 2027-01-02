@@ -9,6 +9,7 @@ import { LocalCoreAcpTransport } from './local-core-acp-transport.js';
 import type { AcpSessionState, LocalCoreProjectConfig } from '../router/workspace-router-types.js';
 import { getChannelPlatformBase, getChannelPlatformInstanceId, routeTypeForPlatform } from '../scheduler/scheduled-job-route.js';
 import { getPathEnv } from '../runtime/env-utils.js';
+import { sqliteChannelIdentityAuthority, type ChannelIdentityAuthority } from '../storage/channel-identity-authority.js';
 import type { AgentMcpServerConfig } from '@cc/plugin-sdk';
 
 type AcpWireNameValue = { name: string; value: string };
@@ -51,6 +52,7 @@ function toAcpMcpServers(config: LocalCoreProjectConfig): AcpWireMcpServer[] {
 
 type LocalCoreAcpSessionCoordinatorOptions = {
   store: LocalCoreAcpStore;
+  channelIdentity?: ChannelIdentityAuthority;
   transport: LocalCoreAcpTransport;
   runThreadMap: Map<string, string>;
   cliBinDir?: string;
@@ -87,8 +89,8 @@ function buildMeshLaunchEnv(config?: LocalCoreProjectConfig): Record<string, str
   return Object.fromEntries(launchKeys.flatMap((key) => config.env?.[key] === undefined ? [] : [[key, config.env[key]]]));
 }
 
-function buildTrustedAgentEnv(store: LocalCoreAcpStore, threadId: string, existingPath: string, runId: string,
-  localCoreBase: string | undefined, cliBinDir: string | undefined): Record<string, string> | undefined {
+async function buildTrustedAgentEnv(store: LocalCoreAcpStore, identity: ChannelIdentityAuthority, threadId: string, existingPath: string, runId: string,
+  localCoreBase: string | undefined, cliBinDir: string | undefined): Promise<Record<string, string> | undefined> {
   const row = store.getThreadRow(threadId);
   if (!row) return undefined;
   const env: Record<string, string> = { LOCAL_AI_CORE_BASE: localCoreBase || 'http://127.0.0.1:9831/api/local/v1',
@@ -96,7 +98,7 @@ function buildTrustedAgentEnv(store: LocalCoreAcpStore, threadId: string, existi
     ...(runId ? { AGENTDOCK_SANDBOX_RUN_ID: runId } : {}) };
   const workspace = store.getWorkspaceRegistryEntry(row.workspace_id);
   if (workspace?.path) env.LOCAL_AI_WORKSPACE_PATH = workspace.path;
-  const binding = store.getPlatformThreadBindingByThreadId(threadId);
+  const binding = await identity.getPlatformThreadBindingByThreadId(threadId);
   if (binding) applyPlatformBindingEnv(env, binding);
   env.PATH = buildAgentPath(existingPath, cliBinDir);
   return env;
@@ -155,14 +157,14 @@ function buildRuntimeEnvKey(runtimeEnv: Record<string, string> = {}, butlerCapab
     .join('\n');
 }
 
-function buildAgentRuntimeEnv(store: LocalCoreAcpStore, threadId: string, existingPath: string,
+async function buildAgentRuntimeEnv(store: LocalCoreAcpStore, identity: ChannelIdentityAuthority, threadId: string, existingPath: string,
   runtimeEnv: Record<string, string>, runId: string, config: LocalCoreProjectConfig | undefined,
-  localCoreBase: string | undefined, cliBinDir: string | undefined): Record<string, string> {
+  localCoreBase: string | undefined, cliBinDir: string | undefined): Promise<Record<string, string>> {
   const capability = runId && store.submissions.byRun(runId)?.threadId === threadId
     ? store.butler?.issueAgentCapability(threadId, runId)
     : undefined;
   const isRemoteMesh = config?.execution?.mode === 'mesh';
-  const env = buildTrustedAgentEnv(store, threadId, existingPath, runId, localCoreBase, cliBinDir);
+  const env = await buildTrustedAgentEnv(store, identity, threadId, existingPath, runId, localCoreBase, cliBinDir);
   if (!env) return {};
   return {
     ...env,
@@ -175,18 +177,18 @@ function buildAgentRuntimeEnv(store: LocalCoreAcpStore, threadId: string, existi
   };
 }
 
-function resolveSessionLaunch(
+async function resolveSessionLaunch(
   options: LocalCoreAcpSessionCoordinatorOptions,
   threadId: string,
   config: LocalCoreProjectConfig,
   launchOptions: EnsureSessionOptions,
-): ResolvedSessionLaunch {
+): Promise<ResolvedSessionLaunch> {
   const permissionMode = resolveLaunchPermissionMode(options.store, threadId, launchOptions.permissionMode);
   const baseEnv = {
     ...process.env,
     ...config.env,
   };
-  const runtimeEnv = buildAgentRuntimeEnv(options.store, threadId, getPathEnv(baseEnv), launchOptions.runtimeEnv || {},
+  const runtimeEnv = await buildAgentRuntimeEnv(options.store, options.channelIdentity ?? sqliteChannelIdentityAuthority(options.store), threadId, getPathEnv(baseEnv), launchOptions.runtimeEnv || {},
     launchOptions.runId || '', config, options.localCoreBase, options.cliBinDir);
   const sessionConfig = bindMeshLacMcpContext(config, runtimeEnv);
   return {
@@ -317,8 +319,8 @@ export class LocalCoreAcpSessionCoordinator {
     config: LocalCoreProjectConfig,
     options: EnsureSessionOptions = {},
   ) {
+    const launch = await resolveSessionLaunch(this.options, threadId, config, options);
     const existing = this.sessions.get(threadId);
-    const launch = resolveSessionLaunch(this.options, threadId, config, options);
     if (canReuseSession(existing, launch)) {
       this.clearIdleClose(existing);
       this.options.log?.(`[acp.session:${threadId}] reuse existing session mode=${config.sandbox?.enabled ? 'sandbox' : 'local'}`);

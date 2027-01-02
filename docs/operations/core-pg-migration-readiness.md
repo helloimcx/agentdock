@@ -65,3 +65,25 @@ Jan 2 drill evidence: one consistent 79,997-byte backup of 26 tables (114 rows) 
 6. **Acceptance:** independent review, head-specific CI, realistic load and failure/restart tests; verify all gates and explicit cutover authorization. Report blockers rather than claiming readiness from isolated fixture success.
 
 Local validation at this revision: 1,364 tests passed, 1 skipped, all 80 BDD scenarios and 16 existing architecture specifications passed. #346 had a CI failure in its older Pi Durable PG restart regression without a diagnostic reason; same-head CI rerun requested, local full regression passed. This branch adds sanitized failure diagnostics, not an unproven runtime fix. Independent review and GitHub CI pending.
+
+## Legacy channel identity and admission receipts (isolated stage)
+
+The usual Lark/Weixin gateway, router and session command runtime now share
+an asynchronous channel identity authority. The default remains the SQLite
+adapter; the PostgreSQL implementation is limited to explicitly named lab or
+migration staging schemas. Pairing approval and first binding are atomic,
+platform instances remain disjoint, and a historical platform/user grant is
+not converted into a new native chat approval. Historical expired/rejected/
+approved pairing records and completed message and command receipts are
+preserved; a pending pairing or unresolved command cannot silently become
+safe to replay. Receipt identity is scoped to workspace, platform instance,
+chat, user and message; payload disagreement fails closed.
+
+Import checks the full source and target row digests under a single
+transaction, including the original source authorization provenance. Native
+and compatibility admission paths fence legacy-bound threads until an
+actual scoped channel execution transaction is available. Gateway identity
+and deduplication are not equivalent to end-to-end channel execution, and a
+scope-bound receipt can remain unresolved after an interrupted external
+effect. Scheduler, permission, delivery and remaining business repositories
+must still be migrated and tested before production activation.

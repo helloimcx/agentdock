@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
+import { sqliteChannelIdentityAuthority,isPlatformScope,type ChannelIdentityAuthority } from '../../storage/channel-identity-authority.js';
 import type {
   ChannelFileSendInput,
   ChannelFileSendResult,
@@ -52,6 +53,7 @@ function commandAdmissionKey(input: ChannelSessionCommandEvent<GatewayThreadRout
 
 export interface GatewayOptions {
   store: LocalCoreAcpStore;
+  channelIdentity?:ChannelIdentityAuthority;
   readConfig: () => Promise<DesktopConnectConfig | null | undefined>;
   getWorkspaceRouter: () => WorkspaceRouter;
   eventBus: EventBus;
@@ -133,10 +135,12 @@ export abstract class BaseChannelGateway<
   private readonly outboxOwnedSessionCounts = new Map<string, number>();
   protected readonly outboundTurns = new Map<string, TTurnState>();
   protected readonly mutedThreadBridgeCounts = new Map<string, number>();
+  protected readonly channelIdentity:ChannelIdentityAuthority;
   protected readonly sessionCommandRuntime: ChannelSessionCommandRuntime<TThreadRoute>;
 
   constructor(protected readonly options: GatewayOptions) {
     super();
+    this.channelIdentity=options.channelIdentity??sqliteChannelIdentityAuthority(options.store);
     const slashCommands = new ThreadSlashCommandDispatcher({
       session: {
         listThreads: (workspaceId) => options.getWorkspaceRouter().listThreads(workspaceId),
@@ -180,7 +184,7 @@ export abstract class BaseChannelGateway<
           });
         },
 
-        setChannelPreferredAgent: (input) => options.store.updatePlatformThreadPreferredAgent(
+        setChannelPreferredAgent: (input) => this.channelIdentity.updatePlatformThreadPreferredAgent(
 
           input.workspaceId,
           input.chatId,
@@ -188,13 +192,14 @@ export abstract class BaseChannelGateway<
           input.agentType,
           input.platform,
         ),
-        ...createProviderCommandOptions(options.store,(workspaceId)=>options.getWorkspaceRouter().getWorkspaceDefaultProviderId(workspaceId),{list:()=>options.getWorkspaceRouter().listModelProviders(),get:(id)=>options.getWorkspaceRouter().getModelProvider(id)}),
+        ...createProviderCommandOptions(options.store,(workspaceId)=>options.getWorkspaceRouter().getWorkspaceDefaultProviderId(workspaceId),{list:()=>options.getWorkspaceRouter().listModelProviders(),get:(id)=>options.getWorkspaceRouter().getModelProvider(id)},this.channelIdentity),
         log: options.log,
       },
     });
     this.sessionCommandRuntime = new ChannelSessionCommandRuntime({
       dispatcher: slashCommands,
       store: options.store,
+      channelIdentity: this.channelIdentity,
       getThreadSessionKey: (threadId) => options.getWorkspaceRouter().getThreadSessionKey(threadId),
       setThreadRoute: (sessionKey, route) => {
         this.threadRouting.set(sessionKey, route as TThreadRoute);
@@ -227,7 +232,7 @@ export abstract class BaseChannelGateway<
   protected abstract collectBindings(config: DesktopConnectConfig | null | undefined): TBinding[];
 
   /** Build status DTO from a runtime state entry. */
-  protected abstract buildStatusObject(state: TRuntimeState, resolved: { instanceId: string }): LocalCoreChannelGatewayStatus;
+  protected abstract buildStatusObject(state: TRuntimeState, resolved: { instanceId: string }): Promise<LocalCoreChannelGatewayStatus>;
 
   /** Create a default runtime state entry for a binding that is disabled. */
   protected abstract createDisabledState(binding: TBinding): TRuntimeState;
@@ -343,72 +348,31 @@ export abstract class BaseChannelGateway<
 
   // ==================== Status ====================
 
-  getStatus(workspaceId: string, instanceId?: string): LocalCoreChannelGatewayStatus {
-    this.options.store.expirePendingPairings();
-    const resolved = this.resolveRuntimeState(workspaceId, instanceId);
-    return this.buildStatusObject(resolved.state!, resolved);
+  async getStatus(workspaceId:string,instanceId?:string):Promise<LocalCoreChannelGatewayStatus>{
+    const resolved=this.resolveRuntimeState(workspaceId,instanceId);
+    return this.buildStatusObject(resolved.state!,resolved);
   }
 
-  listStatuses(): LocalCoreChannelGatewayStatus[] {
-    return [...this.runtime.values()]
-      .sort((a, b) => `${a.workspaceId}:${a.instanceId}`.localeCompare(`${b.workspaceId}:${b.instanceId}`))
-      .map((state) => this.getStatus(state.workspaceId, state.instanceId));
+  async listStatuses():Promise<LocalCoreChannelGatewayStatus[]>{
+    return Promise.all([...this.runtime.values()].sort((a,b)=>`${a.workspaceId}:${a.instanceId}`.localeCompare(`${b.workspaceId}:${b.instanceId}`)).map(state=>this.getStatus(state.workspaceId,state.instanceId)));
   }
 
-  listPendingPairings(workspaceId?: string): LocalCorePairingRequest[] {
-    this.options.store.expirePendingPairings();
-    return this.options.store
-      .listPairingRequests(workspaceId)
-      .filter((item) => item.platform === this.platform || item.platform.startsWith(`${this.platform}:`))
-      .filter((item) => item.status === 'pending' && item.expiresAt >= new Date().toISOString());
+  async listPendingPairings(workspaceId?:string):Promise<LocalCorePairingRequest[]>{
+    return (await this.channelIdentity.listPairingRequests(workspaceId)).filter(item=>isPlatformScope(item.platform,this.platform)&&item.status==='pending');
   }
 
-  listAuthorizedUsers(workspaceId?: string): LocalCoreAuthorizedUser[] {
-    return this.options.store.listAuthorizedUsers(workspaceId)
-      .filter((item) => item.platform === this.platform || item.platform.startsWith(`${this.platform}:`));
+  async listAuthorizedUsers(workspaceId?:string):Promise<LocalCoreAuthorizedUser[]>{
+    return (await this.channelIdentity.listAuthorizedUsers(workspaceId)).filter(item=>isPlatformScope(item.platform,this.platform));
   }
 
-  // ==================== Pairing ====================
-
-  approvePairing(code: string): LocalCoreAuthorizedUser {
-    this.options.store.expirePendingPairings();
-    const pairing = this.options.store.getPairingRequest(code);
-    if (!pairing) throw new Error(`Pairing code not found: ${code}`);
-    if (pairing.platform !== this.platform && !pairing.platform.startsWith(`${this.platform}:`))
-      throw new Error(`Pairing code ${code} is not a ${this.platform} pairing`);
-    if (pairing.status !== 'pending') throw new Error(`Pairing code ${code} is already ${pairing.status}`);
-    if (pairing.expires_at < new Date().toISOString()) {
-      this.options.store.updatePairingStatus(code, 'expired');
-      throw new Error(`Pairing code ${code} has expired`);
-    }
-    const existing = this.options.store.getAuthorizedUser(pairing.workspace_id, pairing.platform_user_id, pairing.platform);
-    const userId = existing?.id || `${this.platform}-user-${randomUUID()}`;
-    const authorizedAt = new Date().toISOString();
-    this.options.store.createAuthorizedUser({
-      id: userId,
-      workspace_id: pairing.workspace_id,
-      platform: pairing.platform,
-      platform_user_id: pairing.platform_user_id,
-      chat_id: pairing.chat_id,
-      display_name: pairing.display_name,
-      thread_id: existing?.thread_id || null,
-      authorized_at: authorizedAt,
-    });
-    this.options.store.updatePairingStatus(code, 'approved');
-    this.notifyRuntimeStateChanged();
-    const user = this.options.store.listAuthorizedUsers(pairing.workspace_id, pairing.platform).find((e) => e.id === userId);
-    if (!user) throw new Error('Authorized user lookup failed after approval');
-    return user;
+  async approvePairing(code:string):Promise<LocalCoreAuthorizedUser>{
+    const user=await this.channelIdentity.approvePairing(this.platform,code);
+    this.notifyRuntimeStateChanged();return user;
   }
 
-  rejectPairing(code: string) {
-    const pairing = this.options.store.getPairingRequest(code);
-    if (!pairing) throw new Error(`Pairing code not found: ${code}`);
-    if (pairing.platform !== this.platform && !pairing.platform.startsWith(`${this.platform}:`))
-      throw new Error(`Pairing code ${code} is not a ${this.platform} pairing`);
-    this.options.store.updatePairingStatus(code, 'rejected');
-    this.notifyRuntimeStateChanged();
-    return { rejected: true };
+  async rejectPairing(code:string){
+    const result=await this.channelIdentity.rejectPairing(this.platform,code);
+    this.notifyRuntimeStateChanged();return result;
   }
 
   // ==================== Bridge Event Throttling ====================
@@ -522,7 +486,7 @@ export abstract class BaseChannelGateway<
   }> {
     const router = this.options.getWorkspaceRouter();
     let { threadId } = await resolveChannelThreadRoute({
-      store: this.options.store,
+      store: this.channelIdentity,
       router,
       workspaceId: input.workspaceId,
       platformKey: input.platformKey,
@@ -550,23 +514,21 @@ export abstract class BaseChannelGateway<
     return { threadId, normalizedText, effectiveSessionKey };
   }
 
-  protected admitLocalCommandEvent(input: {
+  protected async admitLocalCommandEvent(input: {
     workspaceId: string; platformKey: string; instanceId: string; chatId: string; platformUserId: string;
     text: string; messageId?: string;
-  }): { duplicate: boolean; key?: string } {
+  }): Promise<{duplicate:boolean;key?:string}> {
     const key = commandAdmissionKey({ route: { ...input, threadId: '' }, text: input.text,
-      normalizedText: input.text.trim().toLowerCase(), platformLabel: this.platform, platformMessageId: input.messageId }, Boolean(this.options.store.channelCommands));
-    const commands = this.options.store.channelCommands;
-    return { duplicate: Boolean(key && commands && !commands.claim(key, input.text)), key };
+      normalizedText: input.text.trim().toLowerCase(), platformLabel: this.platform, platformMessageId: input.messageId }, this.channelIdentity.supportsAdmissions);
+    return {duplicate:Boolean(key&&this.channelIdentity.supportsAdmissions&&!await this.channelIdentity.claimCommand(key,input.text)),key};
   }
 
-  protected admitInboundMessage(input: { workspaceId: string; platformKey: string; chatId: string; platformUserId: string; messageId?: string; contextToken?: string; text: string }): boolean {
+  protected async admitInboundMessage(input: { workspaceId: string; platformKey: string; chatId: string; platformUserId: string; messageId?: string; contextToken?: string; text: string }): Promise<boolean> {
     const messageId = input.messageId || input.contextToken;
     if (!messageId) return true;
-    const commands = this.options.store.channelCommands;
-    if (!commands) return true;
+    if(!this.channelIdentity.supportsAdmissions)return true;
     const key = JSON.stringify([input.workspaceId, input.platformKey, input.chatId, input.platformUserId, messageId]);
-    return commands.claimMessage(key, input.text);
+    return this.channelIdentity.claimMessage(key,input.text);
   }
 
   protected async handleSessionCommandOrAction(input: ChannelSessionCommandEvent<TThreadRoute>): Promise<boolean> {
@@ -586,9 +548,8 @@ export abstract class BaseChannelGateway<
 
   private async executeInboundSessionCommand(input: ChannelSessionCommandEvent<TThreadRoute>): Promise<boolean> {
     const { route } = input;
-    const commands = this.options.store.channelCommands;
-    const commandKey = input.commandAdmissionKey || commandAdmissionKey(input, Boolean(commands));
-    if (commandKey && commands && !input.commandAdmissionKey && !commands.claim(commandKey, input.text)) {
+    const commandKey=input.commandAdmissionKey||commandAdmissionKey(input,this.channelIdentity.supportsAdmissions);
+    if(commandKey&&this.channelIdentity.supportsAdmissions&&!input.commandAdmissionKey&&!await this.channelIdentity.claimCommand(commandKey,input.text)) {
       this.options.log?.(`Skipped previously admitted channel command ${input.platformMessageId}`);
       return true;
     }
@@ -600,10 +561,10 @@ export abstract class BaseChannelGateway<
         chatId: route.chatId, platformUserId: route.platformUserId, platformKey: route.platformKey,
         instanceId: route.instanceId, contextToken: input.contextToken,
       });
-      if (commandKey) commands?.finish(commandKey, 'completed');
+      if(commandKey)await this.channelIdentity.finishCommand(commandKey,'completed');
       return sessionCommand.handled;
     } catch (error) {
-      if (commandKey) commands?.finish(commandKey, 'unknown');
+      if(commandKey)await this.channelIdentity.finishCommand(commandKey,'unknown');
       throw error;
     }
   }
@@ -757,10 +718,6 @@ export abstract class BaseChannelGateway<
       this.options.log?.(`localcore-${this.platform} bridge event ignored because workspace is not connected: ${route.workspaceId}`);
       return undefined;
     }
-    if (!this.getBridgeBinding(route, platformKey)) {
-      this.options.log?.(`localcore-${this.platform} bridge binding miss for workspace=${route.workspaceId} chat=${route.chatId} user=${route.platformUserId}`);
-      return undefined;
-    }
     return { sessionKey: event.sessionKey, route, state, platformKey };
   }
 
@@ -771,7 +728,7 @@ export abstract class BaseChannelGateway<
   }
 
   protected getBridgeBinding(route: TThreadRoute, platformKey: string) {
-    return this.options.store.getPlatformThreadBinding(route.workspaceId, route.chatId, route.platformUserId, platformKey);
+    return this.channelIdentity.getPlatformThreadBinding(route.workspaceId, route.chatId, route.platformUserId, platformKey);
   }
 
   protected isThreadBridgeMuted(threadId: string): boolean {

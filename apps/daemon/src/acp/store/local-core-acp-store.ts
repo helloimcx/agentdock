@@ -904,6 +904,8 @@ export class LocalCoreAcpStore {
     this.threads.clearWorkspaceSessions(workspaceId);
   }
 
+  withChannelIdentityTransaction<T>(fn:()=>T){return runInImmediateTransaction(this.db,fn);}
+
   createPairingRequest(input: Omit<LocalPlatformPairingRow, 'platform'> & { platform?: string }) {
     this.platform.createPairingRequest(input);
   }

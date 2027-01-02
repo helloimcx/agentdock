@@ -23,7 +23,6 @@ import { prepareChannelFile, type PreparedChannelFile } from '../shared/file-uti
 import { FileSystemInboundAttachmentStore, resolveInboundAttachmentUri } from '../shared/inbound-attachment-store.js';
 import { ChannelSessionCommandRuntime, type ChannelSessionCommandInput } from '../shared/session-command-runtime.js';
 import { BaseChannelGateway, type GatewayBinding, type GatewayRuntimeState, type GatewayThreadRoute } from '../shared/base-channel-gateway.js';
-import { resolveInboundChannelAuthorization } from '../shared/inbound-authorization.js';
 import { channelPlatformKey, runtimeKey } from '../shared/channel-keys.js';
 import type { SessionCommandResult } from '../../thread/session-command-service.js';
 import { ThreadSlashCommandDispatcher } from '../../thread/thread-slash-command-dispatcher.js';
@@ -104,11 +103,11 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
     return collectWeixinWorkspaceBindings(config);
   }
 
-  protected buildStatusObject(state: WeixinRuntimeState, resolved: { instanceId: string }): LocalCoreChannelGatewayStatus {
+  protected async buildStatusObject(state: WeixinRuntimeState, resolved: { instanceId: string }): Promise<LocalCoreChannelGatewayStatus> {
     const platformKey = state.platformKey || channelPlatformKey('weixin', resolved.instanceId);
-    const pairings = this.options.store.listPendingPairings(state.workspaceId)
-      .filter((row) => row.platform === platformKey && row.expires_at >= new Date().toISOString());
-    const users = this.options.store.listAuthorizedUsers(state.workspaceId, platformKey);
+    const pairings = (await this.channelIdentity.listPendingPairingRows(state.workspaceId))
+      .filter((row) => row.platform === platformKey);
+    const users = await this.channelIdentity.listAuthorizedUsers(state.workspaceId, platformKey);
     return {
       workspaceId: state.workspaceId,
       platform: 'weixin',
@@ -258,7 +257,7 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
     const { sessionKey, route, state, platformKey: routePlatformKey } = context;
 
     const current = this.scheduleOutboundChain(sessionKey, async () => {
-      const binding = this.getBridgeBinding(route, routePlatformKey);
+      const binding = await this.getBridgeBinding(route, routePlatformKey);
       if (!binding) return;
       const bridgeThreadId = route.threadId || binding.thread_id;
       if (this.isThreadBridgeMuted(bridgeThreadId)) {
@@ -316,7 +315,7 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
     }
     const binding = await this.getBinding(workspaceId, input.route?.instanceId);
     const platformKey = state.platformKey;
-    const contextToken = this.resolveContextTokenForFileSend(workspaceId, channelId, input.route.participantId, platformKey);
+    const contextToken = await this.resolveContextTokenForFileSend(workspaceId, channelId, input.route.participantId, platformKey);
     const messageIds: string[] = [];
     const acknowledgements: boolean[] = [];
     const attachments: NonNullable<ChannelOutboundMessageResult['attachments']> = [];
@@ -369,8 +368,7 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
     this.emitInboundMessageReceived(msg);
 
     const binding = await this.getBinding(msg.workspaceId, instanceId);
-    const authorization = resolveInboundChannelAuthorization({
-      store: this.options.store,
+    const authorization = await this.channelIdentity.authorizeInbound({
       identity: {
         workspaceId: msg.workspaceId,
         platformKey,
@@ -397,9 +395,9 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
       this.options.log?.(`localcore-weixin auto-approved user for ${msg.workspaceId}: ${msg.platformUserId}`);
     }
     const authorized = authorization.authorized;
-    if (!this.admitInboundMessage({ workspaceId: msg.workspaceId, platformKey, chatId: msg.chatId,
+    if(!await this.admitInboundMessage({ workspaceId: msg.workspaceId, platformKey, chatId: msg.chatId,
       platformUserId: msg.platformUserId, messageId: msg.messageId, contextToken: msg.contextToken, text: msg.text })) return;
-    const commandAdmission = this.admitLocalCommandEvent({
+    const commandAdmission = await this.admitLocalCommandEvent({
       workspaceId: msg.workspaceId, platformKey, instanceId, chatId: msg.chatId,
       platformUserId: msg.platformUserId, text: msg.text, messageId: msg.messageId,
     });
@@ -444,7 +442,7 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
       return;
     }
 
-    this.options.store.updatePlatformThreadMessageId(
+    await this.channelIdentity.updatePlatformThreadMessageId(
       msg.workspaceId,
       msg.chatId,
       msg.platformUserId,
@@ -457,7 +455,7 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
         type: 'channel.chat',
         channelId: msg.chatId,
         participantId: msg.platformUserId,
-        metadata: { platform: 'weixin' },
+        metadata: { platform: platformKey },
       },
     });
     return;
@@ -514,7 +512,7 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
         signal: abortController.signal,
         getRuntimeState: () => this.runtime.get(runtimeKey(binding.workspaceId, binding.instanceId)),
         getAuthorizedUser: (workspaceId, platformUserId, platformKey) =>
-          this.options.store.getAuthorizedUser(workspaceId, platformUserId, platformKey),
+          this.channelIdentity.getAuthorizedUser(workspaceId, platformUserId, platformKey),
         clearRuntimeError: (runtimeState) => this.clearRuntimeError(runtimeState),
         setRuntimeError: (runtimeState, errorInfo) => this.setRuntimeError(runtimeState, errorInfo),
         notifyRuntimeStateChanged: () => this.notifyRuntimeStateChanged(),
@@ -655,25 +653,25 @@ export class LocalCoreWeixinGateway extends BaseChannelGateway<WeixinRuntimeStat
     return Math.ceil((size + 1) / 16) * 16;
   }
 
-  private resolveContextTokenForFileSend(workspaceId: string, channelId: string, participantId?: string, platformKey = 'weixin') {
+  private async resolveContextTokenForFileSend(workspaceId: string, channelId: string, participantId?: string, platformKey = 'weixin') {
     const preferredParticipantId = String(participantId || '').trim();
     const direct = preferredParticipantId
-      ? this.options.store.getPlatformThreadBinding(workspaceId, channelId, preferredParticipantId, platformKey)
+      ? await this.channelIdentity.getPlatformThreadBinding(workspaceId, channelId, preferredParticipantId, platformKey)
       : undefined;
     if (direct?.last_platform_message_id) {
       return direct.last_platform_message_id;
     }
-    const users = this.options.store.listAuthorizedUsers(workspaceId, platformKey);
+    const users = await this.channelIdentity.listAuthorizedUsers(workspaceId, platformKey);
     const user = users.find((entry) => entry.chatId === channelId || entry.platformUserId === channelId);
     if (!user) {
       return '';
     }
-    return this.options.store.getPlatformThreadBinding(
+    return (await this.channelIdentity.getPlatformThreadBinding(
       workspaceId,
       user.chatId,
       user.platformUserId,
       platformKey,
-    )?.last_platform_message_id || '';
+    ))?.last_platform_message_id || '';
   }
 
   // ==================== Private: Attachment Download ====================

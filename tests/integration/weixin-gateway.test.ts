@@ -290,7 +290,7 @@ test('weixin channel keeps multiple bot instances in one workspace isolated', as
   });
 
   await gateway.refreshBindings();
-  const statuses = gateway.listStatuses();
+  const statuses = await gateway.listStatuses();
 
   assert.deepEqual(statuses.map((status) => [status.workspaceId, status.instanceId, status.appId, status.status]), [
     ['default', 'wx-a', 'account-a', 'stopped'],
