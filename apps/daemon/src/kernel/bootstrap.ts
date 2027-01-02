@@ -24,6 +24,7 @@ import type {
 } from '@cc/plugin-sdk';
 import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
 import { openProductionCoreStore } from '../storage/production-core-storage.js';
+import { sqliteRuntimeConfigAuthority, type RuntimeConfigAuthority } from '../storage/runtime-config-authority.js';
 import { assertProductionCoreDirectory, selectProductionCoreStorage } from '../storage/production-core-mode.js';
 import { LocalCoreCapabilityRegistry } from './capability-registry.js';
 
@@ -66,6 +67,7 @@ export interface LocalCoreRuntimeBootstrap {
   kernel: LocalCoreKernel;
   state: LocalCoreRuntimeState;
   store: LocalCoreAcpStore;
+  configurationAuthority:RuntimeConfigAuthority;
   agentRuntimes: AgentRuntime[];
   channelRuntimes: ChannelRuntime[];
   channelRuntime: ChannelRuntime;
@@ -208,6 +210,7 @@ export function bootstrapLocalCoreRuntime(options: {
   userDataPath: string;
   localCoreBase?: string;
   log?: (message: string) => void;
+  configurationAuthority?:RuntimeConfigAuthority;
 }): LocalCoreRuntimeBootstrap {
   const storage = selectProductionCoreStorage();
   assertProductionCoreDirectory(options.userDataPath);
@@ -223,6 +226,7 @@ export function bootstrapLocalCoreRuntime(options: {
     disabledPluginIds,
   });
   const store = openProductionCoreStore(options.userDataPath, storage);
+  const configurationAuthority=options.configurationAuthority??sqliteRuntimeConfigAuthority(store);
   const localCoreAgentPlugin = kernel.plugins.get('builtin.agent-localcore-acp');
   if (!isAgentPlugin(localCoreAgentPlugin)) {
     throw new Error('Missing built-in LocalCore ACP agent plugin.');
@@ -233,7 +237,7 @@ export function bootstrapLocalCoreRuntime(options: {
   const channelPlugins = createRuntimeChannelPlugins({
     store,
     readConfig: async () => {
-      const configState = store.readRuntimeConfig();
+      const configState = await configurationAuthority.read();
       return configState.config as DesktopConnectConfig | null | undefined;
     },
 
@@ -302,7 +306,8 @@ export function bootstrapLocalCoreRuntime(options: {
     costService,
     cliBinDir: state.cliBinDir,
     localCoreBase: options.localCoreBase,
-    readRuntimeConfig: async () => store.readRuntimeConfig(),
+    readRuntimeConfig: () => configurationAuthority.read(),
+    configurationAuthority,
     getCapabilities: () => kernel.getCapabilitySnapshot(),
     getAgentRuntimes: () => agentRuntimes,
     eventBus: kernel.context.bus,
@@ -403,6 +408,7 @@ export function bootstrapLocalCoreRuntime(options: {
     kernel,
     state,
     store,
+    configurationAuthority,
     agentRuntimes,
     channelRuntimes,
     channelRuntime,

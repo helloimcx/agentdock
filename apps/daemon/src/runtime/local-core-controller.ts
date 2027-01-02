@@ -13,8 +13,6 @@ import type { KnowledgeRuntime } from '@cc/plugin-sdk';
 import { deriveDesktopRuntimeRoles, type DesktopBridgeEvent } from '@cc/superai-contracts';
 import { bootstrapLocalCoreRuntime, type LocalCoreKernel, type LocalCoreRuntimeBootstrap } from '../kernel/bootstrap.js';
 import { LocalCoreError, LocalCoreErrorReporter, toLocalCoreErrorInfo } from '../kernel/local-core-errors.js';
-import { normalizeMcpServerOptions } from '../router/workspace-route-config.js';
-import { resolveWorkspaceMemoryProvider } from '../router/workspace-memory-provider.js';
 import type { WorkspaceRouter } from '../router/workspace-router.js';
 import type { LocalCoreRuntimeState } from './local-core-runtime-state.js';
 import type { ScheduledJobApplicationService } from '../scheduler/scheduled-job-application-service.js';
@@ -28,7 +26,6 @@ import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
 import { ChannelService } from './channel-service.js';
 import { ExternalService } from './external-service.js';
 import { runDeploymentDiagnostics } from './deployment-diagnostics.js';
-import { normalizeWorkspaceIds, syncWorkspaceRegistry } from './workspace-project-registry.js';
 import { ButlerService } from '../butler/butler-service.js';
 
 export class LocalCoreController extends EventEmitter {
@@ -268,19 +265,11 @@ export class LocalCoreController extends EventEmitter {
   }
 
   async readRuntimeConfig(): Promise<RuntimeConfigState> {
-    return this.store.readRuntimeConfig();
+    return this.runtime.configurationAuthority.read();
   }
 
   async saveRuntimeConfig(config: DesktopConnectConfig): Promise<RuntimeConfigState> {
-    const normalized = normalizeWorkspaceIds(this.store, Array.isArray(config.projects) ? config.projects : []);
-    for (const project of normalized) {
-      resolveWorkspaceMemoryProvider(project.agent?.options?.memory_provider, normalizeMcpServerOptions(project.agent?.options?.mcp_servers));
-    }
-    const next = this.store.saveRuntimeConfig({ ...config, projects: normalized });
-    // The store may apply config normalization (e.g. sandbox defaults) on save;
-    // keep the registry mirror and the returned state consistent with what was
-    // actually persisted.
-    syncWorkspaceRegistry(this.store, next.config.projects || []);
+    const next = await this.runtime.configurationAuthority.save(config);
     await this.channelService.refreshBindings();
     await this.emitRuntime();
     return next;

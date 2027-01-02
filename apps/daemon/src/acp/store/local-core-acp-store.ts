@@ -87,6 +87,7 @@ import {
 } from './automation-store.js';
 import { configureSqlitePragmas, ensureLocalCoreAcpSchema } from './schema.js';
 import { runInImmediateTransaction } from './sqlite-transaction.js';
+import { persistRuntimeProjects } from '../../runtime/workspace-project-registry.js';
 import { LocalPlatformStore } from './platform-store.js';
 import { LocalSchedulerStore } from './scheduler-store.js';
 import { LocalSecurityStore } from './security-store.js';
@@ -410,6 +411,10 @@ export class LocalCoreAcpStore {
 
   saveRuntimeConfig(config: DesktopConnectConfig) {
     return this.runtimeConfig.save(config);
+  }
+
+  updateRuntimeConfigAndRegistry(change: (current:DesktopConnectConfig)=>DesktopConnectConfig) {
+    return runInImmediateTransaction(this.db,()=>persistRuntimeProjects(this,change(this.runtimeConfig.read().config),config=>this.runtimeConfig.save(config)));
   }
 
   getExternalProject(userId: string, externalProjectId: string): ExternalProject | undefined {

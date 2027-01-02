@@ -90,9 +90,9 @@ export class ThreadCommandService {
     });
     this.registry.register({
       names: ['provider'],
-      execute: (command, input) => ({
+      execute: async (command, input) => ({
         handled: true,
-        displayText: this.executeProviderCommand(
+        displayText: await this.executeProviderCommand(
           input.threadId,
           input.workspaceId,
           command.args,
@@ -254,9 +254,9 @@ export class ThreadCommandService {
     }
   }
 
-  private resolveProviderState(workspaceId: string, channel?: ThreadCommandChannelContext): ProviderCommandState {
+  private async resolveProviderState(workspaceId: string, channel?: ThreadCommandChannelContext): Promise<ProviderCommandState> {
     const defaultProviderId = this.options.getWorkspaceDefaultProviderId
-      ? this.options.getWorkspaceDefaultProviderId(workspaceId)
+      ? await this.options.getWorkspaceDefaultProviderId(workspaceId)
       : '';
     const binding = channel && this.options.getChannelBinding
       ? this.options.getChannelBinding(workspaceId, channel.chatId, channel.platformUserId, channel.platform)
@@ -282,13 +282,13 @@ export class ThreadCommandService {
     };
   }
 
-  private executeProviderCommand(
+  private async executeProviderCommand(
     threadId: string,
     workspaceId: string,
     args: string[],
     channel?: ThreadCommandChannelContext,
   ) {
-    const state = this.resolveProviderState(workspaceId, channel);
+    const state = await this.resolveProviderState(workspaceId, channel);
     const [rawAction = '', ...rest] = args;
     const action = String(rawAction || '').trim().toLowerCase();
 
@@ -472,7 +472,7 @@ export class ThreadCommandService {
   }
 }
 
-export function createProviderCommandOptions(store: ProviderCommandStoreLike): Pick<
+export function createProviderCommandOptions(store: ProviderCommandStoreLike, getDefault?: (workspaceId:string)=>string|Promise<string>): Pick<
   ThreadCommandServiceOptions,
   'listModelProviders' | 'getModelProvider' | 'getWorkspaceDefaultProviderId' | 'getChannelBinding' | 'setChannelPreferredProvider'
 > {
@@ -481,11 +481,11 @@ export function createProviderCommandOptions(store: ProviderCommandStoreLike): P
     getModelProvider: (providerId) => store.getModelProvider(providerId),
     // Runtime config projects match by either stable workspace_id or display name,
     // unlike projectWorkspaceId() which only handles the stable id.
-    getWorkspaceDefaultProviderId: (workspaceId) => {
+    getWorkspaceDefaultProviderId: getDefault??((workspaceId) => {
       const { config } = store.readRuntimeConfig();
       const project = config.projects?.find((p) => p.name === workspaceId || p.workspace_id === workspaceId);
       return String(project?.agent.options?.provider_id || '').trim();
-    },
+    }),
     getChannelBinding: (workspaceId, chatId, platformUserId, platform) => store.getPlatformThreadBinding(workspaceId, chatId, platformUserId, platform),
     setChannelPreferredProvider: (input) => store.updatePlatformThreadPreferredProvider(
       input.workspaceId,

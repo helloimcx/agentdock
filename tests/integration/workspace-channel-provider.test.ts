@@ -431,3 +431,27 @@ test('WorkspaceRouter resolves channel preferred provider via channelRoute with 
   }
 });
 
+
+
+test('normal controller, router and provider commands use one asynchronous configuration authority without SQLite fallback',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'core-config-authority-'));
+ const { LocalCoreController }=await import('../../apps/daemon/src/runtime/local-core-controller.js');
+ const { createProviderCommandOptions,ThreadCommandService }=await import('../../apps/daemon/src/thread/thread-command-service.js');
+ const initial={projects:[{workspace_id:'fixture',name:'fixture',agent:{type:'hermes',options:{provider_id:'async-provider'}},platforms:[]}]};
+ let current=initial as import('@cc/superai-contracts').DesktopConnectConfig,writes=0;
+ const state=()=>({storage:'postgres' as const,databasePath:'postgresql:fixture',baseDir:dir,config:structuredClone(current)});
+ const authority={listRegistry:async()=>[],read:async()=>state(),save:async(config:typeof current)=>{writes++;current=structuredClone(config);return state();},update:async(change:(config:typeof current)=>typeof current)=>{writes++;current=change(structuredClone(current));return state();}};
+ const runtime=bootstrapLocalCoreRuntime({userDataPath:dir,configurationAuthority:authority});
+ const controller=new LocalCoreController(dir,runtime);
+ try{
+  assert.equal((await controller.readRuntimeConfig()).storage,'postgres');
+  assert.equal(await runtime.workspaceRouter.getWorkspaceDefaultProviderId('fixture'),'async-provider');
+  await runtime.workspaceRouter.updateWorkspaceStandards('fixture',{enabled:true} as never);
+  assert.equal(writes,1);assert.equal((await controller.readRuntimeConfig()).config.projects?.[0].agent.options?.standards?.enabled,true);
+  await controller.saveRuntimeConfig({projects:[{...current.projects![0],agent:{type:'hermes',options:{provider_id:'changed'}}}]});
+  assert.equal(writes,2);assert.equal(await runtime.workspaceRouter.getWorkspaceDefaultProviderId('fixture'),'changed');
+  assert.deepEqual(runtime.store.readRuntimeConfig().config.projects,[]);
+  const options=createProviderCommandOptions(runtime.store,()=>runtime.workspaceRouter.getWorkspaceDefaultProviderId('fixture'));
+  assert.equal(await options.getWorkspaceDefaultProviderId?.('fixture'),'changed');
+ }finally{await controller.close();rmSync(dir,{recursive:true,force:true});}
+});
