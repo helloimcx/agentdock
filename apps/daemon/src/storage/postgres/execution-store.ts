@@ -20,7 +20,7 @@ import { CORE_IDENTITY_DDL } from './identity-schema.js';
 import { scheduleDeliveryForRun } from './schedule-store.js';
 import { enqueueDelivery, projectDelivery } from './delivery-store.js';
 import { expireRunApprovals, projectApproval } from './approval-store.js';
-import type { DeliveryIntent } from '@cc/superai-contracts';
+import type { DeliveryIntent, ThreadMessage } from '@cc/superai-contracts';
 export interface PgAdmissionInput {
   threadId: string;
   requestId: string;
@@ -60,11 +60,14 @@ export interface PgThreadRow {
 export interface PgMessage {
   id: string;
   thread_id: string;
-  role: string;
+  role: ThreadMessage['role'];
   content: string;
-  kind: string;
+  kind: NonNullable<ThreadMessage['kind']>;
   timestamp: string;
   seq: string;
+  tool_call_json: string | null;
+  bridge_kind: string | null;
+  bridge_status: string | null;
 }
 interface SubmissionRow {
   id: string;

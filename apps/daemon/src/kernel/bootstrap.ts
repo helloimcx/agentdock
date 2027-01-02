@@ -22,7 +22,8 @@ import type {
   SchedulerTriggerRuntime,
   ThreadKnowledgeAttachmentStore,
 } from '@cc/plugin-sdk';
-import { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
+import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
+import { openProductionCoreStore, selectProductionCoreStorage } from '../storage/production-core-storage.js';
 import { LocalCoreCapabilityRegistry } from './capability-registry.js';
 
 import { LocalCoreDiagnostics } from './diagnostics.js';
@@ -207,6 +208,7 @@ export function bootstrapLocalCoreRuntime(options: {
   localCoreBase?: string;
   log?: (message: string) => void;
 }): LocalCoreRuntimeBootstrap {
+  const storage = selectProductionCoreStorage();
   const state = createLocalCoreRuntimeState({
     userDataPath: options.userDataPath,
     onLog: options.log,
@@ -218,7 +220,7 @@ export function bootstrapLocalCoreRuntime(options: {
     log: options.log,
     disabledPluginIds,
   });
-  const store = new LocalCoreAcpStore(options.userDataPath);
+  const store = openProductionCoreStore(options.userDataPath, storage);
   const localCoreAgentPlugin = kernel.plugins.get('builtin.agent-localcore-acp');
   if (!isAgentPlugin(localCoreAgentPlugin)) {
     throw new Error('Missing built-in LocalCore ACP agent plugin.');

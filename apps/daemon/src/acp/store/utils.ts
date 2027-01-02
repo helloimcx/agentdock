@@ -2,7 +2,6 @@ import type {
   SecurityPermissionLevel,
   SecurityPermissionScope,
 } from '@cc/superai-contracts';
-import type { DesktopBridgeEvent, DesktopBridgeEventKind } from '@cc/superai-contracts';
 
 // Compat alias: the kernel-level helper is parseJsonSafe; store modules import it as parseJson.
 export { parseJsonSafe as parseJson } from '../../kernel/parse-json-safe.js';
@@ -62,23 +61,7 @@ export function isRetentionPruneDue(lastPruneAt: number, now: Date, intervalMs: 
 export const RETENTION_HORIZON_MS = 30 * 24 * 60 * 60 * 1_000;
 export const RETENTION_PRUNE_INTERVAL_MS = 60 * 60_000;
 
-export function normalizeBridgeKind(value: string | null | undefined): DesktopBridgeEventKind | undefined {
-  switch (value) {
-    case 'assistant':
-    case 'thought':
-    case 'plan':
-    case 'tool':
-    case 'status':
-    case 'permission':
-      return value;
-    default:
-      return undefined;
-  }
-}
-
-export function normalizeBridgeStatus(value: string | null | undefined): DesktopBridgeEvent['bridgeStatus'] | undefined {
-  return value === 'awaiting_input' ? value : undefined;
-}
+export { normalizeBridgeKind, normalizeBridgeStatus } from '../../thread/persisted-message.js';
 
 export function defaultPermissions(): Record<SecurityPermissionScope, SecurityPermissionLevel> {
   return {
