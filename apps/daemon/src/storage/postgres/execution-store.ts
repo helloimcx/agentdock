@@ -125,8 +125,10 @@ export class PgExecutionStore {
     private readonly pool: Pool,
     readonly schema: string,
   ) {}
-  static async open(configFile: string) {
+  static async open(configFile: string, expected?: {identity:string;user:string}) {
     const cfg = await readCorePgConfig(configFile);
+    if(expected && (cfg.identity!==expected.identity || cfg.user!==expected.user))
+      throw Error('Core PostgreSQL storage identity changed; explicit migration is required.');
     const pool = new Pool(cfg.pool);
     const store = new PgExecutionStore(pool, cfg.schema);
     pool.on('error', () => {});

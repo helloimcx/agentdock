@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { Harness, createRegistry, defineDoc, defineExtension, configure, AssistantEntry, type Conversation, type ConversationView } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { openNodePostgresStorage } from '@netzlabor/pi-durable-postgres';
-import { readPostgresConfig } from './postgres-config.mjs';
+import { readPostgresConfig } from './postgres-config.cjs';
 import type { ConversationId, SubmissionId } from '@earendil-works/pi-durable';
 import { ReadFile,ListFiles } from './read-tools.mjs';
 import { createWriteFileTool } from './write-tool.mjs';
@@ -86,6 +86,10 @@ async function handle(method:string,params:any):Promise<unknown> {
     if(harness) throw new Error('Worker already owns a Harness.');
     if (params.storage && params.storage.type!=='postgres') throw new Error('Unsupported Durable storage.');
     const pg=params.storage ? await readPostgresConfig(params.storage.configFile) : undefined;
+    // Opening the adapter can create tables; opening the Harness can recover tasks.
+    // Neither operation may run before the host's persisted target has been verified.
+    if (pg && (pg.identity!==params.storage.expectedIdentity || pg.config.user!==params.storage.expectedUser))
+      throw Error('PostgreSQL Durable storage identity changed; explicit migration is required.');
     postgresConfigPath=pg ? await realpath(params.storage.configFile) : undefined;
     const storage=pg ? await openNodePostgresStorage({config:pg.config}).catch(()=>{throw new Error('PostgreSQL Durable storage unavailable or has a live owner.');}) : await openNodeSqliteStorage(params.file);
     try {harness=await Harness.open(storage,{models,registry},context);}

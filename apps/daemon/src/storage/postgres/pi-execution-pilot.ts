@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
-import { lstat, readFile, realpath, mkdir, writeFile } from 'node:fs/promises';
+import { realpath, mkdir } from 'node:fs/promises';
 import { join, relative, isAbsolute } from 'node:path';
 import { canonicalSubmissionJson } from '../../acp/store/submission-store.js';
 import { PiDurableHost } from '../../agents/pi-durable/host.js';
+import { readPostgresConfig } from '../../agents/pi-durable/postgres-config.cjs';
+import { assertNoSqliteState, bindStorageIdentity, checkStorageIdentity } from '../../agents/pi-durable/storage-boundary.js';
 import type { DurableConfig } from '../../agents/pi-durable/protocol.js';
 import { PgExecutionStore, type PgClaim } from './execution-store.js';
 import { readCorePgConfig } from './core-config.js';
@@ -21,26 +23,17 @@ interface PilotOptions {
 }
 async function validateStoragePair(options: PilotOptions) {
   const core = await readCorePgConfig(options.coreFile);
-  const st = await lstat(options.durableFile);
-  if (!st.isFile() || st.size > 8192 || (st.mode & 0o077) !== 0 || st.uid !== process.getuid?.())
-    throw Error('Invalid Durable private configuration.');
-  let durable: Record<string, unknown>;
-  try {
-    durable = JSON.parse(await readFile(options.durableFile, 'utf8')) as Record<string, unknown>;
-  } catch {
-    throw Error('Invalid Durable private configuration.');
-  }
+  const durable = await readPostgresConfig(options.durableFile);
   if (
-    typeof durable.schema !== 'string' ||
     !/^durable_[a-z0-9_]+$/.test(durable.schema) ||
-    durable.database !== core.pool.database ||
-    durable.host !== core.pool.host ||
-    durable.port !== core.pool.port ||
-    durable.user === core.pool.user ||
+    durable.config.database !== core.pool.database ||
+    durable.config.host !== core.pool.host ||
+    durable.config.port !== core.pool.port ||
+    durable.config.user === core.user ||
     durable.schema === core.schema
   )
     throw Error('Pilot requires separate Core and Durable roles/schemas on the same local PG database.');
-  return createHash('sha256')
+  const pair = createHash('sha256')
     .update(
       JSON.stringify({
         host: core.pool.host,
@@ -51,19 +44,12 @@ async function validateStoragePair(options: PilotOptions) {
       }),
     )
     .digest('hex');
+  return {pair, core:{identity:core.identity,user:core.user}, durable:{identity:durable.identity,user:durable.config.user}};
 }
 async function bindStoragePair(options: PilotOptions, identity: string) {
   await mkdir(options.userDataPath, { recursive: true });
   const marker = join(options.userDataPath, 'core-pg-pilot.identity');
-  try {
-    await writeFile(marker, identity + '\n', { flag: 'wx', mode: 0o600 });
-  } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException).code !== 'EEXIST' ||
-      (await readFile(marker, 'utf8')).trim() !== identity
-    )
-      throw Error('Pilot storage pair changed; explicit migration required.');
-  }
+  await bindStorageIdentity(marker,identity);
 }
 /** Internal isolated execution entry point; not registered as a production daemon route. */
 export class PgPiExecutionPilot {
@@ -75,12 +61,16 @@ export class PgPiExecutionPilot {
     private readonly options: PilotOptions,
   ) {}
   static async open(options: PilotOptions) {
-    await bindStoragePair(options, await validateStoragePair(options));
-    const store = await PgExecutionStore.open(options.coreFile);
+    await assertNoSqliteState(['local-core.db','pi-durable.sqlite'].map(name=>join(options.userDataPath,'runtime',name)));
+    const target = await validateStoragePair(options);
+    await checkStorageIdentity(join(options.userDataPath,'runtime','pi-durable-postgres.identity'),target.durable.identity);
+    await bindStoragePair(options, target.pair);
+    const store = await PgExecutionStore.open(options.coreFile, target.core);
     let pilot: PgPiExecutionPilot;
     const host = new PiDurableHost({
       userDataPath: options.userDataPath,
       postgresConfigFile: options.durableFile,
+      expectedPostgresTarget: target.durable,
       onWriteRequest: (request) => {
         void host
           .resolveWrite(request.requestId, {

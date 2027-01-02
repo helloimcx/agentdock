@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -15,6 +15,47 @@ import { PgExecutionStore } from '../../apps/daemon/src/storage/postgres/executi
 import { PiDurableHost } from '../../apps/daemon/src/agents/pi-durable/host.js';
 const coreFile = process.env.AGENTDOCK_TEST_BUSINESS_PG_CONFIG_FILE,
   durableFile = process.env.AGENTDOCK_TEST_BUSINESS_DURABLE_PG_CONFIG_FILE;
+test('Paired PostgreSQL pilot rejects legacy Core and Durable SQLite artifacts before any initialization', {skip:!coreFile || !durableFile, timeout:60000}, async(t)=>{
+  const root=mkdtempSync(join(tmpdir(),'ad-native-pg-existing-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const core=JSON.parse(readFileSync(coreFile!,'utf8')), durable=JSON.parse(readFileSync(durableFile!,'utf8'));
+  const coreDb=new Pool({host:core.host,port:core.port,database:core.database,user:core.user,password:core.password});
+  const durableDb=new Pool({host:durable.host,port:durable.port,database:durable.database,user:durable.user,password:durable.password});
+  t.after(async()=>{await coreDb.end(); await durableDb.end();});
+  const tables=async (db:Pool,schema:string)=> (await db.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 ORDER BY tablename',[schema])).rows;
+  const coreBefore=await tables(coreDb,core.schema),durableBefore=await tables(durableDb,durable.schema);
+  // A Core config swapped after validating the pair must also reject before open.
+  let wrongCore:PgExecutionStore|undefined;
+  try {await assert.rejects(async()=>{wrongCore=await PgExecutionStore.open(coreFile!,{identity:'b'.repeat(64),user:core.user});},/storage identity changed/i);}
+  finally {await wrongCore?.close();}
+  assert.deepEqual(await tables(coreDb,core.schema),coreBefore);
+  const mismatched=join(root,'wrong-durable-marker'),mismatchedRuntime=join(mismatched,'runtime');
+  mkdirSync(mismatchedRuntime,{recursive:true});
+  writeFileSync(join(mismatchedRuntime,'pi-durable-postgres.identity'),'a'.repeat(64)+'\n',{mode:0o600});
+  let wrongPilot:PgPiExecutionPilot|undefined;
+  try {await assert.rejects(async()=>{wrongPilot=await PgPiExecutionPilot.open({coreFile:coreFile!,durableFile:durableFile!,userDataPath:mismatched});},/storage identity changed/i);}
+  finally {await wrongPilot?.close();}
+  assert.deepEqual(readdirSync(mismatched),['runtime']);
+  assert.deepEqual(await tables(coreDb,core.schema),coreBefore);
+  assert.deepEqual(await tables(durableDb,durable.schema),durableBefore);
+  for(const name of ['local-core.db','pi-durable.sqlite']){
+    for(const suffix of ['','-wal','-shm','-journal']){
+      const filename=name+suffix;
+      const userDataPath=join(root,filename),runtime=join(userDataPath,'runtime');
+      mkdirSync(runtime,{recursive:true});writeFileSync(join(runtime,filename),'preserve',{mode:0o600});
+      let pilot:PgPiExecutionPilot|undefined;
+      try {
+        await assert.rejects(async()=>{pilot=await PgPiExecutionPilot.open({coreFile:coreFile!,durableFile:durableFile!,userDataPath});},/existing.*SQLite|explicit migration/i);
+        assert.deepEqual(readdirSync(userDataPath),['runtime']);
+        assert.deepEqual(readdirSync(runtime),[filename]);
+        assert.equal(readFileSync(join(runtime,filename),'utf8'),'preserve');
+        assert.deepEqual(await tables(coreDb,core.schema),coreBefore);
+        assert.deepEqual(await tables(durableDb,durable.schema),durableBefore);
+      } finally {await pilot?.close();}
+    }
+  }
+});
+
 test(
   'Native business execution uses both PG schemas only and reconciles lost reply after durable commit without duplicate assistant entry',
   { skip: !coreFile || !durableFile },

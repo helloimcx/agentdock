@@ -1,8 +1,11 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import type { PoolConfig } from 'pg';
+import { postgresStorageIdentity } from '../../agents/pi-durable/postgres-config.cjs';
 export interface CorePgConfig {
   schema: string;
+  identity: string;
+  user: string;
   pool: PoolConfig;
 }
 const allowed = new Set(['host', 'port', 'database', 'user', 'password', 'schema']);
@@ -38,6 +41,8 @@ function parseConfig(d: Record<string, unknown>): CorePgConfig {
     throw Error();
   return {
     schema,
+    identity: postgresStorageIdentity(host,port,database,schema),
+    user,
     pool: {
       host,
       port,
