@@ -11,8 +11,25 @@ test('normalized execution imports terminal facts and accounts for unresolved or
  const store=await PgExecutionStore.open(target!);
  try{
   await store.transaction(async c=>{await c.query("CREATE FUNCTION fixture_exec_import_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic execution import failure'; END $$");await c.query('CREATE TRIGGER fixture_exec_import_failure BEFORE INSERT ON agent_tasks FOR EACH ROW EXECUTE FUNCTION fixture_exec_import_failure()');});
-  await assert.rejects(importNormalizedLegacyExecution(execution!,target!),/synthetic execution import failure/);
-  await store.transaction(async c=>{assert.equal((await c.query('SELECT count(*)::int n FROM runs')).rows[0].n,0);await c.query('DROP TRIGGER fixture_exec_import_failure ON agent_tasks');await c.query('DROP FUNCTION fixture_exec_import_failure()');});
+  await assert.rejects(importNormalizedLegacyExecution(execution!,target!),/database operation failed/);
+  await store.transaction(async c=>{
+   assert.equal((await c.query('SELECT count(*)::int n FROM runs')).rows[0].n,0);
+   await c.query('DROP TRIGGER fixture_exec_import_failure ON agent_tasks');await c.query('DROP FUNCTION fixture_exec_import_failure()');
+   await c.query("CREATE FUNCTION fixture_exec_late_history_change() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN UPDATE messages SET content='changed' WHERE id='m0'; RETURN NEW; END $$");
+   await c.query('CREATE CONSTRAINT TRIGGER fixture_exec_late_history_change AFTER INSERT ON runs DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fixture_exec_late_history_change()');
+  });
+  await assert.rejects(importNormalizedLegacyExecution(execution!,target!),/digest mismatch/);
+  assert.equal((await store.snapshot('thread-a')).messages[0].content,'original');
+  await store.transaction(async c=>{
+   await c.query('DROP TRIGGER fixture_exec_late_history_change ON runs');await c.query('DROP FUNCTION fixture_exec_late_history_change()');
+   await c.query("CREATE FUNCTION fixture_exec_side_effect() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO workspace_registry(id,display_name,path) VALUES('fixture-side-effect','fixture','/fixture') ON CONFLICT DO NOTHING; RETURN NEW; END $$");
+   await c.query('CREATE TRIGGER fixture_exec_side_effect AFTER INSERT ON runs FOR EACH ROW EXECUTE FUNCTION fixture_exec_side_effect()');
+  });
+  await assert.rejects(importNormalizedLegacyExecution(execution!,target!),/unrelated business facts/);
+  await store.transaction(async c=>{
+   assert.equal((await c.query('SELECT count(*)::int n FROM workspace_registry')).rows[0].n,0);
+   await c.query('DROP TRIGGER fixture_exec_side_effect ON runs');await c.query('DROP FUNCTION fixture_exec_side_effect()');
+  });
   const r=await importNormalizedLegacyExecution(execution!,target!);
   assert.deepEqual(r.imported,{runs:3,agent_tasks:2,run_final_results:1,thread_runtime_revisions:2});
   assert.deepEqual(r.excluded,{runs:2,agent_tasks:3,run_final_results:1,thread_runtime_revisions:1});

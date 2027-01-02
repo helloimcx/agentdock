@@ -49,19 +49,19 @@ function compareRow(source:Value[],target:Value[],table:string,a:Hash,b:Hash) {
 async function count(c:PoolClient,sql:string,params:unknown[]=[]):Promise<number> {
  return numberValue((await c.query(sql,params)).rows[0].n);
 }
-const TARGET_TABLES=['agent_tasks','approval_requests','audit_events','automation_monitor_runs','automation_monitors','budgets','channel_command_admissions','channel_message_admissions','core_execution_meta','cost_events','delivery_attempts','delivery_audit','delivery_outbox','execution_delivery_destinations','messages','model_providers','pg_identity_meta','pg_metering_tariffs','pg_run_metering','pg_schedule_definitions','pg_schedule_slots','platform_pairings','platform_thread_bindings','platform_users','run_final_results','run_spans','runs','runtime_config','thread_runtime_partials','thread_runtime_revisions','thread_submissions','threads','workspace_registry','workspace_security_settings'];
+export const LEGACY_HISTORY_STAGE_TABLES=['agent_tasks','approval_requests','audit_events','automation_monitor_runs','automation_monitors','budgets','channel_command_admissions','channel_message_admissions','core_execution_meta','cost_events','delivery_attempts','delivery_audit','delivery_outbox','execution_delivery_destinations','messages','model_providers','pg_identity_meta','pg_metering_tariffs','pg_run_metering','pg_schedule_definitions','pg_schedule_slots','platform_pairings','platform_thread_bindings','platform_users','run_final_results','run_spans','runs','runtime_config','thread_runtime_partials','thread_runtime_revisions','thread_submissions','threads','workspace_registry','workspace_security_settings'];
 async function assertTargetFacts(c:PoolClient,allowHistory:boolean) {
  const meta=await c.query('SELECT id,version FROM core_execution_meta');
  if(meta.rows.length!==1||meta.rows[0].id!==1||meta.rows[0].version!==CORE_EXECUTION_SCHEMA_VERSION)
   throw new HistoryImportValidationError('Normalized history destination requires its exact schema version.');
  const allowed=new Set(allowHistory?['core_execution_meta','threads','messages']:['core_execution_meta']);
- for(const name of TARGET_TABLES.filter(name=>!allowed.has(name))) {
+ for(const name of LEGACY_HISTORY_STAGE_TABLES.filter(name=>!allowed.has(name))) {
   if(await count(c,'SELECT count(*) AS n FROM '+name))throw new HistoryImportValidationError('Normalized history destination non-history business tables must be empty.');
  }
 }
 async function assertDestinationEmpty(c:PoolClient) {
  await c.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':legacy_history_import',0))");
- const tables=TARGET_TABLES;
+ const tables=LEGACY_HISTORY_STAGE_TABLES;
  // Include every v10 relation, not only thread-bound tables: standalone
  // identity, scheduling, budgeting and configuration records also mean nonempty.
  const relations=await c.query<{relname:string;relkind:string}>("SELECT relname,relkind FROM pg_class WHERE relnamespace=current_schema()::regnamespace AND relkind IN ('r','p','f') ORDER BY relname");
@@ -129,7 +129,7 @@ async function digestThreadMessages(c:PoolClient,threadId:unknown,hash:Hash) {
  return {messages,nulMessages};
 }
 /** Full final normalized read in the caller's snapshot/locked transaction. */
-async function normalizedHistoryDigestIn(c:PoolClient) {
+export async function normalizedHistoryDigestIn(c:PoolClient) {
  const hash=createHash('sha256');
  let cursor:Buffer|null=null,threads=0,messages=0,nulMessages=0;
  for(;;){
