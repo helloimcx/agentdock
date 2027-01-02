@@ -75,7 +75,22 @@ async function createTask(c:PoolClient,input:ThreadMessageAdmissionInput,runId:s
  await c.query("INSERT INTO compat_task_audit(id,type,workspace_id,task_id,actor,summary,created_at,metadata_json) VALUES($1,'task.created',$2,$3,'local',$4,$5,$6)",[`audit:${randomUUID()}`,task.workspaceId,taskId,redactSecrets(`Task created: ${task.title}`),ts,JSON.stringify({runtimeId:task.runtimeId,threadId,runId})]);
  return taskId;
 }
-interface CompatClaim {submission:ThreadSubmission;token:string;epoch:string}
+export interface CompatClaim {submission:ThreadSubmission;token:string;epoch:string}
+export interface CompatRuntimeBinding {
+ workspaceId:string; threadId:string; bridgeSessionKey:string; runtimeType:string;
+ sessionId:string|null; supportsLoad:boolean; providerKey:string|null;
+}
+async function runtimeBinding(c:PoolClient,threadId:string):Promise<CompatRuntimeBinding> {
+ const row=(await c.query('SELECT id,workspace_id,bridge_session_key,agent_type,acp_session_id,acp_supports_load,acp_launch_config_key FROM threads WHERE id=$1',[threadId])).rows[0];
+ if(!row)throw Error('Compatibility thread not found.');
+ return {workspaceId:row.workspace_id,threadId:row.id,bridgeSessionKey:row.bridge_session_key,runtimeType:row.agent_type,
+  sessionId:row.acp_session_id,supportsLoad:Boolean(row.acp_supports_load),providerKey:row.acp_launch_config_key};
+}
+async function persistedPrompt(c:PoolClient,row:CompatRow):Promise<string> {
+ const message=(await c.query<{content:string;role:string}>('SELECT content,role FROM messages WHERE id=$1 AND thread_id=$2',[row.message_id,row.thread_id])).rows[0];
+ if(!message||message.role!=='user')throw Error('Compatibility persisted prompt identity is unavailable.');
+ return message.content;
+}
 async function receipt(c:PoolClient,id:string):Promise<CompatRow> {
  const row=(await c.query<CompatRow>('SELECT *,lease_until>clock_timestamp() AS valid,lease_until<=clock_timestamp() AS expired FROM compat_submissions WHERE id=$1',[id])).rows[0];
  if(!row)throw Error('Compatibility receipt not found.');return row;
@@ -149,6 +164,31 @@ export class PgAcpMessageAdmissionPort implements ThreadMessageAdmissionPort {
   return committed;
  }
  async getReceipt(id:string) {return this.store.transaction(async c=>project(await receipt(c,id)),'snapshot');}
+ async inspectDispatch(id:string) {
+  return this.store.transaction(async c=>{
+   const row=await receipt(c,id);
+   return {submission:project(row),binding:await runtimeBinding(c,row.thread_id),content:await persistedPrompt(c,row)};
+  },'snapshot');
+ }
+ async claimedRuntimeBinding(claim:CompatClaim) {
+  return this.store.transaction(async c=>{
+   const row=await lockReceipt(c,claim.submission.id);assertRunning(row,claim);
+   return {binding:await runtimeBinding(c,row.thread_id),content:await persistedPrompt(c,row)};
+  });
+ }
+ async bindNewRuntimeSession(claim:CompatClaim,sessionId:string,supportsLoad:boolean,providerKey:string) {
+  if(!sessionId.trim()||sessionId.includes('\0')||!providerKey||providerKey.includes('\0'))throw Error('Invalid compatibility session identity.');
+  return this.store.transaction(async c=>{
+   const row=await lockReceipt(c,claim.submission.id);assertRunning(row,claim);
+   const binding=await runtimeBinding(c,row.thread_id);
+   if(binding.sessionId) {
+    if(binding.sessionId!==sessionId||binding.supportsLoad!==supportsLoad||binding.providerKey!==providerKey)throw Error('Compatibility session identity is already bound; explicit reconciliation required.');
+    return;
+   }
+   await c.query('UPDATE threads SET acp_session_id=$2,acp_supports_load=$3,acp_launch_config_key=$4 WHERE id=$1',[row.thread_id,sessionId,supportsLoad?1:0,providerKey]);
+   await bump(c,row.thread_id);
+  });
+ }
  async claimPending(id:string,leaseMs=30000):Promise<CompatClaim|undefined> {
   if(!Number.isInteger(leaseMs)||leaseMs<1||leaseMs>300000)throw Error('Invalid compatibility lease.');
   return this.store.transaction(async c=>{
