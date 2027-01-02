@@ -11,6 +11,7 @@ import type { ConversationId, SubmissionId } from '@earendil-works/pi-durable';
 import { ReadFile,ListFiles } from './read-tools.mjs';
 import { createWriteFileTool } from './write-tool.mjs';
 import { models,installProvider,boundary } from './providers.mjs';
+import {selectMemory,memoryTools,memoryInstructions} from './memory.mjs';
 import type { DurableSubmit,DurableBinding,DurableRequest,DurableView,DurableConfig,DurableWriteDecision,DurableWriteRequest } from './protocol.js';
 const context=BACKGROUND_CONTEXT;
 const registry=createRegistry();
@@ -53,16 +54,18 @@ async function configureThread(threadId:string,config:DurableConfig) {
     const rel=relative(await realpath(config.workDir),postgresConfigPath);
     if(rel!=='..'&&!rel.startsWith('../')&&!rel.startsWith('..\\')&&!isAbsolute(rel)) throw new Error('PostgreSQL configuration must be outside the agent workspace.');
   }
-  const ref=installProvider(threadId,config);const fingerprint=boundary(config);
-  const extension=defineExtension({name:`agentdock-thread-${createHash('sha256').update(threadId).digest('hex')}`,tools:[ReadFile,ListFiles,createWriteFileTool(threadId,(id)=>activeRuns.get(id),requestWrite)]});
-  registry.install(extension);
+  const fingerprint=boundary(config);const memory=selectMemory(config);
   const conversationId=await harness.commit(async(tx)=>{
     const index=await tx.doc(Bindings);
     const previous=index.threads[threadId];
     let conversationId=previous?.conversationId;
     if(previous&&previous.boundary!==fingerprint) throw new Error('Recovery blocked: original model, credentials or workspace binding changed.');
+    // Check the durable boundary before installing provider/tool closures. A rejected reconfigure must not retarget an admitted run.
+    const ref=installProvider(threadId,config);
+    const extension=defineExtension({name:`agentdock-thread-${createHash('sha256').update(threadId).digest('hex')}`,tools:[ReadFile,ListFiles,createWriteFileTool(threadId,(id)=>activeRuns.get(id),requestWrite),...(memory?memoryTools(memory):[])]});
+    registry.install(extension);
     if(!conversationId) conversationId=(await tx.createConversation({ownership:{kind:'ownerless'}})).id;
-    await configure(tx,conversationId,{model:ref,cwd:config.workDir,extensions:[extension],instructions:'Use only the provided workspace tools. Read and list are limited to this workspace. write_file can create or replace one UTF-8 text file inside the workspace after explicit one-time user approval for the exact path and content. Never execute shell commands, delete files, or access MCP/sandbox tools.'});
+    await configure(tx,conversationId,{model:ref,cwd:config.workDir,extensions:[extension],instructions:'Use only the provided workspace tools. Read and list are limited to this workspace. write_file can create or replace one UTF-8 text file inside the workspace after explicit one-time user approval for the exact path and content. Never execute shell commands or delete files. Do not access other MCP/sandbox tools.'+(memory?' '+memoryInstructions:'')});
     if(!previous) {
       (await tx.doc(Identity,conversationId)).threadId=threadId;
       index.threads[threadId]={conversationId,boundary:fingerprint};

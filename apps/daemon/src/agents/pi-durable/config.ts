@@ -5,7 +5,7 @@ export function toDurableConfig(config: LocalCoreProjectConfig, runtimeEnv?: Rec
   return {
     agentType: config.agentType, workspaceId: config.workspaceId, command: config.command, args: config.args,
     workDir: config.workDir, model: config.model, env: { ...config.env, ...runtimeEnv },
-    sandbox: config.sandbox, mcpServers: config.mcpServers,
+    sandbox: config.sandbox, mcpServers: config.mcpServers, memoryProvider: config.memoryProvider,
   };
 }
 
