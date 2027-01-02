@@ -10,6 +10,8 @@ import {
   PgPiExecutionPilot,
   pilotBoundary,
 } from '../../apps/daemon/src/storage/postgres/pi-execution-pilot.js';
+import { PgApprovalStore } from '../../apps/daemon/src/storage/postgres/approval-store.js';
+import { PgDeliveryOutboxStore } from '../../apps/daemon/src/storage/postgres/delivery-store.js';
 import type { DurableConfig } from '../../apps/daemon/src/agents/pi-durable/protocol.js';
 
 const coreFile = process.env.AGENTDOCK_TEST_HTTP_PG_CONFIG_FILE;
@@ -206,6 +208,64 @@ test(
         'pending',
       );
       assert.equal(calls, 5);
+      // Facts from the same PG transaction appear in the HTTP runtime snapshot, but the pilot never dispatches effects.
+      await api.close();
+      api = undefined;
+      pilot = await PgPiExecutionPilot.open(options);
+      const effectThread = await pilot.createThread(config.workspaceId, 'synthetic effects projection');
+      const admitted = await pilot.store.admit({
+        threadId: effectThread.id,
+        requestId: randomUUID(),
+        prompt: 'fixture effect',
+        boundaryFingerprint: pilotBoundary(config),
+      });
+      const claim = await pilot.store.claim(admitted.submission.id);
+      assert.ok(claim);
+      const approvals = new PgApprovalStore(pilot.store),
+        deliveries = new PgDeliveryOutboxStore(pilot.store);
+      const approval = await approvals.request(claim, 'effect-key', {
+        workspaceId: config.workspaceId,
+        threadId: effectThread.id,
+        runId: claim.submission.runId,
+        taskId: claim.submission.taskId,
+        kind: 'file_change',
+        riskLevel: 'medium',
+        title: 'fixture',
+        description: 'fixture approval',
+        requestedAction: 'fixture only',
+        expiresAt: new Date(Date.now() + 10000).toISOString(),
+      });
+      const intent = {
+        ownerKind: 'automation' as const,
+        ownerRunId: randomUUID(),
+        workspaceId: config.workspaceId,
+        platform: 'local',
+        route: { type: 'local', channelId: 'fixture' },
+        threadId: effectThread.id,
+        acpRunId: claim.submission.runId,
+        content: 'synthetic terminal',
+      };
+      await deliveries.rememberDestination(intent.acpRunId, intent);
+      await pilot.store.complete(claim, intent.content, intent);
+      await pilot.close();
+      pilot = undefined;
+      api = await PgCoreHttpPilot.start(options);
+      base = api.baseUrl;
+      const effectSnapshot = await data(
+        '/threads/' + encodeURIComponent(effectThread.id) + '/runtime-snapshot',
+      );
+      assert.deepEqual(effectSnapshot.permissions, [
+        {
+          approvalId: approval.approvalId,
+          runId: claim.submission.runId,
+          title: 'fixture',
+          status: 'expired',
+          actionable: false,
+        },
+      ]);
+      assert.equal(effectSnapshot.deliveries[0].status, 'pending');
+      assert.equal(calls, 5);
+
       assert.equal(existsSync(join(userDataPath, 'runtime', 'local-core.db')), false);
       assert.equal(existsSync(join(userDataPath, 'runtime', 'pi-durable.sqlite')), false);
     } finally {

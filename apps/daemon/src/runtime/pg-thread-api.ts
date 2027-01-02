@@ -136,8 +136,8 @@ export class PgThreadApi {
         runtimeType: 'pi-durable',
         error: s.error,
       })),
-      permissions: [],
-      deliveries: [],
+      permissions: snap.approvals.map(a=>({approvalId:a.approvalId,runId:a.runId,title:a.title,status:a.status,actionable:false})),
+      deliveries: snap.deliveries.map(d=>({id:d.id,ownerRunId:d.ownerRunId,acpRunId:d.acpRunId,status:d.status,error:d.error})),
       usage: { tokensIn: 0, tokensOut: 0, costUsd: 0 },
       capabilities: {
         historyResume: true,

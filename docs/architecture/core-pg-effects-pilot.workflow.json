@@ -1,0 +1,322 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Core PG 审批与投递：持久事实及副作用边界",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/architecture/core-pg-effects-pilot.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "a8b7883c6d1746909376699d2c51d10a130ee9d0"
+    }
+  },
+  "lanes": [
+    {
+      "id": "approval",
+      "label": "审批：Core PG 事务（不执行工具）"
+    },
+    {
+      "id": "delivery",
+      "label": "投递：Core PG 事务"
+    },
+    {
+      "id": "channel",
+      "label": "受控 Channel Runtime（测试替身）"
+    },
+    {
+      "id": "recovery",
+      "label": "回执不确定 / 过期租约",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "final",
+    "claim",
+    "send",
+    "receipt",
+    "settled"
+  ],
+  "nodes": [
+    {
+      "id": "request",
+      "lane": "approval",
+      "col": 0,
+      "type": "frontend",
+      "label": "审批请求",
+      "sublabel": "稳定请求键",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/approval-store.ts",
+          "line": 115,
+          "end_line": 161
+        }
+      ]
+    },
+    {
+      "id": "fence",
+      "lane": "approval",
+      "col": 1,
+      "type": "security",
+      "label": "Run / epoch 校验",
+      "sublabel": "租约 · workspace",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/approval-store.ts",
+          "line": 90,
+          "end_line": 114
+        }
+      ]
+    },
+    {
+      "id": "pending",
+      "lane": "approval",
+      "col": 2,
+      "type": "database",
+      "label": "Pending + 审计",
+      "sublabel": "同事务提交",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/approval-store.ts",
+          "line": 115,
+          "end_line": 161
+        }
+      ]
+    },
+    {
+      "id": "decision",
+      "lane": "approval",
+      "col": 3,
+      "type": "security",
+      "label": "审批决策",
+      "sublabel": "CAS · 到期拒绝",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/approval-store.ts",
+          "line": 163,
+          "end_line": 205
+        }
+      ]
+    },
+    {
+      "id": "audit",
+      "lane": "approval",
+      "col": 5,
+      "type": "database",
+      "label": "决策 / 过期记录",
+      "sublabel": "仅持久事实",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/approval-store.ts",
+          "line": 27,
+          "end_line": 50
+        }
+      ]
+    },
+    {
+      "id": "final",
+      "lane": "delivery",
+      "col": 0,
+      "type": "database",
+      "label": "Final + Outbox",
+      "sublabel": "原目的地 / 正文",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/execution-store.ts",
+          "line": 352,
+          "end_line": 401
+        },
+        {
+          "path": "apps/daemon/src/storage/postgres/delivery-store.ts",
+          "line": 74,
+          "end_line": 113
+        }
+      ]
+    },
+    {
+      "id": "claim",
+      "lane": "delivery",
+      "col": 1,
+      "type": "security",
+      "label": "领取 attempt",
+      "sublabel": "PG 时钟租约",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/delivery-store.ts",
+          "line": 156,
+          "end_line": 173
+        }
+      ]
+    },
+    {
+      "id": "settled",
+      "lane": "delivery",
+      "col": 5,
+      "type": "database",
+      "label": "已确认回执",
+      "sublabel": "attempt CAS",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/delivery-store.ts",
+          "line": 174,
+          "end_line": 218
+        }
+      ]
+    },
+    {
+      "id": "send",
+      "lane": "channel",
+      "col": 2,
+      "type": "backend",
+      "label": "发送请求",
+      "sublabel": "预检后调用",
+      "sources": [
+        {
+          "path": "apps/daemon/src/automation/delivery-outbox-service.ts",
+          "line": 63,
+          "end_line": 98
+        }
+      ]
+    },
+    {
+      "id": "receipt",
+      "lane": "channel",
+      "col": 4,
+      "type": "backend",
+      "label": "平台回执",
+      "sublabel": "非空消息 ID",
+      "sources": [
+        {
+          "path": "apps/daemon/src/automation/delivery-outbox-service.ts",
+          "line": 83,
+          "end_line": 103
+        }
+      ]
+    },
+    {
+      "id": "unknown",
+      "lane": "recovery",
+      "col": 3,
+      "type": "security",
+      "label": "Unknown",
+      "sublabel": "禁止自动重发",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/delivery-store.ts",
+          "line": 219,
+          "end_line": 241
+        }
+      ]
+    },
+    {
+      "id": "operator",
+      "lane": "recovery",
+      "col": 4,
+      "type": "frontend",
+      "label": "人工核对",
+      "sublabel": "actor / reason / 风险",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/delivery-store.ts",
+          "line": 242,
+          "end_line": 276
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "request",
+      "to": "fence",
+      "label": "绑定",
+      "role": "main"
+    },
+    {
+      "from": "fence",
+      "to": "pending",
+      "label": "合法",
+      "role": "main"
+    },
+    {
+      "from": "pending",
+      "to": "decision",
+      "label": "读取当前状态",
+      "role": "main"
+    },
+    {
+      "from": "decision",
+      "to": "audit",
+      "label": "唯一决策",
+      "role": "main"
+    },
+    {
+      "from": "final",
+      "to": "claim",
+      "label": "待投递",
+      "role": "main"
+    },
+    {
+      "from": "claim",
+      "to": "send",
+      "label": "租约有效",
+      "role": "main"
+    },
+    {
+      "from": "send",
+      "to": "receipt",
+      "label": "确认",
+      "role": "main"
+    },
+    {
+      "from": "receipt",
+      "to": "settled",
+      "label": "回执 + attempt",
+      "role": "main"
+    },
+    {
+      "from": "send",
+      "to": "unknown",
+      "label": "丢失 / 过期",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "from": "unknown",
+      "to": "operator",
+      "label": "显式核对",
+      "role": "branch"
+    },
+    {
+      "from": "operator",
+      "to": "claim",
+      "label": "确认重复风险",
+      "role": "return",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "一致提交",
+      "items": [
+        "PG v1→v2 前向事务升级；最终回复与绑定的投递意图同事务，不双写。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "不确定副作用",
+      "items": [
+        "旧 attempt、过期租约及无平台回执不能标记为已送达；未知不自动重发。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "审批事实而非授权执行",
+      "items": [
+        "HTTP/SSE 可读取同一 PG 快照；审批 actionable=false，未启用真实写权限。调度与生产 Bot 不变。"
+      ]
+    }
+  ]
+}

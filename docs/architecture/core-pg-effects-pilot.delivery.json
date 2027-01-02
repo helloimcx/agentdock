@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "a1817123-7af1-4be7-8d40-e2fe604ae67d",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/Users/momo/code/agentdock-core-pg-effects-pilot/docs/architecture/core-pg-effects-pilot.workflow.json",
+  "output": "/Users/momo/code/agentdock-core-pg-effects-pilot/docs/architecture/core-pg-effects-pilot.html",
+  "specification": {
+    "sha256": "04d64d044954e381bd710a7c0f444b1af8b7ac24a870ed9197d14fb81f6d1dc2",
+    "bytes": 7178
+  },
+  "artifact": {
+    "sha256": "9d1f75cf51c7c63985f6709cefb09803f6c90f4d5116d4deba238f2ac2d2925b",
+    "bytes": 885331
+  }
+}

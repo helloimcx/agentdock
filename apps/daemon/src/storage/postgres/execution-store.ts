@@ -5,6 +5,10 @@ import { encodeThreadId } from '../../thread/workspace-thread-id.js';
 import { normalizeMessageContent } from '../../thread/workspace-thread-mappers.js';
 import { readCorePgConfig } from './core-config.js';
 import { CORE_EXECUTION_DDL, CORE_EXECUTION_SCHEMA_VERSION } from './execution-schema.js';
+import { CORE_EFFECTS_DDL } from './effects-schema.js';
+import { enqueueDelivery, projectDelivery } from './delivery-store.js';
+import { expireRunApprovals, projectApproval } from './approval-store.js';
+import type { DeliveryIntent } from '@cc/superai-contracts';
 export interface PgAdmissionInput {
   threadId: string;
   requestId: string;
@@ -152,17 +156,19 @@ export class PgExecutionStore {
         'SELECT pg_advisory_xact_lock(hashtextextended(current_database() || current_schema(),0))',
       );
       const known = await c.query("SELECT to_regclass('core_execution_meta') AS name");
-      if (known.rows[0]?.name) {
-        const meta = await c.query('SELECT version FROM core_execution_meta WHERE id=1');
-        if (meta.rows[0]?.version !== CORE_EXECUTION_SCHEMA_VERSION)
-          throw Error('Unsupported Core PG schema version.');
-        return;
+      if (!known.rows[0]?.name) {
+        const occupied = await c.query(
+          'SELECT count(*)::int AS n FROM pg_catalog.pg_tables WHERE schemaname=current_schema()',
+        );
+        if (occupied.rows[0]?.n !== 0)
+          throw Error('Refusing to initialize a nonempty unknown Core PG schema.');
+        await c.query(CORE_EXECUTION_DDL);
       }
-      const occupied = await c.query(
-        'SELECT count(*)::int AS n FROM pg_catalog.pg_tables WHERE schemaname=current_schema()',
-      );
-      if (occupied.rows[0]?.n !== 0) throw Error('Refusing to initialize a nonempty unknown Core PG schema.');
-      await c.query(CORE_EXECUTION_DDL);
+      const version = (await c.query('SELECT version FROM core_execution_meta WHERE id=1')).rows[0]?.version;
+      if (version === CORE_EXECUTION_SCHEMA_VERSION) return;
+      if (version !== 1) throw Error('Unsupported Core PG schema version.');
+      await c.query(CORE_EFFECTS_DDL);
+      await c.query('UPDATE core_execution_meta SET version=$1 WHERE id=1', [CORE_EXECUTION_SCHEMA_VERSION]);
     });
   }
   private async lockThread(c: PoolClient, threadId: string) {
@@ -343,7 +349,7 @@ export class PgExecutionStore {
       await this.bump(c, row.thread_id);
     });
   }
-  async complete(claim: PgClaim, content: string): Promise<PgMessage> {
+  async complete(claim: PgClaim, content: string, delivery?: DeliveryIntent): Promise<PgMessage> {
     if (!content.trim()) throw Error('Final result must not be empty.');
     return this.transaction(async (c) => {
       await this.lockThread(c, claim.submission.threadId);
@@ -360,6 +366,7 @@ export class PgExecutionStore {
         const message = await c.query<PgMessage>('SELECT * FROM messages WHERE id=$1', [
           existing.rows[0].message_id,
         ]);
+        if (delivery) await enqueueDelivery(c, delivery, true, row.run_id);
         return message.rows[0];
       }
       this.checkClaim(row, claim);
@@ -385,6 +392,8 @@ export class PgExecutionStore {
         row.thread_id,
         row.run_id,
       ]);
+      await expireRunApprovals(c, row.run_id);
+      if (delivery) await enqueueDelivery(c, delivery, false, row.run_id);
       await this.bump(c, row.thread_id);
       return msg;
     });
@@ -408,6 +417,7 @@ export class PgExecutionStore {
         row.thread_id,
         row.run_id,
       ]);
+      await expireRunApprovals(c, row.run_id);
       await this.bump(c, row.thread_id);
     });
   }
@@ -433,6 +443,7 @@ export class PgExecutionStore {
         row.thread_id,
         row.run_id,
       ]);
+      await expireRunApprovals(c, row.run_id);
       await this.bump(c, row.thread_id);
       return true;
     });
@@ -523,7 +534,21 @@ export class PgExecutionStore {
       ).rows[0]?.revision;
       const partial = (await c.query('SELECT * FROM thread_runtime_partials WHERE thread_id=$1', [threadId]))
         .rows[0];
+      const deliveries = (
+        await c.query(
+          'SELECT * FROM delivery_outbox WHERE thread_id=$1 ORDER BY updated_at DESC,id DESC LIMIT 100',
+          [threadId],
+        )
+      ).rows.map(projectDelivery);
+      const approvals = (
+        await c.query(
+          'SELECT * FROM approval_requests WHERE thread_id=$1 ORDER BY updated_at DESC,id DESC LIMIT 100',
+          [threadId],
+        )
+      ).rows.map(projectApproval);
       return {
+        deliveries,
+        approvals,
         thread: t.rows[0],
         messages: messages.reverse(),
         hasMore,
