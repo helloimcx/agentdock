@@ -105,16 +105,25 @@ INSERT INTO shadow_execution_fixture.runs VALUES
 ('failed','thread-b','failed','2027-01-01','2027-01-02'),
 ('completed-b','thread-b','completed','2027-01-01','2027-01-02'),
 ('active','thread-a','running','2027-01-01','2027-01-02'),
-('orphan','deleted-thread','completed','2027-01-01','2027-01-02');
+('orphan','deleted-thread','completed','2027-01-01','2027-01-02'),
+('uncertain','thread-a','interrupted','2027-01-01','2027-01-02');
 INSERT INTO shadow_execution_fixture.agent_tasks VALUES
 ('task-completed','workspace-a','local','claudecode','thread-a','completed','done',NULL,'completed','2027-01-01','2027-01-02',NULL,NULL,'2027-01-02','Done',NULL,'[]','[]','[]','[]','{}'),
 ('task-completed-b','workspace-b','local','claudecode','thread-b','completed-b','done',NULL,'completed','2027-01-01','2027-01-02',NULL,NULL,'2027-01-02','Done',NULL,'[]','[]','[]','[]','{}'),
 ('task-failed','workspace-b','local','claudecode','thread-b','failed','failed',NULL,'completed','2027-01-01','2027-01-02',NULL,NULL,'2027-01-02',NULL,NULL,'[]','[]','[]','[]','{}'),
 ('task-active','workspace-a','local','hermes','thread-a','active','active',NULL,'running','2027-01-01','2027-01-02',NULL,NULL,NULL,NULL,NULL,'[]','[]','[]','[]','{}'),
-('task-orphan','workspace-a','local','hermes','thread-a','absent','orphan',NULL,'completed','2027-01-01','2027-01-02',NULL,NULL,NULL,NULL,NULL,'[]','[]','[]','[]','{}');
+('task-orphan','workspace-a','local','hermes','thread-a','absent','orphan',NULL,'completed','2027-01-01','2027-01-02',NULL,NULL,NULL,NULL,NULL,'[]','[]','[]','[]','{}'),
+('task-uncertain','workspace-a','local','hermes','thread-a','uncertain','uncertain',NULL,'cancelled','2027-01-01','2027-01-02',NULL,NULL,NULL,NULL,NULL,'[]','[]','[]','[]','{}');
 INSERT INTO shadow_execution_fixture.run_final_results VALUES
 ('completed','thread-a','not the original final','m0','2027-01-02'),
 ('completed-b','thread-b','exact final','final-b','2027-01-02');
 INSERT INTO shadow_execution_fixture.thread_runtime_revisions VALUES ('thread-a',99),('thread-b',3),('deleted-thread',7);
 GRANT USAGE ON SCHEMA shadow_execution_fixture TO fixture_shadow_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA shadow_execution_fixture TO fixture_shadow_reader;
+
+CREATE TABLE shadow_execution_fixture.thread_submissions(id bytea PRIMARY KEY,thread_id bytea,request_id bytea,operation_kind bytea,runtime_type bytea,run_id bytea,message_id bytea,task_id bytea,digest bytea,payload_json bytea,status bytea,result_json bytea,error bytea,created_at bytea,updated_at bytea);
+INSERT INTO shadow_execution_fixture.thread_submissions VALUES
+('receipt-complete','thread-a','request-complete','message','claudecode','completed','m0','task-completed','fixture-digest','{"input":"original"}','completed','{"ok":true}',NULL,'2027-01-01','2027-01-02'),
+('receipt-unknown','thread-a','request-unknown','message','hermes','uncertain','m0','task-uncertain','fixture-unknown','{"input":"original"}','unknown',NULL,'unresolved','2027-01-01','2027-01-02'),
+('receipt-action','thread-a','request-action','action','claudecode','synthetic-action-run',NULL,NULL,'fixture-action','{"targetRunId":"completed"}','completed','{"ok":true}',NULL,'2027-01-01','2027-01-02');
+GRANT SELECT ON shadow_execution_fixture.thread_submissions TO fixture_shadow_reader;

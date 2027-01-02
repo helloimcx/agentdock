@@ -22,14 +22,16 @@ ALTER TABLE compat_task_audit ADD CONSTRAINT compat_task_audit_type_check CHECK(
 ALTER TABLE compat_task_audit DROP CONSTRAINT compat_task_audit_task_id_type_key;
 CREATE UNIQUE INDEX compat_task_created_once ON compat_task_audit(task_id) WHERE type='task.created';
 UPDATE compat_admission_meta SET version=2 WHERE id=1;`;
+const COMPAT_HISTORICAL_ACTION_DDL=`ALTER TABLE compat_submissions ALTER COLUMN message_id DROP NOT NULL;
+ALTER TABLE compat_submissions ADD CONSTRAINT compat_message_required CHECK(message_id IS NOT NULL OR (operation_kind='action' AND status IN ('completed','failed','interrupted','unknown')));
+UPDATE compat_admission_meta SET version=3 WHERE id=1;`;
 interface CompatRow {
- id:string;thread_id:string;request_id:string;operation_kind:string;runtime_type:string;run_id:string;message_id:string;task_id:string|null;digest:string;payload_json:string;status:SubmissionStatus;claim_epoch:string;claim_token:string|null;result_json:string|null;error:string|null;valid?:boolean;expired?:boolean;
+ id:string;thread_id:string;request_id:string;operation_kind:string;runtime_type:string;run_id:string;message_id:string|null;task_id:string|null;digest:string;payload_json:string;status:SubmissionStatus;claim_epoch:string;claim_token:string|null;result_json:string|null;error:string|null;valid?:boolean;expired?:boolean;
 }
 function project(row:CompatRow):ThreadSubmission {
- return {id:row.id,threadId:row.thread_id,requestId:row.request_id,operationKind:row.operation_kind,runtimeType:row.runtime_type,runId:row.run_id,messageId:row.message_id,taskId:row.task_id??undefined,status:row.status,payload:JSON.parse(row.payload_json),result:row.result_json?JSON.parse(row.result_json):undefined,error:row.error??undefined};
+ return {id:row.id,threadId:row.thread_id,requestId:row.request_id,operationKind:row.operation_kind,runtimeType:row.runtime_type,runId:row.run_id,messageId:row.message_id??undefined,taskId:row.task_id??undefined,status:row.status,payload:JSON.parse(row.payload_json),result:row.result_json?JSON.parse(row.result_json):undefined,error:row.error??undefined};
 }
-async function initializeLedger(store:PgExecutionStore) {
- await store.transaction(async c=>{
+export async function initializeCompatibilityLedgerIn(c:PoolClient) {
   await c.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':compat_admission',0))");
   const known=await c.query("SELECT to_regclass('compat_admission_meta') AS relation");
   if(!known.rows[0]?.relation) {
@@ -38,9 +40,10 @@ async function initializeLedger(store:PgExecutionStore) {
     await c.query(COMPAT_ADMISSION_V1_DDL);
   }
   const version=await c.query('SELECT version FROM compat_admission_meta WHERE id=1');
-  if(version.rows[0]?.version===1) await c.query(COMPAT_LIFECYCLE_DDL);
-  else if(version.rows[0]?.version!==2)throw Error('Unknown compatibility admission schema version.');
- });
+  const current=version.rows[0]?.version;
+  if(current===1) await c.query(COMPAT_LIFECYCLE_DDL);
+  if(current===1||current===2) await c.query(COMPAT_HISTORICAL_ACTION_DDL);
+  else if(current!==3)throw Error('Unknown compatibility admission schema version.');
 }
 function intent(input:ThreadMessageAdmissionInput) {
  const d=input.submission,requestId=d.requestId??`request:${randomUUID()}`;
@@ -145,7 +148,7 @@ export class PgAcpMessageAdmissionPort implements ThreadMessageAdmissionPort {
    const cfg=await readCorePgConfig(configFile);
    if(!cfg.schema.startsWith('core_legacy_admission_'))throw Error('Compatibility admission requires a dedicated isolated schema.');
    const store=await PgExecutionStore.open(configFile,{identity:cfg.identity,user:cfg.user});
-   try{await initializeLedger(store);return new PgAcpMessageAdmissionPort(store);}catch(error){await store.close();throw error;}
+   try{await store.transaction(initializeCompatibilityLedgerIn);return new PgAcpMessageAdmissionPort(store);}catch(error){await store.close();throw error;}
  }
  close(){return this.store.close();}
  async admitMessage(input:ThreadMessageAdmissionInput,onCommitted?:AdmissionCommitted) {

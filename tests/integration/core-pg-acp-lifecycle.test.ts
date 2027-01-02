@@ -12,10 +12,25 @@ async function fixture(store:PgExecutionStore) {
 }
 test('real PG compatibility v1 upgrades atomically and preserves the exact pending historical receipt',{skip:!file},async()=>{
  const store=await PgExecutionStore.open(file!);let port:PgAcpMessageAdmissionPort|undefined;
- try{const {threadId,workspaceId}=await fixture(store),ts=new Date().toISOString(),id='receipt-'+randomUUID(),runId='run-'+randomUUID(),taskId='task-'+randomUUID(),messageId='msg-'+randomUUID();
+ try{const {threadId,workspaceId,input}=await fixture(store),ts=new Date().toISOString(),id='receipt-'+randomUUID(),runId='run-'+randomUUID(),taskId='task-'+randomUUID(),messageId='msg-'+randomUUID();
   await store.transaction(async c=>{assert.equal((await c.query("SELECT to_regclass('compat_admission_meta') AS table_name")).rows[0].table_name,null);await c.query(COMPAT_ADMISSION_V1_DDL);await c.query("INSERT INTO messages(id,thread_id,role,content,timestamp,kind,seq) VALUES($1,$2,'user','original',$3,'final',0)",[messageId,threadId,ts]);await c.query("INSERT INTO runs(id,thread_id,status,started_at,updated_at) VALUES($1,$2,'queued',$3,$3)",[runId,threadId,ts]);await c.query("INSERT INTO agent_tasks(id,workspace_id,device_id,runtime_id,thread_id,run_id,title,status,created_at,updated_at,queued_at) VALUES($1,$2,'local','hermes',$3,$4,'old task','queued',$5,$5,$5)",[taskId,workspaceId,threadId,runId,ts]);await c.query("INSERT INTO compat_submissions(id,thread_id,request_id,operation_kind,runtime_type,run_id,message_id,task_id,digest,payload_json,status,created_at,updated_at) VALUES($1,$2,'historical-request','message','hermes',$3,$4,$5,'fixture-digest',$6,'pending',$7,$7)",[id,threadId,runId,messageId,taskId,JSON.stringify({input:'original'}),ts]);});
   port=await PgAcpMessageAdmissionPort.open(file!);const row=await port.getReceipt(id);assert.equal(row.id,id);assert.equal(row.runId,runId);assert.equal(row.messageId,messageId);assert.equal(row.taskId,taskId);assert.equal(row.status,'pending');assert.deepEqual(row.payload,{input:'original'});
+  const actionId='action-'+randomUUID(),actionRun='action-run-'+randomUUID();
+  await store.transaction(async c=>{
+   assert.equal((await c.query('SELECT version FROM compat_admission_meta WHERE id=1')).rows[0].version,3);
+   await c.query("INSERT INTO compat_submissions(id,thread_id,request_id,operation_kind,runtime_type,run_id,message_id,digest,payload_json,status,created_at,updated_at) VALUES($1,$2,'old-action','action','hermes',$3,NULL,'fixture-action-digest',$4,'completed',$5,$5)",[actionId,threadId,actionRun,JSON.stringify({targetRunId:runId}),ts]);
+  });
+  const action=await port.getReceipt(actionId);assert.equal(action.messageId,undefined);assert.equal(action.runId,actionRun);assert.equal(action.status,'completed');assert.equal(await port.claimPending(actionId),undefined);
+  await assert.rejects(store.transaction(async c=>{await c.query("UPDATE compat_submissions SET operation_kind='message' WHERE id=$1",[actionId]);}),/constraint/);
+  await assert.rejects(store.transaction(async c=>{await c.query("UPDATE compat_submissions SET status='pending' WHERE id=$1",[actionId]);}),/constraint/);
   const claim=await port.claimPending(id);assert.ok(claim);assert.equal(claim.epoch,'1');await port.finishSuccessful(claim,'fixture migrated final');assert.equal((await port.getReceipt(id)).status,'completed');
+  await store.transaction(async c=>{
+   await c.query("UPDATE compat_submissions SET status='unknown' WHERE id=$1",[actionId]);
+  });
+  assert.equal(await port.claimPending(actionId),undefined);
+  const next=(await port.admitMessage(input('later-message'))).submission;
+  assert.equal(await port.claimPending(next.id),undefined);
+
  }finally{await port?.close();await store.close();}
 });
 

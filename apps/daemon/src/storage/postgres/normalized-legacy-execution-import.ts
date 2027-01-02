@@ -33,7 +33,7 @@ const limit=10000;
 class ExecutionImportError extends Error {}
 function identifier(value:unknown):value is string{return typeof value==='string'&&/^[a-z_][a-z0-9_]{0,62}$/.test(value);}
 function stageDatabase(value:unknown):value is string{return typeof value==='string'&&/^agentdock_[a-z0-9_]{1,40}_stage$/.test(value);}
-async function openArchive(file:string) {
+export async function openExecutionArchive(file:string) {
  const d=await privateShadowFile(file);
  if(!stageDatabase(d.database)||!identifier(d.user)||typeof d.schema!=='string'||!/^shadow_execution_[a-z0-9_]{1,40}$/.test(d.schema))
   throw new ExecutionImportError('Requires a private execution staging archive.');
@@ -45,14 +45,14 @@ async function openArchive(file:string) {
  pool.on('error',()=>{});
  return {pool,schema};
 }
-async function assertReader(c:PoolClient,schema:string) {
+export async function assertExecutionArchiveReader(c:PoolClient,schema:string,relations:readonly string[]=tables) {
  const who=(await c.query(`SELECT current_schema() AS schema,
  current_setting('default_transaction_read_only')='on' AS ro,
  NOT(rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) AND NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member=pg_roles.oid) AS least,
  has_schema_privilege(current_user,$1,'USAGE') AND NOT has_schema_privilege(current_user,$1,'CREATE') AS schema_ro
  FROM pg_roles WHERE rolname=current_user`,[schema])).rows[0];
  if(!who||who.schema!==schema||!who.ro||!who.least||!who.schema_ro)throw new ExecutionImportError('Execution archive requires a read-only least-privilege role.');
- for(const table of tables){
+ for(const table of relations){
   const row=(await c.query(`SELECT c.relkind,
    NOT EXISTS(SELECT 1 FROM pg_inherits h WHERE c.oid=h.inhrelid OR c.oid=h.inhparent) AS ordinary,
    has_table_privilege(current_user,c.oid,'SELECT') AND NOT has_table_privilege(current_user,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -159,6 +159,7 @@ async function insertedFacts(c:PoolClient) {
  }
  return facts;
 }
+export async function normalizedExecutionDigestIn(c:PoolClient){return digestRows(await insertedFacts(c));}
 async function applyFacts(source:Record<Table,Fact[]>,c:PoolClient) {
  const imported=blankCounts(),excluded=blankCounts(),accepted=blankFacts(),exclusions:Exclusion[]=[];
  const threads=new Map<string,ThreadInfo>((await c.query('SELECT id,workspace_id,agent_type FROM threads')).rows.map(row=>[row.id,row]));
@@ -205,13 +206,13 @@ async function performImport(sourceFile:string,targetFile:string,lineage:Executi
  const cfg=await readCorePgConfig(targetFile),db=cfg.pool.database;
  if(!cfg.schema.startsWith('core_legacy_history_')||(!stageDatabase(db)&&db!=='agentdock_lab'))
   throw new ExecutionImportError('Execution import requires isolated normalized history destination.');
- const {pool,schema}=await openArchive(sourceFile);
+ const {pool,schema}=await openExecutionArchive(sourceFile);
  try{
   const source=await pool.connect();
   try{
    await source.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
    await source.query('SET LOCAL row_security=off');
-   await assertReader(source,schema);
+   await assertExecutionArchiveReader(source,schema);
    await source.query('LOCK TABLE '+tables.map(t=>'ONLY '+schema+'.'+t).join(',')+' IN ACCESS SHARE MODE');
    const facts=blankFacts();
    for(const table of tables)facts[table]=await readSource(source,schema,table);
