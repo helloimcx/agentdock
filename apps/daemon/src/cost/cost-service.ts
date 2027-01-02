@@ -7,6 +7,7 @@ import type {
   BudgetStatus,
   BudgetUpdateInput,
   CostEvent,
+  DesktopModelProvider,
   CostEventsQuery,
   CostSourceKind,
   CostSummary,
@@ -17,15 +18,45 @@ import type {
 import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
 import { calculateCostUsd } from './cost-calculator.js';
 import { resolveModelPricing } from './cost-presets.js';
+import type { ModelProviderAuthority } from '../storage/model-provider-authority.js';
 
 export interface CostServiceOptions {
   store: LocalCoreAcpStore;
   eventBus: EventBus;
+  providerAuthority?:ModelProviderAuthority;
   log?: (msg: string) => void;
 }
 
 export class CostService {
   constructor(private readonly options: CostServiceOptions) {}
+
+  async recordUsageWithProvider(params:Parameters<CostService['recordUsage']>[0]){
+    if(!params.providerId||!this.options.providerAuthority)return this.recordUsage(params);
+    const provider=await this.options.providerAuthority.get(params.providerId);
+    return this.recordUsage(params,{provider});
+  }
+
+  private resolveSynchronousProvider(id?:string|null){
+    if(!id)return undefined;
+    return this.options.providerAuthority?this.options.providerAuthority.getSync?.(id):this.options.store.getModelProvider(id);
+  }
+
+  private resolveRates(params:Parameters<CostService['recordUsage']>[0],resolved?:{provider:DesktopModelProvider|undefined}){
+    // Resolve pricing
+    let rates = {
+      unitPriceIn: Number(params.unitPriceIn || 0),
+      unitPriceOut: Number(params.unitPriceOut || 0),
+      unitPriceCache: Number(params.unitPriceCache || 0),
+    };
+
+    if (rates.unitPriceIn === 0 && rates.unitPriceOut === 0) {
+      if(params.providerId&&this.options.providerAuthority&&!this.options.providerAuthority.getSync&&!resolved)throw Error('Use asynchronous provider-aware cost recording.');
+      const provider = resolved?resolved.provider:this.resolveSynchronousProvider(params.providerId);
+      rates = resolveModelPricing(params.modelId, provider);
+    }
+
+    return rates;
+  }
 
   recordUsage(params: {
     workspaceId: string;
@@ -41,7 +72,7 @@ export class CostService {
     unitPriceIn?: number;
     unitPriceOut?: number;
     unitPriceCache?: number;
-  }): CostEvent | undefined {
+  },resolved?:{provider:DesktopModelProvider|undefined}): CostEvent | undefined {
     const { usage } = params;
     if (!usage) return undefined;
 
@@ -52,18 +83,7 @@ export class CostService {
 
     if (totalTokens === 0) return undefined;
 
-    // Resolve pricing
-    let rates = {
-      unitPriceIn: Number(params.unitPriceIn || 0),
-      unitPriceOut: Number(params.unitPriceOut || 0),
-      unitPriceCache: Number(params.unitPriceCache || 0),
-    };
-
-    if (rates.unitPriceIn === 0 && rates.unitPriceOut === 0) {
-      const provider = params.providerId ? this.options.store.getModelProvider(params.providerId) : undefined;
-      rates = resolveModelPricing(params.modelId, provider);
-    }
-
+    const rates=this.resolveRates(params,resolved);
     const costUsd = calculateCostUsd(usage, rates);
 
     const event = this.options.store.cost.recordCostEvent({

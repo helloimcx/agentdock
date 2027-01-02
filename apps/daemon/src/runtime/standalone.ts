@@ -25,6 +25,7 @@ async function main() {
     automations: controller.automations,
     decisionLogService: controller.decisionLogService,
     store: controller.store,
+    providerAuthority:controller.providerAuthority,
     runtimeDetection: controller.runtimeDetection,
     kernel: controller.kernel,
     errorReporter: controller.errorReporter,

@@ -17,6 +17,7 @@ import type {
 } from '@cc/superai-contracts';
 import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
 import type { WorkspaceRouter } from '../router/workspace-router.js';
+import type { ModelProviderAuthority } from '../storage/model-provider-authority.js';
 
 export interface ExternalRunReplayFeedMessage {
   readonly id: string;
@@ -54,6 +55,7 @@ export function replayFeedFromSnapshot(snapshot: ExternalRunSnapshot): ExternalR
 export interface ExternalServiceDeps {
   readRuntimeConfig: () => Promise<RuntimeConfigState>;
   saveRuntimeConfig: (config: DesktopConnectConfig) => Promise<RuntimeConfigState>;
+  providerAuthority?:ModelProviderAuthority;
 }
 
 export class ExternalService {
@@ -70,7 +72,7 @@ export class ExternalService {
     const externalProjectId = normalizeExternalId(input.external_project_id, 'external_project_id');
     const agentType = normalizeExternalSegment(input.agent_type || 'pi', 'pi');
     const existing = this.store.getExternalProject(userId, externalProjectId);
-    const provider = this.resolveProvider(input.provider_id || existing?.providerId);
+    const provider = await this.resolveProvider(input.provider_id || existing?.providerId);
     const workspaceId = externalWorkspaceId(userId, externalProjectId);
     const workspacePath = this.projectBasePath(userId, externalProjectId);
     const displayName = String(input.display_name || externalProjectId).trim() || externalProjectId;
@@ -217,16 +219,16 @@ export class ExternalService {
     return this.store.getAgentTaskByRunId(runId);
   }
 
-  private resolveProvider(providerId?: string) {
+  private async resolveProvider(providerId?: string) {
     const requested = String(providerId || '').trim();
     if (requested) {
-      const provider = this.store.getModelProvider(requested);
+      const provider=this.deps.providerAuthority?await this.deps.providerAuthority.get(requested):this.store.getModelProvider(requested);
       if (!provider) {
         throw new Error(`Provider not found: ${requested}`);
       }
       return provider;
     }
-    const provider = this.store.listModelProviders()[0];
+    const provider=(this.deps.providerAuthority?await this.deps.providerAuthority.list():this.store.listModelProviders())[0];
     if (!provider) {
       throw new Error('No model provider is configured. Create a provider before starting an external run.');
     }

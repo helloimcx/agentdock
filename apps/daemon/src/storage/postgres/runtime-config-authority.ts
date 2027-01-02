@@ -9,6 +9,7 @@ import { workspacePathFromProject,effectiveWorkspaceWorkDir } from '../../runtim
 import { validateRuntimeConfiguration,type ConfigMutation,type RuntimeConfigAuthority } from '../runtime-config-authority.js';
 import { PgExecutionStore } from './execution-store.js';
 import { readCorePgConfig } from './core-config.js';
+import { initializeIdentityKey,verifyIdentityKeyBoundary } from './identity-store.js';
 
 const DDL=`CREATE TABLE legacy_runtime_document(id integer PRIMARY KEY CHECK(id=1),revision bigint NOT NULL CHECK(revision>0),key_id text NOT NULL,base_dir text NOT NULL,nonce bytea NOT NULL,tag bytea NOT NULL,ciphertext bytea NOT NULL,updated_at text NOT NULL);
 CREATE TABLE legacy_runtime_projects(workspace_id text PRIMARY KEY REFERENCES workspace_registry(id),device_id text NOT NULL,default_runtime_id text NOT NULL);`;
@@ -91,15 +92,15 @@ async function reconcileRegistry(c:PoolClient,projects:DesktopProjectConfig[],ex
  for(const row of removed)await c.query('DELETE FROM workspace_registry WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM runtime_config WHERE workspace_id=$1)',[row.workspace_id]);
 }
 async function checkedConfig(c:PoolClient,keyPath:string,key:Buffer,baseDir:string,row?:ConfigRow){
+ await verifyIdentityKeyBoundary(c,key,keyPath);
  const config=row?unseal(row,key,baseDir):{projects:[]};
  const registry=await configRegistry(c);
  await validateKeyBoundary(keyPath,key,baseDir,config.projects||[],registry.map(r=>r.path));
  return config;
 }
-async function initialize(c:PoolClient,key:Buffer){
+async function initialize(c:PoolClient,key:Buffer,keyPath:string){
  await c.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':legacy_runtime_document',0))");
- await c.query('INSERT INTO pg_identity_meta VALUES(1,$1) ON CONFLICT DO NOTHING',[keyId(key)]);
- if((await c.query('SELECT key_id FROM pg_identity_meta WHERE id=1')).rows[0]?.key_id!==keyId(key))throw Error('Runtime configuration authentication failed: identity key mismatch.');
+ await initializeIdentityKey(c,key,keyPath).catch(()=>{throw Error('Runtime configuration authentication failed: identity key or canonical path mismatch.');});
  const r=(await c.query("SELECT to_regclass('legacy_runtime_document') AS document,to_regclass('legacy_runtime_projects') AS projects")).rows[0];
  if(!r.document&&!r.projects)await c.query(DDL);
  else if(!r.document||!r.projects)throw Error('Incomplete runtime configuration schema.');
@@ -115,7 +116,7 @@ export class PgRuntimeConfigAuthority implements RuntimeConfigAuthority {
   const stage=/^agentdock_[a-z0-9_]{1,40}_stage$/.test(String(cfg.pool.database))&&cfg.schema.startsWith('core_legacy_history_');
   if((!lab&&!stage)||!isAbsolute(baseDir))throw Error('Runtime configuration requires isolated PG lab or legacy staging schema and absolute base directory.');
   const key=await readKey(keyPath),store=await PgExecutionStore.open(configFile,{identity:cfg.identity,user:cfg.user});
-  try{await store.transaction(async c=>{await initialize(c,key);const row=await doc(c);await checkedConfig(c,keyPath,key,baseDir,row);});return new PgRuntimeConfigAuthority(store,key,keyPath,baseDir);}
+  try{await store.transaction(async c=>{await initialize(c,key,keyPath);const row=await doc(c);await checkedConfig(c,keyPath,key,baseDir,row);});return new PgRuntimeConfigAuthority(store,key,keyPath,baseDir);}
   catch(e){key.fill(0);await store.close();throw e;}
  }
  async close(){this.key.fill(0);await this.store.close();}

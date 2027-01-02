@@ -883,6 +883,7 @@ test('LocalCoreController accepts injected bootstrap dependencies', async () => 
       },
       listWorkspaceRegistry: () => [],
     } as any,
+    providerAuthority:{list:async()=>[],get:async()=>undefined,upsert:async()=>{throw Error('fixture');},update:async()=>{throw Error('fixture');},remove:async()=>({deleted:true})},
     configurationAuthority:{
       listRegistry:async()=>[],
       read:async()=>runtimeConfig,

@@ -124,6 +124,7 @@ export class WorkspaceRouter {
       },
       getAgentTypes: () => this.options.getCapabilities().snapshot.agents.map((agent) => agent.agentType),
       getWorkspaceDefaultProviderId: (workspaceId)=>this.getWorkspaceDefaultProviderId(workspaceId),
+      providerAuthority: options.providerAuthority,
       log: options.log,
     });
     setImmediate(() => {
@@ -769,7 +770,7 @@ export class WorkspaceRouter {
     if (project && providerIdOverride) {
       project = withProviderOverride(project, providerIdOverride);
     }
-    const route = project ? this.resolveProjectRoute(projectedConfigState, project) : null;
+    const route = project ? await this.resolveProjectRoute(projectedConfigState, project) : null;
     if (!matched || !route) {
       throw new Error(`Workspace "${workspaceId}" is not configured as a Local AI Core ACP workspace.`);
     }
@@ -823,7 +824,7 @@ export class WorkspaceRouter {
     for (const project of projects) {
       let route: WorkspaceRoute | null = null;
       try {
-        route = this.resolveProjectRoute(configState, project);
+        route = await this.resolveProjectRoute(configState, project);
       } catch (error) {
         entries.push({ project, route: null, error: error instanceof Error ? error : new Error(String(error)) });
         continue;
@@ -840,8 +841,8 @@ export class WorkspaceRouter {
     }));
   }
 
-  private resolveProjectRoute(configState: Awaited<ReturnType<WorkspaceRouterOptions['readRuntimeConfig']>>, project: DesktopProjectConfig) {
-    const routeProject = this.withResolvedProjectProvider(project);
+  private async resolveProjectRoute(configState: Awaited<ReturnType<WorkspaceRouterOptions['readRuntimeConfig']>>, project: DesktopProjectConfig) {
+    const routeProject = await this.withResolvedProjectProvider(project);
     for (const runtime of this.options.getAgentRuntimes?.() || []) {
       if (!runtime.matchesProject(routeProject)) {
         continue;
@@ -876,12 +877,16 @@ export class WorkspaceRouter {
     return null;
   }
 
-  private withResolvedProjectProvider(project: DesktopProjectConfig): DesktopProjectConfig {
+  async listModelProviders(){return this.options.providerAuthority?.list()??this.store.listModelProviders();}
+
+  async getModelProvider(id:string){return this.options.providerAuthority?this.options.providerAuthority.get(id):this.store.getModelProvider(id);}
+
+  private async withResolvedProjectProvider(project: DesktopProjectConfig): Promise<DesktopProjectConfig> {
     const providerId = String(project.agent?.options?.provider_id || '').trim();
     if (!providerId) {
       return project;
     }
-    const provider = this.store.getModelProvider(providerId);
+    const provider = await this.getModelProvider(providerId);
     if (!provider) {
       throw new Error(`Workspace "${project.name}" references missing provider "${providerId}".`);
     }
