@@ -28,6 +28,7 @@ provider_files:
     - docs/architecture/durable-execution.workflow.json
     - docs/architecture/core-pg-execution-pilot.workflow.json
     - docs/architecture/core-pg-effects-pilot.workflow.json
+    - docs/architecture/core-pg-scheduler-pilot.workflow.json
     - docs/architecture/remote-lac-control.workflow.json
     - docs/architecture/butler-orchestration.workflow.json
   receipt: null

@@ -216,11 +216,12 @@ export class PgDeliveryOutboxStore {
     await bump(c, row.thread_id);
     return projectDelivery(row);
   }
-  async recover() {
+  async recover(workspaceId?: string, scheduleOnly = false) {
     return this.store.transaction(async (c) => {
       const rows = (
         await c.query(
-          "SELECT id,attempt FROM delivery_outbox WHERE status='sending' AND lease_until<=clock_timestamp() FOR UPDATE SKIP LOCKED",
+          "SELECT id,attempt FROM delivery_outbox WHERE status='sending' AND lease_until<=clock_timestamp() AND ($1::text IS NULL OR workspace_id=$1) AND (NOT $2::boolean OR (intent_json->>'platform'='local' AND EXISTS(SELECT 1 FROM pg_schedule_slots s WHERE s.acp_run_id=delivery_outbox.acp_run_id))) FOR UPDATE SKIP LOCKED",
+          [workspaceId ?? null, scheduleOnly],
         )
       ).rows;
       const result: DeliveryRecord[] = [];

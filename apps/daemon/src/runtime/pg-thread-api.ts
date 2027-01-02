@@ -65,6 +65,7 @@ export class PgThreadApi {
   constructor(
     private readonly pilot: PgPiExecutionPilot,
     private readonly config: DurableConfig,
+    private readonly includeScheduled = false,
   ) {}
   private scope(workspaceId: string) {
     if (workspaceId !== this.config.workspaceId) throw new PgPilotNotFound('Workspace not found.');
@@ -95,6 +96,7 @@ export class PgThreadApi {
     if (
       !options?.requestId?.trim() ||
       options.requestId.length > 512 ||
+      options.requestId.startsWith('schedule:') ||
       !content.trim() ||
       content.length > 1000000
     )
@@ -136,8 +138,20 @@ export class PgThreadApi {
         runtimeType: 'pi-durable',
         error: s.error,
       })),
-      permissions: snap.approvals.map(a=>({approvalId:a.approvalId,runId:a.runId,title:a.title,status:a.status,actionable:false})),
-      deliveries: snap.deliveries.map(d=>({id:d.id,ownerRunId:d.ownerRunId,acpRunId:d.acpRunId,status:d.status,error:d.error})),
+      permissions: snap.approvals.map((a) => ({
+        approvalId: a.approvalId,
+        runId: a.runId,
+        title: a.title,
+        status: a.status,
+        actionable: false,
+      })),
+      deliveries: snap.deliveries.map((d) => ({
+        id: d.id,
+        ownerRunId: d.ownerRunId,
+        acpRunId: d.acpRunId,
+        status: d.status,
+        error: d.error,
+      })),
       usage: { tokensIn: 0, tokensOut: 0, costUsd: 0 },
       capabilities: {
         historyResume: true,
@@ -147,7 +161,11 @@ export class PgThreadApi {
     };
   }
   async dispatchNext() {
-    const next = await this.pilot.store.nextPending(this.config.workspaceId, pilotBoundary(this.config));
+    const next = await this.pilot.store.nextPending(
+      this.config.workspaceId,
+      pilotBoundary(this.config),
+      this.includeScheduled,
+    );
     if (next) await this.pilot.run(next.threadId, next.requestId, next.prompt, this.config);
   }
 }
