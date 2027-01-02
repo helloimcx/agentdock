@@ -147,17 +147,24 @@ test(
       const worker = new PgScheduleWorker(a, workspaceId, boundary);
       await worker.poll();
       assert.equal((await sa.runs(workspaceId, id))[0].deliveryStatus, 'delivered');
-      // Force a collision on the exact schedule-reserved request key, proving slot/cursor rollback.
+      // Inject an unexpected slot write failure after admission; prove transaction/cursor rollback.
       const conflictId = 'collision-' + randomUUID(),
         badTime = due();
       await sa.create({ ...input, id: conflictId, definition: definition(workspaceId, badTime) });
-      await a.admit({
-        threadId: thread.id,
-        requestId: 'schedule:' + conflictId + ':' + badTime.runAt,
-        prompt: 'different',
-        boundaryFingerprint: boundary,
+      const before = (await a.snapshot(thread.id)).submissions.length;
+      await a.transaction(async (c) => {
+        await c.query(`CREATE FUNCTION fixture_slot_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.definition_id='${conflictId}' THEN RAISE EXCEPTION 'synthetic slot failure'; END IF; RETURN NEW; END $$`);
+        await c.query('CREATE TRIGGER fixture_slot_failure BEFORE INSERT ON pg_schedule_slots FOR EACH ROW EXECUTE FUNCTION fixture_slot_failure()');
       });
-      await assert.rejects(() => sa.activateDue(workspaceId, boundary));
+      try {
+        await assert.rejects(() => sa.activateDue(workspaceId, boundary), /synthetic slot failure/);
+      } finally {
+        await a.transaction(async (c) => {
+          await c.query('DROP TRIGGER fixture_slot_failure ON pg_schedule_slots');
+          await c.query('DROP FUNCTION fixture_slot_failure()');
+        });
+      }
+      assert.equal((await a.snapshot(thread.id)).submissions.length, before);
       assert.equal((await sa.evaluations(workspaceId, conflictId)).length, 0);
       assert.equal(
         (await sa.list(workspaceId)).find((x) => x.id === conflictId)?.lastEvaluationAt,
@@ -443,8 +450,46 @@ test('legacy conflicting schedule is durably blocked without starving later due 
   await store.complete((await store.claim(submission.id))!, 'new receipt');
   const collisionAt = new Date(Date.now() - 1000);
   const conflict = await create(healthy.id, collisionAt);
-  await store.admit({ threadId: healthy.id, requestId: `schedule:${conflict}:${collisionAt.toISOString()}`, prompt: 'different', boundaryFingerprint: boundary });
-  await assert.rejects(worker.poll());
-  assert.equal((await schedules.deliveries(workspaceId, next))[0].status, 'delivered');
-  assert.equal((await schedules.evaluations(workspaceId, conflict)).length, 0);
+  await store.transaction(async (c) => {
+    await c.query(`CREATE FUNCTION fixture_receipt_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.definition_id='${conflict}' THEN RAISE EXCEPTION 'synthetic slot failure'; END IF; RETURN NEW; END $$`);
+    await c.query('CREATE TRIGGER fixture_receipt_failure BEFORE INSERT ON pg_schedule_slots FOR EACH ROW EXECUTE FUNCTION fixture_receipt_failure()');
+  });
+  try {
+    await assert.rejects(worker.poll(), /synthetic slot failure/);
+    assert.equal((await schedules.deliveries(workspaceId, next))[0].status, 'delivered');
+    assert.equal((await schedules.evaluations(workspaceId, conflict)).length, 0);
+  } finally {
+    await store.transaction(async (c) => {
+      await c.query('DROP TRIGGER fixture_receipt_failure ON pg_schedule_slots');
+      await c.query('DROP FUNCTION fixture_receipt_failure()');
+    });
+  }
+});
+
+test('historical reserved slot collision is quarantined while public schedule IDs require a committed receipt', { skip: !coreFile, timeout: 60000 }, async (t) => {
+  const store = await PgExecutionStore.open(coreFile!);
+  t.after(() => store.close());
+  const workspaceId = 'reserved-schedule-' + randomUUID(), boundary = 'c'.repeat(64);
+  const schedules = new PgScheduleStore(store);
+  const thread = await store.createThread(workspaceId, 'conflict'), next = await store.createThread(workspaceId, 'normal');
+  const badId = randomUUID(), nextId = randomUUID(), at = new Date(Date.now() - 60000).toISOString();
+  const reserved = { threadId: thread.id, requestId: `schedule:${badId}:${at}`, prompt: 'unrelated', boundaryFingerprint: boundary };
+  await schedules.create({ id: badId, threadId: thread.id, ownerKind: 'scheduler', boundary, definition: definition(workspaceId, { kind: 'once', runAt: at }) });
+  await assert.rejects(store.admit(reserved), /committed receipt/i);
+  // Seed a v8-style forged request without going through the public admission guard.
+  const prior = await store.transaction((c) => store.admitIn(c, reserved));
+  await schedules.create({ id: nextId, threadId: next.id, ownerKind: 'scheduler', boundary, definition: definition(workspaceId, due()) });
+  const worker = new PgScheduleWorker(store, workspaceId, boundary);
+  await worker.poll();
+  const blocked = (await schedules.list(workspaceId)).find((d) => d.id === badId)!;
+  assert.equal(blocked.health, 'blocked');
+  assert.match(blocked.blockedReason!, /request identity/i);
+  assert.deepEqual((await store.snapshot(thread.id)).submissions.map((s) => s.id), [prior.submission.id]);
+  await worker.poll();
+  const owner = (await schedules.runs(workspaceId, nextId))[0];
+  assert.ok(owner.acpRunId);
+  const legitimate = (await store.snapshot(next.id)).submissions[0];
+  const replay = await store.admit({ threadId: next.id, requestId: legitimate.requestId, prompt: 'synthetic scheduled prompt', boundaryFingerprint: boundary });
+  assert.equal(replay.deduplicated, true);
+  assert.equal(replay.submission.id, legitimate.id);
 });

@@ -123,6 +123,12 @@ function initial(d: AutomationCreateInput, at: Date) {
 async function hasChannelBinding(c: PoolClient, threadId: string) {
   return Boolean((await c.query('SELECT 1 FROM platform_thread_bindings WHERE thread_id=$1', [threadId])).rowCount);
 }
+async function blockSchedule(c: PoolClient, row: DefinitionRow, at: Date, reason: string) {
+  await c.query(
+    'UPDATE pg_schedule_definitions SET next_at=NULL,last_evaluated_at=$2,blocked_reason=$3 WHERE id=$1',
+    [row.id, at, reason],
+  );
+}
 async function databaseNow(c: PoolClient): Promise<Date> {
   return (await c.query('SELECT clock_timestamp() AS now')).rows[0].now;
 }
@@ -276,13 +282,17 @@ export class PgScheduleStore {
       // Serialize with channel provisioning, including legacy v8 conflicts.
       await c.query('SELECT 1 FROM threads WHERE id=$1 FOR UPDATE', [row.thread_id]);
       if (await hasChannelBinding(c, row.thread_id)) {
-        await c.query('UPDATE pg_schedule_definitions SET next_at=NULL,last_evaluated_at=$2,blocked_reason=$3 WHERE id=$1',
-          [row.id, at, 'Dedicated channel thread cannot be scheduled.']);
+        await blockSchedule(c, row, at, 'Dedicated channel thread cannot be scheduled.');
         return undefined;
       }
       const activation = row.definition_json.activation;
       const slot =
         missedActivationAt(activation, new Date(row.next_at.getTime() - 1).toISOString(), at) ?? row.next_at;
+      const existing = await c.query('SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND request_id=$2', [row.thread_id, slotId(row, slot)]);
+      if (existing.rowCount) {
+        await blockSchedule(c, row, at, 'Schedule request identity already exists; explicit reconciliation required.');
+        return undefined;
+      }
       const next = nextActivationAt(activation, at);
       const decision = await decide(c, row, at),
         evaluationId = 'evaluation:' + randomUUID(),

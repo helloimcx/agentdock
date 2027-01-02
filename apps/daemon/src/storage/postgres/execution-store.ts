@@ -254,6 +254,13 @@ export class PgExecutionStore {
         );
         if (!receipt.rowCount) throw Error('Channel request requires committed receipt.');
       }
+      if (input.requestId.startsWith('schedule:')) {
+        const receipt = await c.query(
+          "SELECT 1 FROM pg_schedule_slots p JOIN thread_submissions s ON s.id=p.submission_id WHERE s.request_id=$1 AND s.thread_id=$2 AND p.decision='triggered'",
+          [input.requestId, input.threadId],
+        );
+        if (!receipt.rowCount) throw Error('Schedule request requires committed receipt.');
+      }
       if (input.requestId.startsWith('monitor:')) {
         const receipt = await c.query(
           "SELECT 1 FROM automation_monitor_runs e JOIN thread_submissions s ON s.id=e.submission_id WHERE e.request_key=$1 AND s.thread_id=$2 AND e.decision='triggered'",

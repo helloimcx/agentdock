@@ -15,3 +15,5 @@ legacy conflict → blocked_reason + next_at=NULL → no Run; other due/Outbox c
 private config + marker → pre-open identity check → PG adapter/Harness
 existing SQLite → reject before pair marker / PG initialization
 ```
+
+Re-review follow-up: add a public admission receipt check on schedule namespace, detect an occupied reserved slot identity under the thread lock and quarantine it. Replace synthetic reserved-name forgery as the rollback test with a scoped failing PG slot insert trigger; prove zero partial admission and cursor mutation, and recovery of local receipt even while the activation fails. Validate architecture with the exact CI-pinned Archify revision as well as local visual QA.
