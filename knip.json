@@ -36,7 +36,8 @@
       "entry": [
         "src/cli/lac.ts",
         "src/mesh/node-cli.ts",
-        "src/mesh/bootstrap-runtime.ts"
+        "src/mesh/bootstrap-runtime.ts",
+        "src/runtime/pg-http-standalone.ts"
       ]
     },
     "packages/contracts": {
