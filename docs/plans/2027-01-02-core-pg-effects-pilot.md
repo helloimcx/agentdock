@@ -1,0 +1,4 @@
+1. Keep existing delivery service and widen its storage port to async+sync methods; introduce PG v2 additive tables and migration under schema lock, strict unknown versions.
+2. Implement PG transaction-bound delivery destination, final intent, claim/settle/recover/reconcile and attempt/audit records. Use same Core transaction for optional final+intent; no cross-database writes.
+3. Implement PG approval request/decision with claim binding and terminal expiry. Audit and revision in same transaction; project read-only approval and delivery facts in existing snapshot.
+4. TDD with dedicated real PG schema, two independent clients and controlled channel fake (never real Feishu); test v1 migration and fault windows, default SQLite regression, full verify and architecture diagrams. Submit stacked PR, do not merge/deploy.

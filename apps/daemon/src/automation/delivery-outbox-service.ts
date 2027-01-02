@@ -2,6 +2,7 @@ import { extractChannelInstanceId } from '../channel/shared/channel-keys.js';
 import type { ChannelRuntime } from '@cc/plugin-sdk';
 import type { DeliveryIntent, DeliveryRecord } from '@cc/superai-contracts';
 import type { DeliveryOutboxStore } from '../acp/store/delivery-outbox-store.js';
+type OutboxPort = { [K in 'get'|'list'|'claim'|'settle'|'recover']: (...args: Parameters<DeliveryOutboxStore[K]>) => ReturnType<DeliveryOutboxStore[K]> | Promise<ReturnType<DeliveryOutboxStore[K]>> };
 
 export interface DeliveryValidationResult {
   valid: boolean;
@@ -42,13 +43,13 @@ async function verifyChannelConnected(
 
 export class DeliveryOutboxService {
   private readonly active = new Map<string, Promise<DeliveryRecord | undefined>>();
-  constructor(private readonly store: DeliveryOutboxStore,
+  constructor(private readonly store: OutboxPort,
     private readonly getChannelRuntime: (platform: string) => ChannelRuntime | undefined,
     private readonly destinationExists: DeliveryPreflightCheck = () => true) {}
 
   async recover(): Promise<void> {
-    this.store.recover();
-    for (const record of this.store.list().filter((row) => row.status === 'pending')) await this.deliver(record.id);
+    await this.store.recover();
+    for (const record of (await this.store.list()).filter((row) => row.status === 'pending')) await this.deliver(record.id);
   }
 
   deliver(id: string): Promise<DeliveryRecord | undefined> {
@@ -60,11 +61,11 @@ export class DeliveryOutboxService {
   }
 
   private async send(id: string): Promise<DeliveryRecord | undefined> {
-    const pending = this.store.get(id);
+    const pending = await this.store.get(id);
     if (!pending || pending.status !== 'pending') return pending;
     const runtime = this.getChannelRuntime(pending.platform);
     // These checks precede claim/send; they cannot represent an uncertain remote effect.
-    const record = this.store.claim(id);
+    const record = await this.store.claim(id);
     if (!record) return this.store.get(id);
 
     const preflight = normalizePreflightResult(this.destinationExists(record));
