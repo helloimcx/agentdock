@@ -123,12 +123,14 @@ jobs:
           CREATE SCHEMA durable_identity_pilot AUTHORIZATION fixture_durable;
           CREATE SCHEMA core_channel_pilot AUTHORIZATION fixture_core;
           CREATE SCHEMA durable_channel_pilot AUTHORIZATION fixture_durable;
+          CREATE SCHEMA core_observability_pilot AUTHORIZATION fixture_core;
+          CREATE SCHEMA durable_observability_pilot AUTHORIZATION fixture_durable;
           SQL
           umask 077
           node --input-type=module <<'JS'
           import { writeFileSync, appendFileSync } from 'node:fs';
           import { join } from 'node:path';
-          for (const [schema, variable] of [['durable_host','AGENTDOCK_TEST_PG_CONFIG_FILE'],['durable_core','AGENTDOCK_TEST_CORE_PG_CONFIG_FILE'],['core_execution_pilot','AGENTDOCK_TEST_BUSINESS_PG_CONFIG_FILE'],['core_import_pilot','AGENTDOCK_TEST_BUSINESS_IMPORT_PG_CONFIG_FILE'],['durable_business_pilot','AGENTDOCK_TEST_BUSINESS_DURABLE_PG_CONFIG_FILE'],['core_http_pilot','AGENTDOCK_TEST_HTTP_PG_CONFIG_FILE'],['durable_http_pilot','AGENTDOCK_TEST_HTTP_DURABLE_PG_CONFIG_FILE'],['core_effects_pilot','AGENTDOCK_TEST_EFFECTS_PG_CONFIG_FILE'],['core_schedule_pilot','AGENTDOCK_TEST_SCHEDULE_PG_CONFIG_FILE'],['durable_schedule_pilot','AGENTDOCK_TEST_SCHEDULE_DURABLE_PG_CONFIG_FILE'],['core_identity_pilot','AGENTDOCK_TEST_IDENTITY_PG_CONFIG_FILE'],['durable_identity_pilot','AGENTDOCK_TEST_IDENTITY_DURABLE_PG_CONFIG_FILE'],['core_channel_pilot','AGENTDOCK_TEST_CHANNEL_PG_CONFIG_FILE'],['durable_channel_pilot','AGENTDOCK_TEST_CHANNEL_DURABLE_PG_CONFIG_FILE']]) {
+          for (const [schema, variable] of [['durable_host','AGENTDOCK_TEST_PG_CONFIG_FILE'],['durable_core','AGENTDOCK_TEST_CORE_PG_CONFIG_FILE'],['core_execution_pilot','AGENTDOCK_TEST_BUSINESS_PG_CONFIG_FILE'],['core_import_pilot','AGENTDOCK_TEST_BUSINESS_IMPORT_PG_CONFIG_FILE'],['durable_business_pilot','AGENTDOCK_TEST_BUSINESS_DURABLE_PG_CONFIG_FILE'],['core_http_pilot','AGENTDOCK_TEST_HTTP_PG_CONFIG_FILE'],['durable_http_pilot','AGENTDOCK_TEST_HTTP_DURABLE_PG_CONFIG_FILE'],['core_effects_pilot','AGENTDOCK_TEST_EFFECTS_PG_CONFIG_FILE'],['core_schedule_pilot','AGENTDOCK_TEST_SCHEDULE_PG_CONFIG_FILE'],['durable_schedule_pilot','AGENTDOCK_TEST_SCHEDULE_DURABLE_PG_CONFIG_FILE'],['core_identity_pilot','AGENTDOCK_TEST_IDENTITY_PG_CONFIG_FILE'],['durable_identity_pilot','AGENTDOCK_TEST_IDENTITY_DURABLE_PG_CONFIG_FILE'],['core_channel_pilot','AGENTDOCK_TEST_CHANNEL_PG_CONFIG_FILE'],['durable_channel_pilot','AGENTDOCK_TEST_CHANNEL_DURABLE_PG_CONFIG_FILE'],['core_observability_pilot','AGENTDOCK_TEST_OBSERVABILITY_PG_CONFIG_FILE'],['durable_observability_pilot','AGENTDOCK_TEST_OBSERVABILITY_DURABLE_PG_CONFIG_FILE']]) {
             const file=join(process.env.RUNNER_TEMP, schema+'.json');
             writeFileSync(file, JSON.stringify({host:'127.0.0.1',port:Number(process.env.PG_PORT),database:'agentdock_lab',user:schema.startsWith('core_')?'fixture_core':'fixture_durable',password:schema.startsWith('core_')?'fixture-only-core-password':'fixture-only-durable-password',schema}),{mode:0o600,flag:'wx'});
             appendFileSync(process.env.GITHUB_ENV, variable+'='+file+'\n');

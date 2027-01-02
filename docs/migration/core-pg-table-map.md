@@ -54,9 +54,9 @@ This is a schema-only inventory and forward plan, not an authorization to migrat
 | mesh | `mesh_onboarding_meta` | mesh_onboarding_meta (planned logical relation) | not_implemented | Preserve enrollment metadata, avoid automatically activating unknown or expired enrollments. |
 | mesh | `mesh_tailscale_connections` | mesh_tailscale_connections (planned logical relation) | not_implemented | Preserve connection IDs and authorization, private auth keys separately; do not modify tailnet during import. |
 | mesh | `mesh_tailscale_operations` | mesh_tailscale_operations (planned logical relation) | not_implemented | Preserve operation outcomes and IDs; never retry unknown network changes. |
-| observability | `run_spans` | run_spans (planned logical relation) | not_implemented | Preserve span/run/parent IDs and ordering/timestamps; distinguish trace gap from missing execution. |
-| observability | `cost_events` | cost_events (planned logical relation) | not_implemented | Preserve event/run IDs, units/currency, idempotency and precision. Check totals by workspace/day. |
-| observability | `budgets` | budgets (planned logical relation) | not_implemented | Preserve limits, scope and thresholds; validate cost semantics without triggering alerts. |
+| observability | `run_spans` | run_spans | pilot_contract_only | Preserve span/run/parent IDs and ordering/timestamps; distinguish trace gap from missing execution. |
+| observability | `cost_events` | cost_events | pilot_contract_only | Preserve event/run IDs, units/currency, idempotency and precision. Check totals by workspace/day. |
+| observability | `budgets` | budgets | pilot_contract_only | Preserve limits, scope and thresholds; validate cost semantics without triggering alerts. |
 | memory | `workspace_memory_pages` | workspace_memory_pages (planned logical relation) | not_implemented | Preserve IDs, scope, content and revision. Build PG search with validated Chinese/tokenizer semantics; do not copy FTS shadow state. |
 | memory | `workspace_memory_fts` | PG search index (TBD) | derived_rebuild | Derived FTS virtual/shadow object; rebuild from workspace_memory_pages, never import raw shadow table. Validate search relevance and freshness. |
 | memory | `workspace_memory_fts_config` | PG search index (TBD) | derived_rebuild | Derived FTS virtual/shadow object; rebuild from workspace_memory_pages, never import raw shadow table. Validate search relevance and freshness. |

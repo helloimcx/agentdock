@@ -11,6 +11,7 @@ import type { ConversationId, SubmissionId } from '@earendil-works/pi-durable';
 import { ReadFile,ListFiles } from './read-tools.mjs';
 import { createWriteFileTool } from './write-tool.mjs';
 import { models,installProvider,boundary } from './providers.mjs';
+import {readDurableMetering} from './metering.mjs';
 import {selectMemory,memoryTools,memoryInstructions} from './memory.mjs';
 import type { DurableSubmit,DurableBinding,DurableRequest,DurableView,DurableConfig,DurableWriteDecision,DurableWriteRequest } from './protocol.js';
 const context=BACKGROUND_CONTEXT;
@@ -101,7 +102,7 @@ async function handle(method:string,params:any):Promise<unknown> {
       const submission=await conversation.submit({type:'input',content:input.prompt,requestId:input.coreSubmissionId},context);
       const settled=await submission.wait(context);
       const entry=settled.status==='done'&&settled.type==='input'?await conversation.commit((tx)=>tx.entry(AssistantEntry,settled.answer),context):undefined;
-      return {conversationId:conversation.id,durableSubmissionId:submission.id,status:settled.status,answer:text(entry?.model?.[0]?.content),reason:settled.status==='unanswered'?settled.reason:undefined,usage:(entry?.model?.[0] as {usage?:unknown}|undefined)?.usage};
+      return {conversationId:conversation.id,durableSubmissionId:submission.id,status:settled.status,answer:text(entry?.model?.[0]?.content),reason:settled.status==='unanswered'?settled.reason:undefined,usage:(entry?.model?.[0] as {usage?:unknown}|undefined)?.usage,metering:postgresConfigPath&&settled.status==='done'&&settled.type==='input'?await readDurableMetering(conversation,settled.entry,settled.answer,String(submission.id)):undefined};
     } finally {if(activeRuns.get(input.threadId)?.coreSubmissionId===input.coreSubmissionId) activeRuns.delete(input.threadId);}
   }
   if(method==='resolveWrite') {const input=params as {requestId:string;decision:DurableWriteDecision};const resolve=pendingWrites.get(input.requestId);if(!resolve) throw new Error('Workspace write request is stale or unknown.');pendingWrites.delete(input.requestId);resolve(input.decision);return {resolved:true};}

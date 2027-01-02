@@ -4,6 +4,8 @@ import { realpath } from 'node:fs/promises';
 import { relative, isAbsolute } from 'node:path';
 import type { DurableConfig } from '../agents/pi-durable/protocol.js';
 import { PgPiExecutionPilot, pilotBoundary } from '../storage/postgres/pi-execution-pilot.js';
+import { PgObservabilityStore } from '../storage/postgres/observability-store.js';
+import { registerPgObservabilityReads } from './pg-observability-routes.js';
 import { PgChannelDeliveryWorker, type PgChannelDeliveryOptions } from './pg-channel-delivery-worker.js';
 import { PgChannelStore } from '../storage/postgres/channel-store.js';
 import { admitTrustedLarkText } from './pg-lark-ingress.js';
@@ -167,6 +169,11 @@ export class PgCoreHttpPilot {
     delivery?: PgChannelDeliveryOptions,
   ) {
     registerThreadMessageHandlers(this.handlers, api, 2 * 1024 * 1024);
+    registerPgObservabilityReads(
+      this.handlers,
+      new PgObservabilityStore(pilot.store, options.config.workspaceId),
+      options.config.workspaceId,
+    );
     if (options.identity)
       registerPgIdentityReads(
         this.handlers,

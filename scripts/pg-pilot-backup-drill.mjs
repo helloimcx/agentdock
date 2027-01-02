@@ -69,7 +69,7 @@ try {
   await query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const v = (await query(`SELECT version FROM ${ident(core)}.core_execution_meta WHERE id=1`)).rows[0]
     ?.version;
-  if (![3,4,5,6].includes(v)) throw Error('Require synthetic Core PG v3/v4/v5/v6 pair.');
+  if (![3,4,5,6,7].includes(v)) throw Error('Require synthetic Core PG v3/v4/v5/v6/v7 pair.');
   if ((await query(`SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN (${ns})`)).rows[0].n !== 2)
     throw Error('Missing pair.');
   const catalog = (

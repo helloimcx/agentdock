@@ -48,8 +48,8 @@ test('production schema-only migration matrix covers current SQLite tables and k
     );
     assert.deepEqual(coverage, {
       terminal_fixture_import: 7,
-      pilot_contract_only: 21,
-      not_implemented: 26,
+      pilot_contract_only: 24,
+      not_implemented: 23,
       derived_rebuild: 6,
     });
     assert.equal(
