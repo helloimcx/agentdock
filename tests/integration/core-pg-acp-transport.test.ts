@@ -32,6 +32,14 @@ for await(const line of createInterface({input:process.stdin})){
    continue;
   }
   if(input.params.prompt[0].text==='slow')await new Promise(resolve=>setTimeout(resolve,900));
+  if(input.params.prompt[0].text==='post-final permission'){
+   const items=[
+    {jsonrpc:'2.0',method:'session/update',params:{sessionId:input.params.sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'untrusted final'}}}},
+    {jsonrpc:'2.0',id:input.id,result:{stopReason:'end_turn'}},
+    {jsonrpc:'2.0',id:'late-permission',method:'session/request_permission',params:{sessionId:input.params.sessionId}}
+   ];
+   process.stdout.write(items.map(value=>JSON.stringify(value)).join('\\n')+'\\n');continue;
+  }
   send({jsonrpc:'2.0',method:'session/update',params:{sessionId:input.params.sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'reply: '+input.params.prompt[0].text}}}});
   send({jsonrpc:'2.0',id:input.id,result:{stopReason:'end_turn'}});
  }
@@ -103,5 +111,50 @@ test('lease heartbeat preserves a real slow prompt and unhandled permission requ
   assert.equal(await dispatcher.dispatch(later.id,f.config),undefined);
   assert.equal(f.events(),'new\nprompt\nload\nprompt\n');
   const snap=await store.snapshot(f.threadId);assert.equal(snap.finals.length,1);
+ }finally{await port.close();await store.close();f.cleanup();}
+});
+
+test('rejects mismatched actual text, malformed parts, unsupported routing and permission mode before any claim',{skip:!file},async()=>{
+ const store=await PgExecutionStore.open(file!);const port=await PgAcpMessageAdmissionPort.open(file!);const f=await fixture(store);
+ try{
+  const dispatcher=new PgCompatibilityTransportDispatcher(port);
+  const cases=[
+   {input:{displayText:'visible',contentParts:[{type:'text',text:'/actual-not-visible'}]}},
+   {input:{displayText:'visible',contentParts:[{type:'text',text:'visible'},{type:'invalid',secret:'hidden'}]}},
+   {input:'visible',permissionMode:'bypassPermissions'},
+   {input:'visible',resumeOptions:{channelRoute:{channelId:'unexpected'}}},
+  ];
+  for(const [i,patch] of cases.entries()){
+   const input=f.input('mismatch-'+i,'visible');
+   const admitted=(await port.admitMessage({...input,submission:{...input.submission,payload:{...input.submission.payload,...patch}}})).submission;
+   await assert.rejects(dispatcher.dispatch(admitted.id,f.config),/boundary|adapter/);
+   assert.equal((await port.getReceipt(admitted.id)).status,'pending');
+  }
+  assert.equal(f.events(),'');
+ }finally{await port.close();await store.close();f.cleanup();}
+});
+test('changed launch arguments cannot load a prior session even with the same provider key',{skip:!file},async()=>{
+ const store=await PgExecutionStore.open(file!);const port=await PgAcpMessageAdmissionPort.open(file!);const f=await fixture(store);
+ try{
+  const dispatcher=new PgCompatibilityTransportDispatcher(port);
+  const original=(await port.admitMessage(f.input('original'))).submission;
+  await dispatcher.dispatch(original.id,f.config);
+  const changed={...f.config,args:[...f.config.args,'changed-launch-argument']};
+  const next=f.input('new launch');
+  const admitted=(await port.admitMessage({...next,submission:{...next.submission,payload:{...next.submission.payload,boundaryFingerprint:submissionBoundary(changed)}}})).submission;
+  await assert.rejects(dispatcher.dispatch(admitted.id,changed),/boundary/);
+  assert.equal((await port.getReceipt(admitted.id)).status,'pending');
+  assert.equal(f.events(),'new\nprompt\n');
+ }finally{await port.close();await store.close();f.cleanup();}
+});
+test('unsupported request following terminal reply in the same transport chunk cannot commit a final',{skip:!file},async()=>{
+ const store=await PgExecutionStore.open(file!);const port=await PgAcpMessageAdmissionPort.open(file!);const f=await fixture(store);
+ try{
+  const pending=(await port.admitMessage(f.input('same chunk','post-final permission'))).submission;
+  const dispatcher=new PgCompatibilityTransportDispatcher(port,{leaseMs:1000});
+  await assert.rejects(dispatcher.dispatch(pending.id,f.config),/unconfirmed/);
+  assert.equal((await store.snapshot(f.threadId)).finals.length,0);
+  assert.equal((await port.getReceipt(pending.id)).status,'running');
+  assert.equal(f.events(),'new\nprompt\n');
  }finally{await port.close();await store.close();f.cleanup();}
 });

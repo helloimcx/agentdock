@@ -213,7 +213,7 @@ function buildLaunchConfigKey(config: LocalCoreProjectConfig) {
   });
 }
 
-export function buildSessionProviderKey(config: LocalCoreProjectConfig) {
+function buildSessionProviderKey(config: LocalCoreProjectConfig) {
   const env = config.env || {};
   const rawApiKey = env.OPENAI_API_KEY || env.HERMES_API_KEY || env.ANTHROPIC_API_KEY || '';
   const keyHash = rawApiKey ? createHash('sha256').update(rawApiKey).digest('hex').slice(0, 16) : '';

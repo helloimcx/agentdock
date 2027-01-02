@@ -86,6 +86,11 @@ async function runtimeBinding(c:PoolClient,threadId:string):Promise<CompatRuntim
  return {workspaceId:row.workspace_id,threadId:row.id,bridgeSessionKey:row.bridge_session_key,runtimeType:row.agent_type,
   sessionId:row.acp_session_id,supportsLoad:Boolean(row.acp_supports_load),providerKey:row.acp_launch_config_key};
 }
+async function persistedPrompt(c:PoolClient,row:CompatRow):Promise<string> {
+ const message=(await c.query<{content:string;role:string}>('SELECT content,role FROM messages WHERE id=$1 AND thread_id=$2',[row.message_id,row.thread_id])).rows[0];
+ if(!message||message.role!=='user')throw Error('Compatibility persisted prompt identity is unavailable.');
+ return message.content;
+}
 async function receipt(c:PoolClient,id:string):Promise<CompatRow> {
  const row=(await c.query<CompatRow>('SELECT *,lease_until>clock_timestamp() AS valid,lease_until<=clock_timestamp() AS expired FROM compat_submissions WHERE id=$1',[id])).rows[0];
  if(!row)throw Error('Compatibility receipt not found.');return row;
@@ -162,13 +167,14 @@ export class PgAcpMessageAdmissionPort implements ThreadMessageAdmissionPort {
  async inspectDispatch(id:string) {
   return this.store.transaction(async c=>{
    const row=await receipt(c,id);
-   const message=(await c.query<{content:string;role:string}>('SELECT content,role FROM messages WHERE id=$1 AND thread_id=$2',[row.message_id,row.thread_id])).rows[0];
-   if(!message||message.role!=='user')throw Error('Compatibility persisted prompt identity is unavailable.');
-   return {submission:project(row),binding:await runtimeBinding(c,row.thread_id),content:message.content};
+   return {submission:project(row),binding:await runtimeBinding(c,row.thread_id),content:await persistedPrompt(c,row)};
   },'snapshot');
  }
  async claimedRuntimeBinding(claim:CompatClaim) {
-  return this.store.transaction(async c=>{const row=await lockReceipt(c,claim.submission.id);assertRunning(row,claim);return runtimeBinding(c,row.thread_id);});
+  return this.store.transaction(async c=>{
+   const row=await lockReceipt(c,claim.submission.id);assertRunning(row,claim);
+   return {binding:await runtimeBinding(c,row.thread_id),content:await persistedPrompt(c,row)};
+  });
  }
  async bindNewRuntimeSession(claim:CompatClaim,sessionId:string,supportsLoad:boolean,providerKey:string) {
   if(!sessionId.trim()||sessionId.includes('\0')||!providerKey||providerKey.includes('\0'))throw Error('Invalid compatibility session identity.');
