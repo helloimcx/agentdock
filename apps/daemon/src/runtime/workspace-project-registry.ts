@@ -1,3 +1,4 @@
+import { isAbsolute,resolve } from 'node:path';
 import type { DesktopProjectConfig,DesktopConnectConfig,RuntimeConfigState,DesktopStandardsOptions,WorkspaceRegistryEntry,WorkspaceRegistryCreateInput,WorkspaceGitSummary,WorkspaceHealthSummary } from '@cc/superai-contracts';
 
 interface ProjectRegistry {
@@ -16,6 +17,11 @@ type ProjectMetadata = {
 
 export function projectWorkspaceId(project: DesktopProjectConfig) {
   return String(project.workspace_id || '').trim();
+}
+
+export function effectiveWorkspaceWorkDir(baseDir:string,project:DesktopProjectConfig){
+  const raw=String(project.agent?.options?.work_dir||'.').trim()||'.';
+  return isAbsolute(raw)?raw:resolve(baseDir,raw);
 }
 
 export function workspacePathFromProject(project: DesktopProjectConfig) {
@@ -106,5 +112,5 @@ export function withWorkspaceStandards(config:DesktopConnectConfig,workspaceId:s
     return {...config,projects:current.map(project=>matches(project)?{...project,agent:{...project.agent,options:{...project.agent?.options,standards}}}:project)};
   }
   if(!registryEntry)return {...config,projects:current};
-  return {...config,projects:[...current,{workspace_id:workspaceId,name:registryEntry.displayName||workspaceId,agent:{type:'localcore-acp',options:{standards}},platforms:[]}]};
+  return {...config,projects:[...current,{workspace_id:workspaceId,name:registryEntry.displayName||workspaceId,device_id:registryEntry.deviceId,agent:{type:registryEntry.defaultRuntimeId||'localcore-acp',options:{standards,...(registryEntry.path?{work_dir:registryEntry.path}:{})}},platforms:[]}]};
 }

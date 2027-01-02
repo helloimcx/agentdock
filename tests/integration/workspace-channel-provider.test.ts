@@ -455,3 +455,18 @@ test('normal controller, router and provider commands use one asynchronous confi
   assert.equal(await options.getWorkspaceDefaultProviderId?.('fixture'),'changed');
  }finally{await controller.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('SQLite registry-only standards edit preserves effective workspace path and runtime/device identity',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'registry-only-standards-'));
+ const runtime=bootstrapLocalCoreRuntime({userDataPath:dir});
+ try{
+  runtime.store.upsertWorkspaceRegistryEntry({workspaceId:'registry-only',displayName:'Registry only',path:dir,deviceId:'fixture-device',defaultRuntimeId:'hermes'});
+  await runtime.workspaceRouter.updateWorkspaceStandards('registry-only',{enabled:true} as never);
+  const entry=await runtime.workspaceRouter.getWorkspaceRegistryEntry('registry-only');
+  assert.equal(entry.path,dir);assert.equal(entry.defaultRuntimeId,'hermes');assert.equal(entry.deviceId,'fixture-device');
+  const project=await runtime.workspaceRouter.getWorkspaceProject('registry-only');
+  assert.equal(project?.agent.options?.work_dir,dir);
+  assert.equal(project?.agent.type,'hermes');
+ }finally{await runtime.stop();rmSync(dir,{recursive:true,force:true});}
+});

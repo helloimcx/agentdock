@@ -252,6 +252,7 @@ export class PgIdentityStore {
     const workDir = await realpath(input.workDir);
     await checkKeyPath(this.keyFile, workDir);
     return this.store.transaction(async (c) => {
+      await c.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':legacy_runtime_document',0))");
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || $1,1))', [
         'workspace:' + input.workspaceId,
       ]);

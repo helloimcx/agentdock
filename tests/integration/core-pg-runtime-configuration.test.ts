@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync,mkdirSync,rmSync,writeFileSync } from 'node:fs';
+import { mkdtempSync,mkdirSync,rmSync,writeFileSync,linkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PgRuntimeConfigAuthority } from '../../apps/daemon/src/storage/postgres/runtime-config-authority.js';
+import { PgIdentityStore } from '../../apps/daemon/src/storage/postgres/identity-store.js';
 import { PgExecutionStore } from '../../apps/daemon/src/storage/postgres/execution-store.js';
 import { bootstrapLocalCoreRuntime } from '../../apps/daemon/src/kernel/bootstrap.js';
 import { LocalCoreController } from '../../apps/daemon/src/runtime/local-core-controller.js';
@@ -36,15 +37,30 @@ test('real Core controller and router share PG encrypted config and atomic works
   await assert.rejects(authority.save({projects:[project,{...project,name:'duplicate'}]}),/duplicate/i);
   assert.equal((await authority.read()).config.counter,4);
   await assert.rejects(authority.save({projects:[{...project,agent:{type:'hermes',options:{work_dir:root}}}]}),/outside every project/i);
+  await assert.rejects(authority.save({projects:[{...project,agent:{type:'hermes',options:{}}}]}),/outside every project/i);
+  await assert.rejects(authority.save({projects:[{...project,agent:{type:'hermes',options:{cwd:workspace}}}]}),/outside every project/i);
+  const hardlink=join(workspace,'linked-key');linkSync(key,hardlink);
+  await assert.rejects(authority.read(),/private 32-byte file/i);
+  rmSync(hardlink);
+  const nativeDir=join(root,'native-workspace');mkdirSync(nativeDir);
+  const identity=await PgIdentityStore.open(store,key);
+  try{
+   await identity.putProvider({id:'native-provider',name:'native',baseUrl:'http://127.0.0.1:9/v1',model:'fixture',apiKey:'synthetic'},0);
+   await identity.createWorkspace({workspaceId:'native-workspace',displayName:'native-workspace',workDir:nativeDir,providerId:'native-provider',providerRevision:1,allowRead:true});
+   await assert.rejects(authority.save({projects:[project,{name:'native-workspace',agent:{type:'hermes',options:{work_dir:nativeDir}},platforms:[]}]}),/native identity binding/i);
+   assert.equal((await authority.read()).config.counter,4);
+  }finally{identity.close();}
+
   await store.transaction(async c=>{
    await c.query("CREATE FUNCTION fixture_config_rollback() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic config rollback'; END $$");
    await c.query("CREATE TRIGGER fixture_config_rollback BEFORE UPDATE ON legacy_runtime_document FOR EACH ROW EXECUTE FUNCTION fixture_config_rollback()");
   });
   await assert.rejects(authority.save({projects:[{...project,workspace_id:'rollback-project'}]}),/synthetic config rollback/);
-  assert.equal((await authority.listRegistry())[0].workspaceId,'fixture-project');assert.equal((await authority.read()).config.counter,4);
+  assert.ok((await authority.listRegistry()).some(w=>w.workspaceId==='fixture-project'));assert.equal((await authority.read()).config.counter,4);
   await store.transaction(async c=>{await c.query('DROP TRIGGER fixture_config_rollback ON legacy_runtime_document');await c.query('DROP FUNCTION fixture_config_rollback()');});
   await controller.close();controller=undefined;await authority.close();
   await assert.rejects(PgRuntimeConfigAuthority.open(file!,bad,root),/authentication/i);
+  await assert.rejects(PgRuntimeConfigAuthority.open(file!,key,workspace),/base directory/i);
   authority=await PgRuntimeConfigAuthority.open(file!,key,root);
   assert.equal((await authority.read()).config.syntheticSecret,secret);assert.equal((await authority.read()).config.counter,4);
  }finally{await controller?.close();await authority.close();await store.close();rmSync(root,{recursive:true,force:true});}

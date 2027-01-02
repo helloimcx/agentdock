@@ -1,4 +1,4 @@
-import { isAbsolute, resolve } from 'node:path';
+import { effectiveWorkspaceWorkDir } from '../runtime/workspace-project-registry.js';
 import type { DesktopProjectConfig, DesktopProviderConfig, RuntimeConfigState } from '@cc/superai-contracts';
 import type { AgentLaunchConfig, AgentMcpServerConfig } from '@cc/plugin-sdk';
 import {
@@ -111,9 +111,7 @@ export function normalizeMcpServerOptions(input: unknown): AgentMcpServerConfig[
 }
 
 export function toLocalCoreProjectConfig(configState: RuntimeConfigState, project: DesktopProjectConfig): AgentLaunchConfig {
-  const rawWorkDir = String(project.agent?.options?.work_dir || '.').trim() || '.';
-  const configDir = configState.baseDir;
-  const workDir = isAbsolute(rawWorkDir) ? rawWorkDir : resolve(configDir, rawWorkDir);
+  const workDir = effectiveWorkspaceWorkDir(configState.baseDir,project);
   const rawArgs = project.agent?.options?.args;
   const args = Array.isArray(rawArgs)
     ? rawArgs.map((value) => String(value || '')).filter(Boolean)
