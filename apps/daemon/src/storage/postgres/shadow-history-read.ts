@@ -10,7 +10,7 @@ interface ShadowConfig {
   pool: PoolConfig;
 }
 const allowed = new Set(['host','port','database','user','password','schema']);
-async function privateShadowFile(file:string):Promise<Record<string,unknown>> {
+export async function privateShadowFile(file:string):Promise<Record<string,unknown>> {
   const stat=await lstat(file);
   if (!isAbsolute(file) || process.platform==='win32' || !stat.isFile() || stat.nlink!==1 || stat.size>8192 || stat.uid!==process.getuid?.() || (stat.mode&0o077)!==0) throw Error();
   const d:unknown=JSON.parse(await readFile(file,'utf8'));

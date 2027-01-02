@@ -79,3 +79,42 @@ ALTER TABLE shadow_history_rls.threads ENABLE ROW LEVEL SECURITY;
 CREATE POLICY fixture_hide_thread ON shadow_history_rls.threads FOR SELECT TO fixture_shadow_reader USING (id<>convert_to('thread-b','UTF8'));
 GRANT USAGE ON SCHEMA shadow_history_rls TO fixture_shadow_reader;
 GRANT SELECT ON shadow_history_rls.threads,shadow_history_rls.messages TO fixture_shadow_reader;
+
+-- Independent base history for execution import, including one exact final message.
+CREATE SCHEMA shadow_history_execution_fixture;
+REVOKE ALL ON SCHEMA shadow_history_execution_fixture FROM PUBLIC;
+CREATE TABLE shadow_history_execution_fixture.threads (LIKE shadow_history_fixture.threads INCLUDING ALL);
+CREATE TABLE shadow_history_execution_fixture.messages (LIKE shadow_history_fixture.messages INCLUDING ALL);
+INSERT INTO shadow_history_execution_fixture.threads SELECT * FROM shadow_history_fixture.threads;
+INSERT INTO shadow_history_execution_fixture.messages SELECT * FROM shadow_history_fixture.messages;
+INSERT INTO shadow_history_execution_fixture.messages VALUES
+('final-b','thread-b','assistant','exact final','2027-01-02T00:00:00Z','final',0,NULL,NULL,NULL);
+UPDATE shadow_history_execution_fixture.threads SET history_count=1 WHERE id=convert_to('thread-b','UTF8');
+GRANT USAGE ON SCHEMA shadow_history_execution_fixture TO fixture_shadow_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA shadow_history_execution_fixture TO fixture_shadow_reader;
+
+-- Separate read-only execution archive for normalized terminal facts.
+CREATE SCHEMA shadow_execution_fixture;
+REVOKE ALL ON SCHEMA shadow_execution_fixture FROM PUBLIC;
+CREATE TABLE shadow_execution_fixture.runs(id bytea PRIMARY KEY,thread_id bytea,status bytea,started_at bytea,updated_at bytea);
+CREATE TABLE shadow_execution_fixture.agent_tasks(id bytea PRIMARY KEY,workspace_id bytea,device_id bytea,runtime_id bytea,thread_id bytea,run_id bytea,title bytea,prompt bytea,status bytea,created_at bytea,updated_at bytea,queued_at bytea,started_at bytea,completed_at bytea,summary bytea,error bytea,timeline_json bytea,logs_json bytea,artifacts_json bytea,approval_ids_json bytea,metadata_json bytea);
+CREATE TABLE shadow_execution_fixture.run_final_results(run_id bytea PRIMARY KEY,thread_id bytea,content bytea,message_id bytea,updated_at bytea);
+CREATE TABLE shadow_execution_fixture.thread_runtime_revisions(thread_id bytea PRIMARY KEY,revision bigint);
+INSERT INTO shadow_execution_fixture.runs VALUES
+('completed','thread-a','completed','2027-01-01','2027-01-02'),
+('failed','thread-b','failed','2027-01-01','2027-01-02'),
+('completed-b','thread-b','completed','2027-01-01','2027-01-02'),
+('active','thread-a','running','2027-01-01','2027-01-02'),
+('orphan','deleted-thread','completed','2027-01-01','2027-01-02');
+INSERT INTO shadow_execution_fixture.agent_tasks VALUES
+('task-completed','workspace-a','local','claudecode','thread-a','completed','done',NULL,'completed','2027-01-01','2027-01-02',NULL,NULL,'2027-01-02','Done',NULL,'[]','[]','[]','[]','{}'),
+('task-completed-b','workspace-b','local','claudecode','thread-b','completed-b','done',NULL,'completed','2027-01-01','2027-01-02',NULL,NULL,'2027-01-02','Done',NULL,'[]','[]','[]','[]','{}'),
+('task-failed','workspace-b','local','claudecode','thread-b','failed','failed',NULL,'completed','2027-01-01','2027-01-02',NULL,NULL,'2027-01-02',NULL,NULL,'[]','[]','[]','[]','{}'),
+('task-active','workspace-a','local','hermes','thread-a','active','active',NULL,'running','2027-01-01','2027-01-02',NULL,NULL,NULL,NULL,NULL,'[]','[]','[]','[]','{}'),
+('task-orphan','workspace-a','local','hermes','thread-a','absent','orphan',NULL,'completed','2027-01-01','2027-01-02',NULL,NULL,NULL,NULL,NULL,'[]','[]','[]','[]','{}');
+INSERT INTO shadow_execution_fixture.run_final_results VALUES
+('completed','thread-a','not the original final','m0','2027-01-02'),
+('completed-b','thread-b','exact final','final-b','2027-01-02');
+INSERT INTO shadow_execution_fixture.thread_runtime_revisions VALUES ('thread-a',99),('thread-b',3),('deleted-thread',7);
+GRANT USAGE ON SCHEMA shadow_execution_fixture TO fixture_shadow_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA shadow_execution_fixture TO fixture_shadow_reader;
