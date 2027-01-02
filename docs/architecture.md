@@ -174,5 +174,8 @@ Evidence: `tools/agentdock-a11y/src/main/java/com/agentdock/a11y/`, `apps/daemon
 ## Core PG identity pilot
 V4 additive identity tables use owner-only key file with authenticated AES-GCM provider credentials, immutable provider revisions, fixed workspace route and read-only/deny policy. Managed HTTP startup resolves PG identity only; boundary hash and policy gate every native execution. Scoped read-only workspace/provider/security/runtime config projections never contain token or encrypted envelope. Legacy isolated inline config remains available only for unregistered workspaces; existing workspaces with history require explicit migration. No production route, real permission or channel activation.
 
+## Core PG channel pilot
+V5 trusted in-process Lark text admission requires explicit scoped pairing and immutable dedicated native thread. Atomic channel receipt and Core admission, stable message ID replay, blocked slash-command receipt, opt-in queue dispatch. No public webhook or live reply. See [workflow](architecture/core-pg-channel-pilot.html) and [operations](operations/core-pg-channel-pilot.md).
+
 ## Core PG migration acceptance evidence
-The current isolated PG v4 contracts do not constitute production-data migration. See [60-table schema map](migration/core-pg-table-map.md) and [joint recovery and cutover gates](operations/core-pg-migration-readiness.md).
+The current isolated PG v5 contracts do not constitute production-data migration. See [60-table schema map](migration/core-pg-table-map.md) and [joint recovery and cutover gates](operations/core-pg-migration-readiness.md).

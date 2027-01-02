@@ -30,6 +30,7 @@ provider_files:
     - docs/architecture/core-pg-effects-pilot.workflow.json
     - docs/architecture/core-pg-scheduler-pilot.workflow.json
     - docs/architecture/core-pg-identity-pilot.workflow.json
+    - docs/architecture/core-pg-channel-pilot.workflow.json
     - docs/architecture/remote-lac-control.workflow.json
     - docs/architecture/butler-orchestration.workflow.json
   receipt: null
