@@ -89,6 +89,10 @@ export class PgChannelStore {
         [threadId, this.workspaceId],
       );
       if (!r.rowCount) throw Error('Channel thread not found.');
+      if (
+        (await c.query('SELECT 1 FROM automation_monitors WHERE thread_id=$1 LIMIT 1', [threadId])).rowCount
+      )
+        throw Error('Monitor thread cannot bind a channel.');
       // A dedicated thread cannot already contain unrelated messages.
       if (
         (

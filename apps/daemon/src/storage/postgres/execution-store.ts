@@ -8,6 +8,8 @@ import { CORE_EXECUTION_DDL, CORE_EXECUTION_SCHEMA_VERSION } from './execution-s
 import { CORE_EFFECTS_DDL } from './effects-schema.js';
 import { CORE_SCHEDULE_DDL } from './schedule-schema.js';
 import { usageSummaryIn } from './observability-store.js';
+import { CORE_EVENT_MONITOR_DDL } from './event-monitor-schema.js';
+import { monitorDeliveryForRun } from './event-monitor-intent.js';
 import { CORE_OBSERVABILITY_DDL } from './observability-schema.js';
 import { beginMetering, endAttempt, finalizeMetering, markMeteringUnknown } from './observability-facts.js';
 import type { DurableMetering } from '../../agents/pi-durable/protocol.js';
@@ -176,13 +178,18 @@ export class PgExecutionStore {
       }
       const version = (await c.query('SELECT version FROM core_execution_meta WHERE id=1')).rows[0]?.version;
       if (version === CORE_EXECUTION_SCHEMA_VERSION) return;
-      if (![1, 2, 3, 4, 5, 6].includes(version)) throw Error('Unsupported Core PG schema version.');
-      if (version === 1) await c.query(CORE_EFFECTS_DDL);
-      if (version < 3) await c.query(CORE_SCHEDULE_DDL);
-      if (version < 4) await c.query(CORE_IDENTITY_DDL);
-      if (version < 5) await c.query(CORE_CHANNEL_DDL);
-      if (version < 6) await c.query(CORE_CHANNEL_DELIVERY_DDL);
-      await c.query(CORE_OBSERVABILITY_DDL);
+      if (![1, 2, 3, 4, 5, 6, 7].includes(version)) throw Error('Unsupported Core PG schema version.');
+      const migrations = [
+        CORE_EFFECTS_DDL,
+        CORE_SCHEDULE_DDL,
+        CORE_IDENTITY_DDL,
+        CORE_CHANNEL_DDL,
+        CORE_CHANNEL_DELIVERY_DDL,
+        CORE_OBSERVABILITY_DDL,
+        CORE_EVENT_MONITOR_DDL,
+      ];
+      for (let target = version + 1; target <= CORE_EXECUTION_SCHEMA_VERSION; target++)
+        await c.query(migrations[target - 2]);
       await c.query('UPDATE core_execution_meta SET version=$1 WHERE id=1', [CORE_EXECUTION_SCHEMA_VERSION]);
     });
   }
@@ -243,6 +250,13 @@ export class PgExecutionStore {
           [input.requestId, input.threadId],
         );
         if (!receipt.rowCount) throw Error('Channel request requires committed receipt.');
+      }
+      if (input.requestId.startsWith('monitor:')) {
+        const receipt = await c.query(
+          "SELECT 1 FROM automation_monitor_runs e JOIN thread_submissions s ON s.id=e.submission_id WHERE e.request_key=$1 AND s.thread_id=$2 AND e.decision='triggered'",
+          [input.requestId, input.threadId],
+        );
+        if (!receipt.rowCount) throw Error('Monitor request requires committed receipt.');
       }
       return this.admitIn(c, input);
     });
@@ -438,9 +452,10 @@ export class PgExecutionStore {
       await finalizeMetering(c, row.run_id, row.thread_id, row.claim_epoch, metering);
       const scheduled = await scheduleDeliveryForRun(c, row.run_id, content);
       const channel = await channelDeliveryForRun(c, row.run_id, content, msg.id);
-      if ([scheduled, channel, delivery].filter(Boolean).length > 1)
+      const monitor = await monitorDeliveryForRun(c, row.run_id, content, msg.id);
+      if ([scheduled, channel, monitor, delivery].filter(Boolean).length > 1)
         throw Error('Delivery is already bound.');
-      const intent = scheduled || channel || delivery;
+      const intent = scheduled || channel || monitor || delivery;
       if (intent) await enqueueDelivery(c, intent, false, row.run_id);
       await this.bump(c, row.thread_id);
       return msg;
@@ -523,16 +538,18 @@ export class PgExecutionStore {
     boundaryFingerprint: string,
     includeScheduled = false,
     includeChannel = false,
+    includeMonitor = false,
   ): Promise<PgSubmission | undefined> {
     const result = await this.pool.query<SubmissionRow>(
       `SELECT s.* FROM thread_submissions s JOIN threads t ON t.id=s.thread_id
        WHERE t.workspace_id=$1 AND s.status='pending' AND s.payload_json::jsonb->>'boundaryFingerprint'=$2
        AND ($3::boolean OR NOT EXISTS(SELECT 1 FROM pg_schedule_slots p WHERE p.submission_id=s.id))
        AND ($4::boolean OR NOT EXISTS(SELECT 1 FROM channel_message_admissions m WHERE m.submission_id=s.id))
+       AND ($5::boolean OR NOT EXISTS(SELECT 1 FROM automation_monitor_runs e WHERE e.submission_id=s.id))
        AND NOT EXISTS (SELECT 1 FROM thread_submissions p WHERE p.thread_id=s.thread_id
         AND (p.status IN ('running','dispatching','unknown') OR (p.status='pending' AND p.admission_seq<s.admission_seq)))
        ORDER BY s.admission_seq LIMIT 1`,
-      [workspaceId, boundaryFingerprint, includeScheduled, includeChannel],
+      [workspaceId, boundaryFingerprint, includeScheduled, includeChannel, includeMonitor],
     );
     return result.rows[0] ? submission(result.rows[0]) : undefined;
   }

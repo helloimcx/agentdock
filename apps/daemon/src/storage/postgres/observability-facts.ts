@@ -121,17 +121,20 @@ async function recordCostIn(
     await c.query(
       `SELECT
     (SELECT d.owner_kind FROM pg_schedule_slots s JOIN pg_schedule_definitions d ON d.id=s.definition_id WHERE s.acp_run_id=$1) AS schedule_kind,
+    (SELECT e.id FROM automation_monitor_runs e WHERE e.acp_run_id=$1) AS monitor_event,
     (SELECT m.chat_id FROM channel_message_admissions m JOIN thread_submissions s ON s.id=m.submission_id WHERE s.run_id=$1) AS chat_id`,
       [runId],
     )
   ).rows[0];
-  const source = origin.chat_id
-    ? 'external'
-    : origin.schedule_kind === 'scheduler'
-      ? 'cron'
-      : origin.schedule_kind === 'automation'
-        ? 'automation'
-        : 'manual';
+  const source = origin.monitor_event
+    ? 'monitor'
+    : origin.chat_id
+      ? 'external'
+      : origin.schedule_kind === 'scheduler'
+        ? 'cron'
+        : origin.schedule_kind === 'automation'
+          ? 'automation'
+          : 'manual';
   await c.query(
     `INSERT INTO cost_events(id,workspace_id,thread_id,run_id,agent_type,provider_id,model_id,source_kind,source_id,channel_id,tokens_in,tokens_out,tokens_cache,tokens_total,usage_status,cost_usd)
     SELECT $1,$2,$3,$4,'pi-durable',$5,$6,$16,$7,$17,$8,$9,$10,$11,$12,

@@ -6,6 +6,7 @@ import type {
   DeliveryAudit,
   DeliveryReconcileInput,
 } from '@cc/superai-contracts';
+import { monitorDeliveryForRun } from './event-monitor-intent.js';
 import { channelDeliveryForRun } from './channel-delivery-intent.js';
 import { canonicalSubmissionJson } from '../../acp/store/submission-store.js';
 import { redactSecrets } from '../../acp/store/utils.js';
@@ -71,6 +72,8 @@ async function validateIntent(c: PoolClient, input: DeliveryIntent) {
   )
     throw Error('Delivery must reference the exact final result.');
   await validateChannelOwner(c, input, result.content, result.message_id);
+  const monitor = await monitorDeliveryForRun(c, input.acpRunId, result.content, result.message_id);
+  if (monitor && !equal(monitor, input)) throw Error('Monitor delivery owner or source mismatch.');
 }
 async function validateChannelOwner(
   c: PoolClient,
@@ -249,12 +252,12 @@ export class PgDeliveryOutboxStore {
     await bump(c, row.thread_id);
     return projectDelivery(row);
   }
-  async recover(workspaceId?: string, scheduleOnly = false, channelInstanceId?: string) {
+  async recover(workspaceId?: string, scheduleOnly = false, channelInstanceId?: string, monitorOnly = false) {
     return this.store.transaction(async (c) => {
       const rows = (
         await c.query(
-          "SELECT id,attempt FROM delivery_outbox WHERE status='sending' AND lease_until<=clock_timestamp() AND ($1::text IS NULL OR workspace_id=$1) AND (NOT $2::boolean OR (intent_json->>'platform'='local' AND EXISTS(SELECT 1 FROM pg_schedule_slots s WHERE s.acp_run_id=delivery_outbox.acp_run_id))) AND ($3::text IS NULL OR (owner_kind='channel' AND intent_json->'route'->>'instanceId'=$3)) FOR UPDATE SKIP LOCKED",
-          [workspaceId ?? null, scheduleOnly, channelInstanceId ?? null],
+          "SELECT id,attempt FROM delivery_outbox WHERE status='sending' AND lease_until<=clock_timestamp() AND ($1::text IS NULL OR workspace_id=$1) AND (NOT $2::boolean OR (intent_json->>'platform'='local' AND EXISTS(SELECT 1 FROM pg_schedule_slots s WHERE s.acp_run_id=delivery_outbox.acp_run_id))) AND ($3::text IS NULL OR (owner_kind='channel' AND intent_json->'route'->>'instanceId'=$3)) AND (NOT $4::boolean OR (intent_json->>'platform'='local' AND EXISTS(SELECT 1 FROM automation_monitor_runs m WHERE m.acp_run_id=delivery_outbox.acp_run_id))) FOR UPDATE SKIP LOCKED",
+          [workspaceId ?? null, scheduleOnly, channelInstanceId ?? null, monitorOnly],
         )
       ).rows;
       const result: DeliveryRecord[] = [];

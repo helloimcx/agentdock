@@ -1940,8 +1940,8 @@
     {
       "source": "automation_monitors",
       "domain": "automation",
-      "classification": "not_implemented",
-      "target": "automation_monitors (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "automation_monitors",
       "sourceColumns": [
         {
           "name": "id",
@@ -2069,8 +2069,8 @@
     {
       "source": "automation_monitor_runs",
       "domain": "automation",
-      "classification": "not_implemented",
-      "target": "automation_monitor_runs (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "automation_monitor_runs",
       "sourceColumns": [
         {
           "name": "id",

@@ -67,6 +67,7 @@ export class PgThreadApi {
     private readonly config: DurableConfig,
     private readonly includeScheduled = false,
     private readonly includeChannel = false,
+    private readonly includeMonitor = false,
   ) {}
   private scope(workspaceId: string) {
     if (workspaceId !== this.config.workspaceId) throw new PgPilotNotFound('Workspace not found.');
@@ -99,6 +100,7 @@ export class PgThreadApi {
       options.requestId.length > 512 ||
       options.requestId.startsWith('schedule:') ||
       options.requestId.startsWith('channel:') ||
+      options.requestId.startsWith('monitor:') ||
       !content.trim() ||
       content.length > 1000000
     )
@@ -168,6 +170,7 @@ export class PgThreadApi {
       pilotBoundary(this.config),
       this.includeScheduled,
       this.includeChannel,
+      this.includeMonitor,
     );
     if (next) await this.pilot.run(next.threadId, next.requestId, next.prompt, this.config);
   }

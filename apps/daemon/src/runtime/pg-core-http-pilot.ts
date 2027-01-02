@@ -6,6 +6,9 @@ import type { DurableConfig } from '../agents/pi-durable/protocol.js';
 import { PgPiExecutionPilot, pilotBoundary } from '../storage/postgres/pi-execution-pilot.js';
 import { PgObservabilityStore } from '../storage/postgres/observability-store.js';
 import { registerPgObservabilityReads } from './pg-observability-routes.js';
+import { PgEventMonitorWorker } from './pg-event-monitor-worker.js';
+import { registerPgMonitorReads } from './pg-event-monitor-routes.js';
+import type { TrustedMonitorEvent } from '../storage/postgres/event-monitor-store.js';
 import { PgChannelDeliveryWorker, type PgChannelDeliveryOptions } from './pg-channel-delivery-worker.js';
 import { PgChannelStore } from '../storage/postgres/channel-store.js';
 import { admitTrustedLarkText } from './pg-lark-ingress.js';
@@ -29,6 +32,7 @@ interface PgHttpBase {
   port?: number;
   enableSchedulePilot?: boolean;
   enableChannelPilot?: boolean;
+  enableMonitorPilot?: boolean;
   privateStartupFile?: string;
   recover?: Array<{ threadId: string; submissionId: string }>;
 }
@@ -157,6 +161,9 @@ export class PgCoreHttpPilot {
   private scheduleTimer?: NodeJS.Timeout;
   private readonly schedule?: PgScheduleWorker;
   private readonly channels?: PgChannelStore;
+  private readonly monitor?: PgEventMonitorWorker;
+  private monitorTimer?: NodeJS.Timeout;
+  private monitorTask?: Promise<void>;
   private readonly channelDelivery?: PgChannelDeliveryWorker;
   private channelTimer?: NodeJS.Timeout;
   private channelTask?: Promise<void>;
@@ -193,6 +200,14 @@ export class PgCoreHttpPilot {
         pilotBoundary(options.config),
       );
       registerPgScheduleReads(this.handlers, this.schedule.schedules, options.config.workspaceId);
+    }
+    if (options.enableMonitorPilot === true) {
+      this.monitor = new PgEventMonitorWorker(
+        pilot.store,
+        options.config.workspaceId,
+        pilotBoundary(options.config),
+      );
+      registerPgMonitorReads(this.handlers, this.monitor.monitors, options.config.workspaceId);
     }
     this.handlers.set('thread.runtime.snapshot', async (route, _req, res) => {
       json(res, 200, await api.snapshot((route as { threadId: string }).threadId));
@@ -233,7 +248,19 @@ export class PgCoreHttpPilot {
           });
     }, 500);
   }
+  private startMonitor() {
+    if (!this.monitor) return;
+    this.monitorTimer = setInterval(() => {
+      if (!this.closing && !this.monitorTask)
+        this.monitorTask = this.monitor!.poll()
+          .catch(() => {})
+          .finally(() => {
+            this.monitorTask = undefined;
+          });
+    }, 250);
+  }
   private startDispatch() {
+    this.startMonitor();
     this.startChannelDelivery();
     this.timer = setInterval(() => {
       if (!this.closing && !this.task)
@@ -270,8 +297,8 @@ export class PgCoreHttpPilot {
         if (location !== '..' && !location.startsWith('../') && !isAbsolute(location))
           throw Error('Private startup file must be outside workspace.');
       }
-      if (owned.enableChannelPilot && !owned.identity)
-        throw Error('Channel pilot requires managed identity.');
+      if ((owned.enableChannelPilot || owned.enableMonitorPilot) && !owned.identity)
+        throw Error('Channel/monitor pilot requires managed identity.');
       await pilot.validateRuntimeBoundary(owned.config);
       for (const entry of owned.recover ?? []) {
         if (!(await pilot.recoverExpired(entry.submissionId, entry.threadId, owned.config)))
@@ -289,6 +316,7 @@ export class PgCoreHttpPilot {
         owned.config,
         owned.enableSchedulePilot === true,
         owned.enableChannelPilot === true,
+        owned.enableMonitorPilot === true,
       ),
       delivery,
     );
@@ -312,6 +340,12 @@ export class PgCoreHttpPilot {
     if (this.closing || !this.channels) throw Error('Channel pilot disabled.');
     await this.checkAccess();
     return admitTrustedLarkText(this.channels, instanceId, event);
+  }
+  /** Trusted in-process connector contract; no public webhook. */
+  async admitMonitorEvent(sourceId: string, event: TrustedMonitorEvent) {
+    if (this.closing || !this.monitor) throw Error('Monitor pilot disabled.');
+    await this.checkAccess();
+    return this.monitor.monitors.ingest(sourceId, event);
   }
   get baseUrl() {
     return `http://127.0.0.1:${(this.server.address() as { port: number }).port}/api/local/v1`;
@@ -346,6 +380,7 @@ export class PgCoreHttpPilot {
     clearInterval(this.timer);
     clearInterval(this.scheduleTimer);
     clearInterval(this.channelTimer);
+    clearInterval(this.monitorTimer);
     for (const close of this.watches) close();
     await new Promise<void>((resolve) => {
       this.server.close(() => resolve());
@@ -354,6 +389,7 @@ export class PgCoreHttpPilot {
     await this.task;
     await this.scheduleTask;
     await this.channelTask;
+    await this.monitorTask;
     await this.pilot.close();
   }
 }
