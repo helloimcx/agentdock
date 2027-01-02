@@ -1,0 +1,29 @@
+{
+  "date": "2027-01-02",
+  "scope": "synthetic fixtures only; no production business row was read or exported",
+  "sourcePostgresMajorMinor": "17.11",
+  "targetPostgresMajorMinor": "17.12",
+  "coreSchemaVersion": 3,
+  "schemas": 2,
+  "tables": 26,
+  "rows": 114,
+  "sequences": 2,
+  "archiveBytes": 79997,
+  "singleExportedSnapshot": true,
+  "checks": {
+    "sourceFingerprintStable": true,
+    "offHostCatalogColumnsConstraintsIndexesMatched": true,
+    "offHostAllTableCountsAndRowHashesMatched": true,
+    "offHostSequenceStateMatched": true,
+    "networkDisabledAndNoPublishedPorts": true,
+    "ownSchemaReadAndCrossSchemaDeny": true,
+    "ephemeralOffHostContainerRemoved": true,
+    "separateLocalRestoreApplicationBoot": true,
+    "completedRunLocalReceiptAndConversationBindingRecovered": true,
+    "noSQLiteFallback": true,
+    "productionDataMigration": false,
+    "productionFailover": false,
+    "miniNoLoginBoot": false
+  },
+  "notes": "Off-host database recovery and local application recovery are distinct gates. No live model invocation or external delivery during restore. Full-size recovery, RPO/RTO and Mini headless startup remain unvalidated."
+}
