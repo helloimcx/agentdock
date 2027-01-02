@@ -27,9 +27,11 @@ import { ChannelService } from './channel-service.js';
 import { ExternalService } from './external-service.js';
 import { runDeploymentDiagnostics } from './deployment-diagnostics.js';
 import { ButlerService } from '../butler/butler-service.js';
+import type { ModelProviderAuthority } from '../storage/model-provider-authority.js';
 
 export class LocalCoreController extends EventEmitter {
   readonly store: LocalCoreAcpStore;
+  readonly providerAuthority:ModelProviderAuthority;
   readonly workspaceRouter: WorkspaceRouter;
   readonly knowledgeProvider: KnowledgeRuntime;
   readonly channelService: ChannelService;
@@ -63,9 +65,11 @@ export class LocalCoreController extends EventEmitter {
     });
     this.state = this.runtime.state;
     this.store = this.runtime.store;
+    this.providerAuthority=this.runtime.providerAuthority;
     this.kernel = this.runtime.kernel;
     this.costService = this.runtime.costService || new CostService({
       store: this.store,
+      providerAuthority:this.providerAuthority,
       eventBus: this.kernel.context.bus,
       log: (message) => this.handleLog(message),
     });
@@ -90,6 +94,7 @@ export class LocalCoreController extends EventEmitter {
       {
         readRuntimeConfig: () => this.readRuntimeConfig(),
         saveRuntimeConfig: (config) => this.saveRuntimeConfig(config),
+        providerAuthority:this.providerAuthority,
       },
       userDataPath,
     );

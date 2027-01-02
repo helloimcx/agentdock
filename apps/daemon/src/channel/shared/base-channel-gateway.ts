@@ -188,7 +188,7 @@ export abstract class BaseChannelGateway<
           input.agentType,
           input.platform,
         ),
-        ...createProviderCommandOptions(options.store,(workspaceId)=>options.getWorkspaceRouter().getWorkspaceDefaultProviderId(workspaceId)),
+        ...createProviderCommandOptions(options.store,(workspaceId)=>options.getWorkspaceRouter().getWorkspaceDefaultProviderId(workspaceId),{list:()=>options.getWorkspaceRouter().listModelProviders(),get:(id)=>options.getWorkspaceRouter().getModelProvider(id)}),
         log: options.log,
       },
     });

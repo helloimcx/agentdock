@@ -60,6 +60,7 @@ type LocalCoreAcpBackendOptions = {
   scheduler: SchedulerHandlers;
   getAgentTypes?: () => string[];
   getWorkspaceDefaultProviderId?: (workspaceId:string)=>Promise<string>;
+  providerAuthority?:import("../storage/model-provider-authority.js").ModelProviderAuthority;
   executeMesh?: (input: { nodeId: string; capability: string; args: Record<string, unknown>; timeoutMs?: number; signal?: AbortSignal }) => Promise<any>;
   log?: (message: string) => void;
 };
@@ -247,7 +248,7 @@ export class LocalCoreAcpBackend {
           });
         },
 
-        ...createProviderCommandOptions(this.options.store,options.getWorkspaceDefaultProviderId),
+        ...createProviderCommandOptions(this.options.store,options.getWorkspaceDefaultProviderId,options.providerAuthority),
         log: options.log,
 
       },

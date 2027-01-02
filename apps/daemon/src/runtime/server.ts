@@ -56,6 +56,7 @@ import { registerCostHandlers } from './handlers/cost-handler.js';
 import { ManagedSkillCatalog } from './managed-skill-catalog.js';
 import { registerCapabilitiesHandlers } from './handlers/capabilities-handler.js';
 import { registerProviderHandlers } from './handlers/provider-handler.js';
+import { coreProviderAuthority,type ModelProviderAuthority } from '../storage/model-provider-authority.js';
 import { registerChannelHandlers } from './handlers/channel-handler.js';
 import { registerExternalHandlers } from './handlers/external-handler.js';
 import { CostService } from '../cost/cost-service.js';
@@ -102,6 +103,7 @@ export interface LocalAiCoreServerBindings {
   readonly decisionLogService?: DecisionLogService;
   readonly costService?: CostService;
   readonly store: LocalCoreAcpStore;
+  readonly providerAuthority?:ModelProviderAuthority;
   readonly runtimeDetection: RuntimeDetectionService;
   readonly kernel: LocalCoreKernel;
   readonly errorReporter: LocalCoreErrorReporter;
@@ -218,10 +220,10 @@ export class LocalAiCoreServer {
     });
     registerTraceHandlers(this.handlers, b.store);
     const costEventBus = b.kernel?.context?.bus || { emit: () => {}, on: () => () => {} };
-    const costService = b.costService || new CostService({ store: b.store, eventBus: costEventBus as any });
+    const costService = b.costService || new CostService({ store: b.store, eventBus: costEventBus as any,providerAuthority:b.providerAuthority });
     registerCostHandlers(this.handlers, costService);
     registerCapabilitiesHandlers(this.handlers, b.kernel);
-    registerProviderHandlers(this.handlers, b.store);
+    registerProviderHandlers(this.handlers,coreProviderAuthority(b.store,b.providerAuthority));
     registerChannelHandlers(this.handlers, b.channelService);
     registerExternalHandlers(this.handlers, b.externalService, (runId, res) => this.attachExternalRunSseClient(runId, res));
     registerStandardsHandlers(this.handlers, b.standardsService || new StandardsService(), b.workspaceRouter);

@@ -22,8 +22,8 @@ export type ThreadCommandChannelContext = {
 };
 
 export type ProviderCommandStoreLike = {
-  listModelProviders(): DesktopModelProvider[];
-  getModelProvider(providerId: string): DesktopModelProvider | undefined;
+  listModelProviders(): DesktopModelProvider[]|Promise<DesktopModelProvider[]>;
+  getModelProvider(providerId: string): DesktopModelProvider | undefined | Promise<DesktopModelProvider|undefined>;
   readRuntimeConfig(): RuntimeConfigState;
   getPlatformThreadBinding(
     workspaceId: string,
@@ -264,13 +264,13 @@ export class ThreadCommandService {
     const channelProviderId = binding?.preferred_provider_id || '';
     const currentProviderId = channelProviderId || defaultProviderId;
     const currentProvider = currentProviderId && this.options.getModelProvider
-      ? this.options.getModelProvider(currentProviderId)
+      ? await this.options.getModelProvider(currentProviderId)
       : undefined;
     const defaultProvider = defaultProviderId && this.options.getModelProvider
-      ? this.options.getModelProvider(defaultProviderId)
+      ? await this.options.getModelProvider(defaultProviderId)
       : undefined;
     const availableProviders = this.options.listModelProviders
-      ? this.options.listModelProviders()
+      ? await this.options.listModelProviders()
       : (currentProvider ? [currentProvider] : []);
     return {
       defaultProviderId,
@@ -472,13 +472,13 @@ export class ThreadCommandService {
   }
 }
 
-export function createProviderCommandOptions(store: ProviderCommandStoreLike, getDefault?: (workspaceId:string)=>string|Promise<string>): Pick<
+export function createProviderCommandOptions(store: ProviderCommandStoreLike, getDefault?: (workspaceId:string)=>string|Promise<string>, providers?: {list():Promise<DesktopModelProvider[]>;get(id:string):Promise<DesktopModelProvider|undefined>}): Pick<
   ThreadCommandServiceOptions,
   'listModelProviders' | 'getModelProvider' | 'getWorkspaceDefaultProviderId' | 'getChannelBinding' | 'setChannelPreferredProvider'
 > {
   return {
-    listModelProviders: () => store.listModelProviders(),
-    getModelProvider: (providerId) => store.getModelProvider(providerId),
+    listModelProviders: () => providers?providers.list():store.listModelProviders(),
+    getModelProvider: (providerId) => providers?providers.get(providerId):store.getModelProvider(providerId),
     // Runtime config projects match by either stable workspace_id or display name,
     // unlike projectWorkspaceId() which only handles the stable id.
     getWorkspaceDefaultProviderId: getDefault??((workspaceId) => {

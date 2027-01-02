@@ -25,6 +25,7 @@ import type {
 import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
 import { openProductionCoreStore } from '../storage/production-core-storage.js';
 import { sqliteRuntimeConfigAuthority, type RuntimeConfigAuthority } from '../storage/runtime-config-authority.js';
+import { sqliteModelProviderAuthority,type ModelProviderAuthority } from '../storage/model-provider-authority.js';
 import { assertProductionCoreDirectory, selectProductionCoreStorage } from '../storage/production-core-mode.js';
 import { LocalCoreCapabilityRegistry } from './capability-registry.js';
 
@@ -68,6 +69,7 @@ export interface LocalCoreRuntimeBootstrap {
   state: LocalCoreRuntimeState;
   store: LocalCoreAcpStore;
   configurationAuthority:RuntimeConfigAuthority;
+  providerAuthority:ModelProviderAuthority;
   agentRuntimes: AgentRuntime[];
   channelRuntimes: ChannelRuntime[];
   channelRuntime: ChannelRuntime;
@@ -211,6 +213,7 @@ export function bootstrapLocalCoreRuntime(options: {
   localCoreBase?: string;
   log?: (message: string) => void;
   configurationAuthority?:RuntimeConfigAuthority;
+  providerAuthority?:ModelProviderAuthority;
 }): LocalCoreRuntimeBootstrap {
   const storage = selectProductionCoreStorage();
   assertProductionCoreDirectory(options.userDataPath);
@@ -227,6 +230,7 @@ export function bootstrapLocalCoreRuntime(options: {
   });
   const store = openProductionCoreStore(options.userDataPath, storage);
   const configurationAuthority=options.configurationAuthority??sqliteRuntimeConfigAuthority(store);
+  const providerAuthority=options.providerAuthority??sqliteModelProviderAuthority(store);
   const localCoreAgentPlugin = kernel.plugins.get('builtin.agent-localcore-acp');
   if (!isAgentPlugin(localCoreAgentPlugin)) {
     throw new Error('Missing built-in LocalCore ACP agent plugin.');
@@ -298,6 +302,7 @@ export function bootstrapLocalCoreRuntime(options: {
   const knowledgeAttachments = knowledgeRuntime.attachments as ThreadKnowledgeAttachmentStore;
   const costService = new CostService({
     store,
+    providerAuthority,
     eventBus: kernel.context.bus,
     log: options.log,
   });
@@ -308,6 +313,7 @@ export function bootstrapLocalCoreRuntime(options: {
     localCoreBase: options.localCoreBase,
     readRuntimeConfig: () => configurationAuthority.read(),
     configurationAuthority,
+    providerAuthority,
     getCapabilities: () => kernel.getCapabilitySnapshot(),
     getAgentRuntimes: () => agentRuntimes,
     eventBus: kernel.context.bus,
@@ -409,6 +415,7 @@ export function bootstrapLocalCoreRuntime(options: {
     state,
     store,
     configurationAuthority,
+    providerAuthority,
     agentRuntimes,
     channelRuntimes,
     channelRuntime,

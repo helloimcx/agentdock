@@ -135,7 +135,7 @@ export class LocalCoreAcpPiDurableRuntime {
         sourceId: usageSourceId,
         usage,
       });
-      if (this.deps.costService) this.deps.costService.recordUsage(eventPayload);
+      if (this.deps.costService) await this.deps.costService.recordUsageWithProvider(eventPayload);
       else this.deps.store.cost.recordCostEvent(eventPayload);
     }
     // A done result with no assistant text is a silent agent failure; throwing

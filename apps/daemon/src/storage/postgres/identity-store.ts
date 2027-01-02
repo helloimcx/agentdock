@@ -15,13 +15,13 @@ import { canonicalSubmissionJson } from '../../acp/store/submission-store.js';
 import type { PgEffectsPort } from './effects-port.js';
 
 type ProviderInput = { id: string; name: string; baseUrl: string; model: string; apiKey: string };
-type ProviderRow = {
+export type ProviderRow = {
   id: string;
   revision: number;
   name: string;
   base_url: string;
   model: string;
-  envelope: Envelope;
+  envelope: Envelope & { format?:string };
   created_at: Date;
 };
 type Envelope = { nonce: string; tag: string; ciphertext: string };
@@ -63,12 +63,12 @@ function validateProvider(p: ProviderInput) {
   if (u.protocol !== 'https:' && !(u.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(u.hostname)))
     throw Error('Require HTTPS or fixture loopback HTTP.');
 }
-async function privateKey(file: string) {
+export async function readPgIdentityKey(file: string) {
   if (!isAbsolute(file)) throw Error('Require absolute private key path.');
   const fd = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const st = await fd.stat();
-    if (!st.isFile() || st.size !== 32 || (st.mode & 0o077) !== 0 || st.uid !== process.getuid?.())
+    if (!st.isFile() || st.nlink!==1 || st.size !== 32 || (st.mode & 0o077) !== 0 || st.uid !== process.getuid?.())
       throw Error('Invalid private identity key.');
     const key = await fd.readFile();
     if (key.length !== 32) throw Error('Invalid private identity key length.');
@@ -96,10 +96,10 @@ function aad(p: Pick<ProviderRow, 'id' | 'revision' | 'name' | 'base_url' | 'mod
     }),
   );
 }
-function encrypt(key: Buffer, row: Omit<ProviderRow, 'envelope' | 'created_at'>, secret: string): Envelope {
+function encrypt(key: Buffer, row: Omit<ProviderRow, 'envelope' | 'created_at'>, secret: string, format?:string): Envelope {
   const nonce = randomBytes(12),
     cipher = createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(aad(row));
+  cipher.setAAD(format===undefined?aad(row):Buffer.concat([aad(row),Buffer.from(":"+format)]));
   const encrypted = Buffer.concat([cipher.update(secret, 'utf8'), cipher.final()]);
   return {
     nonce: nonce.toString('base64'),
@@ -107,19 +107,33 @@ function encrypt(key: Buffer, row: Omit<ProviderRow, 'envelope' | 'created_at'>,
     ciphertext: encrypted.toString('base64'),
   };
 }
-function decrypt(key: Buffer, row: ProviderRow) {
+function decryptPlaintext(key: Buffer,row:ProviderRow) {
   try {
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(row.envelope.nonce, 'base64'));
-    decipher.setAAD(aad(row));
-    decipher.setAuthTag(Buffer.from(row.envelope.tag, 'base64'));
-    return Buffer.concat([
-      decipher.update(Buffer.from(row.envelope.ciphertext, 'base64')),
-      decipher.final(),
-    ]).toString('utf8');
-  } catch {
-    throw Error('Provider credential authentication failed.');
-  }
+    const decipher=createDecipheriv('aes-256-gcm',key,Buffer.from(row.envelope.nonce,'base64'));
+    decipher.setAAD(row.envelope.format===undefined?aad(row):Buffer.concat([aad(row),Buffer.from(":"+row.envelope.format)]));
+    decipher.setAuthTag(Buffer.from(row.envelope.tag,'base64'));
+    return Buffer.concat([decipher.update(Buffer.from(row.envelope.ciphertext,'base64')),decipher.final()]).toString('utf8');
+  } catch {throw Error('Provider credential authentication failed.');}
 }
+export function sealModelProviderDocument(key:Buffer,row:Omit<ProviderRow,'envelope'|'created_at'>,value:DesktopModelProvider){
+  return {...encrypt(key,row,JSON.stringify(value),'desktop-provider-v1'),format:'desktop-provider-v1'};
+}
+export function openModelProviderDocument(key:Buffer,row:ProviderRow):DesktopModelProvider{
+  const value=decryptPlaintext(key,row);
+  if(row.envelope.format===undefined)return {id:row.id,name:row.name,base_url:row.base_url,model:row.model,api_key:value||undefined,models:[],env:{},createdAt:row.created_at.toISOString(),updatedAt:row.created_at.toISOString()};
+  if(row.envelope.format!=='desktop-provider-v1')throw Error('Unknown provider document format.');
+  try{
+    const p=JSON.parse(value) as DesktopModelProvider;
+    if(p.id!==row.id||p.name!==row.name||(p.base_url||'')!==row.base_url||(p.model||'')!==row.model)throw Error('mismatch');
+    return p;
+  }catch{throw Error('Provider document authentication failed.');}
+}
+function decrypt(key:Buffer,row:ProviderRow){
+ const p=openModelProviderDocument(key,row);
+ validateProvider({id:row.id,name:row.name,baseUrl:row.base_url,model:row.model,apiKey:p.api_key||''});
+ return p.api_key!;
+}
+
 function publicProvider(row: ProviderRow): DesktopModelProvider & { revision: number; hasCredential: true } {
   return {
     id: row.id,
@@ -175,6 +189,12 @@ export async function checkManagedBoundary(c: PoolClient, config: DurableConfig)
   )
     throw Error('Managed workspace runtime boundary or security policy mismatch.');
 }
+export async function initializeIdentityKey(c:PoolClient,key:Buffer,keyFile:string){
+ const keyId=createHash('sha256').update(key).digest('hex'),keyPath=await realpath(keyFile);
+ for(const row of (await c.query('SELECT path FROM workspace_registry')).rows)ensureOutside(keyPath,row.path);
+ await c.query('INSERT INTO pg_identity_meta VALUES(1,$1) ON CONFLICT DO NOTHING',[keyId]);
+ if((await c.query('SELECT key_id FROM pg_identity_meta WHERE id=1')).rows[0]?.key_id!==keyId)throw Error('Identity key mismatch.');
+}
 export class PgIdentityStore {
   private closed = false;
   private constructor(
@@ -186,17 +206,9 @@ export class PgIdentityStore {
     if (this.closed) throw Error('Identity store closed.');
   }
   static async open(store: PgEffectsPort, keyFile: string) {
-    const key = await privateKey(keyFile);
+    const key = await readPgIdentityKey(keyFile);
     try {
-      const keyId = createHash('sha256').update(key).digest('hex');
-      await store.transaction(async (c) => {
-        const keyPath = await realpath(keyFile);
-        for (const row of (await c.query('SELECT path FROM workspace_registry')).rows)
-          ensureOutside(keyPath, row.path);
-        await c.query('INSERT INTO pg_identity_meta VALUES(1,$1) ON CONFLICT DO NOTHING', [keyId]);
-        if ((await c.query('SELECT key_id FROM pg_identity_meta WHERE id=1')).rows[0]?.key_id !== keyId)
-          throw Error('Identity key mismatch.');
-      });
+      await store.transaction(c=>initializeIdentityKey(c,key,keyFile));
       return new PgIdentityStore(store, key, keyFile);
     } catch (e) {
       key.fill(0);
@@ -213,6 +225,8 @@ export class PgIdentityStore {
     if (!Number.isInteger(expectedRevision) || expectedRevision < 0)
       throw Error('Invalid provider revision.');
     return this.store.transaction(async (c) => {
+      await c.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':provider_authority',1))");
+      if((await c.query("SELECT to_regclass('core_provider_heads') AS heads")).rows[0]?.heads)throw Error('Provider authority is active; use the Core provider repository.');
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || $1,1))', [
         'provider:' + input.id,
       ]);
@@ -253,6 +267,7 @@ export class PgIdentityStore {
     await checkKeyPath(this.keyFile, workDir);
     return this.store.transaction(async (c) => {
       await c.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':legacy_runtime_document',0))");
+      await c.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':provider_authority',1))");
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || $1,1))', [
         'workspace:' + input.workspaceId,
       ]);
@@ -263,6 +278,10 @@ export class PgIdentityStore {
         (await c.query('SELECT 1 FROM threads WHERE workspace_id=$1 LIMIT 1', [input.workspaceId])).rowCount
       )
         throw Error('Existing workspace history requires explicit migration.');
+      if((await c.query("SELECT to_regclass('core_provider_heads') AS heads")).rows[0]?.heads){
+        const head=(await c.query('SELECT deleted FROM core_provider_heads WHERE id=$1',[input.providerId])).rows[0];
+        if(!head||head.deleted)throw Error('Provider is no longer available for new workspace binding.');
+      }
       const p = await provider(c, input.providerId, input.providerRevision),
         config = makeConfig(input.workspaceId, workDir, p, decrypt(this.key, p));
       await c.query('INSERT INTO workspace_registry(id,display_name,path) VALUES($1,$2,$3)', [
