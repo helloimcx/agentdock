@@ -19,3 +19,9 @@ CREATE TABLE pg_schedule_slots (
   UNIQUE(definition_id,slot_at)
 );
 `;
+
+/** v9: retain an invalid legacy definition, but remove it from the due queue with a durable reason. */
+export const CORE_SCHEDULE_QUARANTINE_DDL = `
+ALTER TABLE pg_schedule_definitions ADD COLUMN blocked_reason text;
+ALTER TABLE pg_schedule_definitions ADD CONSTRAINT pg_schedule_blocked_not_due CHECK(blocked_reason IS NULL OR next_at IS NULL);
+`;

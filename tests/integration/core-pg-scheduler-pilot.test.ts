@@ -15,6 +15,7 @@ import { createServer } from 'node:http';
 import type { AutomationCreateInput, AutomationActivation } from '@cc/superai-contracts';
 import type { DurableConfig } from '../../apps/daemon/src/agents/pi-durable/protocol.js';
 import { PgExecutionStore } from '../../apps/daemon/src/storage/postgres/execution-store.js';
+import { PgChannelStore } from '../../apps/daemon/src/storage/postgres/channel-store.js';
 import { PgScheduleStore } from '../../apps/daemon/src/storage/postgres/schedule-store.js';
 import {
   PgPiExecutionPilot,
@@ -353,3 +354,97 @@ test(
     }
   },
 );
+
+// The channel binding and schedule definitions share one thread ownership boundary.
+async function scheduleChannelFixture(store: PgExecutionStore, workspaceId: string) {
+  const path = mkdtempSync(join(tmpdir(), 'pg-schedule-channel-'));
+  await store.transaction(async (c) => {
+    await c.query('INSERT INTO workspace_registry(id,display_name,path) VALUES($1,$1,$2)', [workspaceId, path]);
+  });
+  const channels = new PgChannelStore(store, workspaceId);
+  const pair = async () => {
+    const route = { instanceId: 'bot', chatId: randomUUID(), userId: 'user' };
+    await channels.approvePairing(await channels.requestPairing(route));
+    return route;
+  };
+  return { path, channels, pair };
+}
+
+test('channel binding and time schedule creation exclude each other under concurrent thread ownership', { skip: !coreFile, timeout: 60000 }, async (t) => {
+  const first = await PgExecutionStore.open(coreFile!);
+  t.after(() => first.close());
+  const second = await PgExecutionStore.open(coreFile!);
+  t.after(() => second.close());
+  const workspaceId = 'schedule-channel-' + randomUUID();
+  const fixture = await scheduleChannelFixture(first, workspaceId);
+  t.after(() => rmSync(fixture.path, { recursive: true, force: true }));
+  const schedules = new PgScheduleStore(second), boundary = 'a'.repeat(64);
+  const input = (threadId: string) => ({ id: randomUUID(), threadId, ownerKind: 'scheduler' as const, boundary, definition: definition(workspaceId, due()) });
+  const scheduled = await first.createThread(workspaceId, 'scheduled');
+  const disabled = input(scheduled.id); disabled.definition.enabled = false;
+  await schedules.create(disabled);
+  await assert.rejects(fixture.channels.bind(await fixture.pair(), scheduled.id), /schedule/i);
+  const channel = await first.createThread(workspaceId, 'channel');
+  await fixture.channels.bind(await fixture.pair(), channel.id);
+  await assert.rejects(schedules.create(input(channel.id)), /channel/i);
+  for (let i = 0; i < 8; i++) {
+    const thread = await first.createThread(workspaceId, 'race');
+    const route = await fixture.pair();
+    const result = await Promise.allSettled([fixture.channels.bind(route, thread.id), schedules.create(input(thread.id))]);
+    assert.equal(result.filter((r) => r.status === 'fulfilled').length, 1);
+    const states = await first.transaction(async (c) => (await c.query('SELECT EXISTS(SELECT 1 FROM platform_thread_bindings WHERE thread_id=$1) AS channel, EXISTS(SELECT 1 FROM pg_schedule_definitions WHERE thread_id=$1) AS schedule', [thread.id])).rows[0], 'snapshot');
+    assert.notEqual(states.channel, states.schedule);
+  }
+});
+
+test('legacy conflicting schedule is durably blocked without starving later due work or committed local receipts', { skip: !coreFile, timeout: 60000 }, async (t) => {
+  const store = await PgExecutionStore.open(coreFile!);
+  t.after(() => store.close());
+  const workspaceId = 'schedule-poison-' + randomUUID();
+  const fixture = await scheduleChannelFixture(store, workspaceId);
+  t.after(() => rmSync(fixture.path, { recursive: true, force: true }));
+  const schedules = new PgScheduleStore(store), boundary = 'b'.repeat(64);
+  const create = async (threadId: string, at: Date) => {
+    const id = randomUUID();
+    await schedules.create({ id, threadId, ownerKind: 'scheduler', boundary, definition: definition(workspaceId, { kind: 'once', runAt: at.toISOString() }) });
+    return id;
+  };
+  const old = await store.createThread(workspaceId, 'old completed');
+  const completed = await create(old.id, new Date(Date.now() - 60000));
+  const slot = await schedules.activateDue(workspaceId, boundary);
+  const claim = await store.claim(slot!.submission_id!);
+  await store.complete(claim!, 'old receipt');
+  assert.equal((await schedules.deliveries(workspaceId, completed))[0].status, 'pending');
+  const poison = await store.createThread(workspaceId, 'legacy conflicting');
+  const poisoned = await create(poison.id, new Date(Date.now() - 30000));
+  const route = await fixture.pair();
+  // Recreate an already-persisted v8 conflict without relying on the now-rejected public bind API.
+  await store.transaction(async (c) => {
+    await c.query('INSERT INTO platform_thread_bindings(workspace_id,instance_id,chat_id,platform_user_id,thread_id) VALUES($1,$2,$3,$4,$5)', [workspaceId, route.instanceId, route.chatId, route.userId, poison.id]);
+  });
+  const healthy = await store.createThread(workspaceId, 'healthy due');
+  const next = await create(healthy.id, new Date(Date.now() - 10000));
+  const worker = new PgScheduleWorker(store, workspaceId, boundary);
+  await worker.poll();
+  const blocked = (await schedules.list(workspaceId)).find((d) => d.id === poisoned)!;
+  assert.equal(blocked.health, 'blocked');
+  assert.match(blocked.blockedReason!, /channel/i);
+  assert.equal((await store.snapshot(poison.id)).submissions.length, 0);
+  assert.equal((await schedules.deliveries(workspaceId, completed))[0].status, 'delivered');
+  await worker.poll();
+  assert.equal((await schedules.runs(workspaceId, next)).length, 1);
+  const cursor = await store.transaction(async (c) => (await c.query('SELECT next_at FROM pg_schedule_definitions WHERE id=$1', [poisoned])).rows[0].next_at, 'snapshot');
+  assert.equal(cursor, null);
+  const restarted = await PgExecutionStore.open(coreFile!);
+  t.after(() => restarted.close());
+  assert.equal((await new PgScheduleStore(restarted).list(workspaceId)).find((d) => d.id === poisoned)?.health, 'blocked');
+  const nextOwner = (await schedules.runs(workspaceId, next))[0];
+  const submission = (await store.snapshot(healthy.id)).submissions.find((sub) => sub.runId === nextOwner.acpRunId)!;
+  await store.complete((await store.claim(submission.id))!, 'new receipt');
+  const collisionAt = new Date(Date.now() - 1000);
+  const conflict = await create(healthy.id, collisionAt);
+  await store.admit({ threadId: healthy.id, requestId: `schedule:${conflict}:${collisionAt.toISOString()}`, prompt: 'different', boundaryFingerprint: boundary });
+  await assert.rejects(worker.poll());
+  assert.equal((await schedules.deliveries(workspaceId, next))[0].status, 'delivered');
+  assert.equal((await schedules.evaluations(workspaceId, conflict)).length, 0);
+});

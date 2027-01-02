@@ -39,7 +39,7 @@ async function until<T>(read: () => Promise<T>, check: (v: T) => boolean) {
   throw Error('Monitor fixture timeout');
 }
 test(
-  'PG v7 to v8 monitor migration preserves earlier Core facts without replay',
+  'PG v7 migrates to current monitor schema preserving earlier Core facts without replay',
   { skip: !coreFile },
   async () => {
     const db = new Pool((await readCorePgConfig(coreFile!)).pool),

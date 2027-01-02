@@ -21,8 +21,12 @@ export class PgScheduleWorker {
     );
   }
   async poll() {
-    await this.schedules.activateDue(this.workspaceId, this.boundary);
-    await this.outbox.recover(this.workspaceId, true);
-    for (const id of await this.schedules.pendingLocal(this.workspaceId)) await this.delivery.deliver(id);
+    try {
+      await this.schedules.activateDue(this.workspaceId, this.boundary);
+    } finally {
+      // A failed admission must not stop delivery of already-committed local results.
+      await this.outbox.recover(this.workspaceId, true);
+      for (const id of await this.schedules.pendingLocal(this.workspaceId)) await this.delivery.deliver(id);
+    }
   }
 }

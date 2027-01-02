@@ -7,3 +7,5 @@ An administrator explicitly requests/approves a scoped pairing and binds an unus
 The channel receipt and native user message/run/task/submission commit together. Per-instance message ID locks serialize redeliveries. A changed payload is a conflict; an identical replay returns the original run. Disabled pilots do not consume pending channel work. Re-enable after restart to execute the existing PG queue; final remains queryable from the Core thread, not delivered to Feishu.
 
 Missing: production verified Feishu gateway integration, outbound final delivery with immutable destination and reconciliation, revocation/rebinding and legacy route/receipt import, actual slash commands, group/card/media support, production cutover. No real Feishu message is sent by this pilot.
+
+v9 hardening: binding a dedicated channel thread serializes with scheduling/monitor provisioning on the thread row and rejects any existing time-trigger definition, including disabled ones. Conversely, schedule creation rejects a channel-bound thread. Historical v8 conflicts are blocked by the scheduler without replaying them; existing channel binding and history are retained.

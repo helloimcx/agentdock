@@ -6,7 +6,7 @@ import { normalizeMessageContent } from '../../thread/workspace-thread-mappers.j
 import { readCorePgConfig } from './core-config.js';
 import { CORE_EXECUTION_DDL, CORE_EXECUTION_SCHEMA_VERSION } from './execution-schema.js';
 import { CORE_EFFECTS_DDL } from './effects-schema.js';
-import { CORE_SCHEDULE_DDL } from './schedule-schema.js';
+import { CORE_SCHEDULE_DDL, CORE_SCHEDULE_QUARANTINE_DDL } from './schedule-schema.js';
 import { usageSummaryIn } from './observability-store.js';
 import { CORE_EVENT_MONITOR_DDL } from './event-monitor-schema.js';
 import { monitorDeliveryForRun } from './event-monitor-intent.js';
@@ -178,7 +178,7 @@ export class PgExecutionStore {
       }
       const version = (await c.query('SELECT version FROM core_execution_meta WHERE id=1')).rows[0]?.version;
       if (version === CORE_EXECUTION_SCHEMA_VERSION) return;
-      if (![1, 2, 3, 4, 5, 6, 7].includes(version)) throw Error('Unsupported Core PG schema version.');
+      if (![1, 2, 3, 4, 5, 6, 7, 8].includes(version)) throw Error('Unsupported Core PG schema version.');
       const migrations = [
         CORE_EFFECTS_DDL,
         CORE_SCHEDULE_DDL,
@@ -187,6 +187,7 @@ export class PgExecutionStore {
         CORE_CHANNEL_DELIVERY_DDL,
         CORE_OBSERVABILITY_DDL,
         CORE_EVENT_MONITOR_DDL,
+        CORE_SCHEDULE_QUARANTINE_DDL,
       ];
       for (let target = version + 1; target <= CORE_EXECUTION_SCHEMA_VERSION; target++)
         await c.query(migrations[target - 2]);

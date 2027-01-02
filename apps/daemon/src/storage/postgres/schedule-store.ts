@@ -34,6 +34,7 @@ interface DefinitionRow {
   definition_json: AutomationCreateInput;
   digest: string;
   next_at: Date | null;
+  blocked_reason: string | null;
   last_evaluated_at: Date | null;
   last_triggered_at: Date | null;
   created_at: Date;
@@ -61,7 +62,8 @@ function definition(row: DefinitionRow): AutomationDefinition {
   return {
     ...row.definition_json,
     id: row.id,
-    health: 'healthy',
+    health: row.blocked_reason ? 'blocked' : 'healthy',
+    blockedReason: row.blocked_reason ?? undefined,
     createdAt: row.created_at.toISOString(),
     updatedAt: iso(row.last_evaluated_at) ?? row.created_at.toISOString(),
     lastEvaluationAt: iso(row.last_evaluated_at),
@@ -117,6 +119,9 @@ function validateDeliveryPolicy(d: AutomationCreateInput) {
 function initial(d: AutomationCreateInput, at: Date) {
   const next = nextActivationAt(d.activation, at);
   return d.enabled ? (d.activation.kind === 'once' ? new Date(d.activation.runAt) : next) : null;
+}
+async function hasChannelBinding(c: PoolClient, threadId: string) {
+  return Boolean((await c.query('SELECT 1 FROM platform_thread_bindings WHERE thread_id=$1', [threadId])).rowCount);
 }
 async function databaseNow(c: PoolClient): Promise<Date> {
   return (await c.query('SELECT clock_timestamp() AS now')).rows[0].now;
@@ -228,13 +233,14 @@ export class PgScheduleStore {
       }
       if (
         !(
-          await c.query('SELECT 1 FROM threads WHERE id=$1 AND workspace_id=$2', [
+          await c.query('SELECT 1 FROM threads WHERE id=$1 AND workspace_id=$2 FOR UPDATE', [
             input.threadId,
             input.definition.workspaceId,
           ])
         ).rowCount
       )
         throw Error('Schedule workspace/thread mismatch.');
+      if (await hasChannelBinding(c, input.threadId)) throw Error('Dedicated channel thread cannot be scheduled.');
       const at = await databaseNow(c),
         next = initial(input.definition, at);
       await c.query(
@@ -266,8 +272,15 @@ export class PgScheduleStore {
         )
       ).rows[0];
       if (!row || !row.next_at) return undefined;
-      const at = await databaseNow(c),
-        activation = row.definition_json.activation;
+      const at = await databaseNow(c);
+      // Serialize with channel provisioning, including legacy v8 conflicts.
+      await c.query('SELECT 1 FROM threads WHERE id=$1 FOR UPDATE', [row.thread_id]);
+      if (await hasChannelBinding(c, row.thread_id)) {
+        await c.query('UPDATE pg_schedule_definitions SET next_at=NULL,last_evaluated_at=$2,blocked_reason=$3 WHERE id=$1',
+          [row.id, at, 'Dedicated channel thread cannot be scheduled.']);
+        return undefined;
+      }
+      const activation = row.definition_json.activation;
       const slot =
         missedActivationAt(activation, new Date(row.next_at.getTime() - 1).toISOString(), at) ?? row.next_at;
       const next = nextActivationAt(activation, at);
