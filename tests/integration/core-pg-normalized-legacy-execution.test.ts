@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PgExecutionStore } from '../../apps/daemon/src/storage/postgres/execution-store.js';
 import { importNormalizedLegacyHistory } from '../../apps/daemon/src/storage/postgres/normalized-legacy-history-import.js';
-import { importNormalizedLegacyReceipts } from '../../apps/daemon/src/storage/postgres/normalized-legacy-receipts-import.js';
+import { importNormalizedLegacyReceipts, verifyInertHistoricalCompatibilityIn } from '../../apps/daemon/src/storage/postgres/normalized-legacy-receipts-import.js';
 import { importNormalizedLegacyExecution } from '../../apps/daemon/src/storage/postgres/normalized-legacy-execution-import.js';
 const history=process.env.AGENTDOCK_TEST_EXECUTION_BASE_HISTORY_PG_CONFIG_FILE;
 const execution=process.env.AGENTDOCK_TEST_SHADOW_EXECUTION_PG_CONFIG_FILE;
@@ -70,6 +70,12 @@ test('normalized execution imports terminal facts and accounts for unresolved or
   const receipts=await importNormalizedLegacyReceipts(execution!,target!,receiptLineage);
   assert.equal(receipts.count,3);assert.equal(receipts.unknown,1);assert.equal(receipts.actions,1);
   assert.equal(receipts.sourceDigest,receipts.targetDigest);
+  await store.transaction(c=>verifyInertHistoricalCompatibilityIn(c,lineage.snapshotSha256));
+  await assert.rejects(store.transaction(async c=>{
+   await c.query("UPDATE compat_submissions SET claim_epoch=1 WHERE id='receipt-unknown'");
+   await verifyInertHistoricalCompatibilityIn(c,lineage.snapshotSha256);
+  }),/not an inert historical ledger/);
+
   await store.transaction(async c=>{
    const rows=(await c.query("SELECT id,status,run_id,message_id,claim_token,lease_until FROM compat_submissions ORDER BY id")).rows;
    assert.deepEqual(rows.map(x=>[x.id,x.status,x.run_id,x.message_id]),[['receipt-action','completed','synthetic-action-run',null],['receipt-complete','completed','completed','m0'],['receipt-unknown','unknown','uncertain','m0']]);

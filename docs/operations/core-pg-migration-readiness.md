@@ -87,3 +87,15 @@ and deduplication are not equivalent to end-to-end channel execution, and a
 scope-bound receipt can remain unresolved after an interrupted external
 effect. Scheduler, permission, delivery and remaining business repositories
 must still be migrated and tested before production activation.
+
+Historical channel import rejects overlap with native workspace/thread ownership
+or unresolved live execution under exclusive destination locks. An original
+`unknown` compatibility receipt may remain next to its historical legacy
+binding only if the entire compatibility ledger re-verifies against the same
+snapshot import manifest (exact count/digest, zero claim epoch, no claim token
+or lease, no runtime audit). It remains fenced from normal requeue or bind;
+this is preservation of unresolved history, not permission to resume it.
+Noncanonical receipt keys and invalid or inconsistent platform instance scopes
+are rejected, as are ambiguous normal route bindings. A committed inbound
+dedupe marker does not prove successful execution or delivery; the atomic
+scoped execution ingress path remains a cutover prerequisite.

@@ -719,13 +719,14 @@ export class WorkspaceRouter {
   private async resolveThreadBinding(workspaceId: string, threadId: string, channelRoute?: ChannelRoute) {
     const reader=this.options.channelIdentity??this.store;
     if(channelRoute){
-      for(const platform of candidateChannelPlatforms(channelRoute)){
-        const found=await reader.getPlatformThreadBinding(workspaceId,channelRoute.channelId,channelRoute.participantId||'',platform);
-        if(found?.thread_id===threadId)return found;
-      }
+      const candidates=await Promise.all(candidateChannelPlatforms(channelRoute).map(platform=>
+        reader.getPlatformThreadBinding(workspaceId,channelRoute.channelId,channelRoute.participantId||'',platform)));
+      const matches=candidates.filter(found=>found?.thread_id===threadId&&bindingMatchesChannelRoute(found,workspaceId,channelRoute));
+      if(matches.length>1)throw Error('Ambiguous channel route platform scope.');
+      return matches[0];
     }
     const found=await reader.getPlatformThreadBindingByThreadId(threadId);
-    return bindingMatchesChannelRoute(found,workspaceId,channelRoute)?found:undefined;
+    return bindingMatchesChannelRoute(found,workspaceId)?found:undefined;
   }
 
   private async getWorkspaceRoute(workspaceId: string, agentTypeOverride = '', providerIdOverride = ''): Promise<WorkspaceRoute> {

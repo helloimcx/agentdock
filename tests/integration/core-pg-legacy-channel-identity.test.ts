@@ -35,6 +35,26 @@ test('real legacy channel history, normal Feishu authorization/binding and recei
    messages:[{request_key:historicKey,digest:digest('old text'),created_at:ts}],
    commands:[{request_key:historicKey,digest:digest('old command'),status:'completed' as const,created_at:ts,updated_at:ts}],
   };
+  const active=(await store.createThread(w,'active-native')).id;
+  const pendingNative=await store.admit({threadId:active,requestId:'active-native',prompt:'synthetic',boundaryFingerprint:fingerprint});
+  assert.ok(await store.claim(pendingNative.submission.id,300000));
+  const nativeOverlap={...historical,users:[{...historical.users[0],thread_id:active}],bindings:[{...historical.bindings[0],thread_id:active}]};
+  await assert.rejects(auth.importHistorical(nativeOverlap,snapshot,historySha(nativeOverlap)),/unresolved execution/);
+  const activeCompat=(await store.createThread(w,'active-compat')).id;
+  await store.transaction(c=>c.query("UPDATE threads SET agent_type='hermes' WHERE id=$1",[activeCompat]));
+  const compatReceipt=await compat.admitMessage({submission:{threadId:activeCompat,runtimeType:'hermes',operationKind:'message',requestId:'active-compat',payload:{input:'synthetic'}},content:'synthetic',task:{workspaceId:w,deviceId:'local',runtimeId:'hermes',title:'synthetic',prompt:'synthetic'}});
+  assert.ok(await compat.claimPending(compatReceipt.submission.id,300000));
+  const compatOverlap={...historical,users:[{...historical.users[0],thread_id:activeCompat}],bindings:[{...historical.bindings[0],thread_id:activeCompat}]};
+  await assert.rejects(auth.importHistorical(compatOverlap,snapshot,historySha(compatOverlap)),/unresolved compatibility/i);
+  const malformed={...historical,messages:[{...historical.messages[0],request_key:'[ "workspace-fixture","lark:fixture","old-chat","old-user","old-message"]'}]};
+  await assert.rejects(auth.importHistorical(malformed,snapshot,historySha(malformed)),/noncanonical/i);
+  const malformedPlatform={...historical,pairings:[{...historical.pairings[0],platform:'lark:invalid:instance'}]};
+  await assert.rejects(auth.importHistorical(malformedPlatform,snapshot,historySha(malformedPlatform)),/invalid legacy channel platform/i);
+  await store.transaction(async c=>{
+    assert.equal((await c.query("SELECT count(*)::int n FROM legacy_channel_users")).rows[0].n,0);
+    assert.equal((await c.query("SELECT status FROM thread_submissions WHERE id=$1",[pendingNative.submission.id])).rows[0].status,'running');
+    assert.equal((await c.query("SELECT status FROM compat_submissions WHERE id=$1",[compatReceipt.submission.id])).rows[0].status,'running');
+  });
   await assert.rejects(auth.importHistorical(historical,snapshot,'b'.repeat(64)),/digest mismatch/);
   assert.equal((await auth.importHistorical(historical,snapshot,historySha(historical))).targetDigest,historySha(historical));
   assert.equal((await auth.getAuthorizedUser(w,'old-user',platform))?.id,'original-user-id');

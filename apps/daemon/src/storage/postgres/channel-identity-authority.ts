@@ -8,6 +8,7 @@ import { PgExecutionStore } from './execution-store.js';
 import { readCorePgConfig } from './core-config.js';
 import { canonicalSubmissionJson } from '../../acp/store/submission-store.js';
 import { hasUnresolvedCompatibility } from './native-admission-boundary.js';
+import { verifyInertHistoricalCompatibilityIn } from './normalized-legacy-receipts-import.js';
 
 const DDL=`
 ALTER TABLE threads ADD CONSTRAINT legacy_channel_thread_workspace_key UNIQUE(id,workspace_id);
@@ -38,10 +39,11 @@ const PAIR_FIELDS='code,workspace_id,platform,platform_user_id,chat_id,display_n
 const BIND_FIELDS='workspace_id,platform,chat_id,platform_user_id,thread_id,last_platform_message_id,preferred_agent_type,preferred_provider_id,created_at,updated_at';
 const LOCK="SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':legacy_channel_identity',0))";
 function required(...fields:string[]){if(fields.some(x=>typeof x!=='string'||!x.trim()||x.length>4096))throw Error('Invalid legacy channel identity.');}
+function requirePlatform(platform:string){if(!/^(lark|weixin)(:[a-zA-Z0-9._-]{1,80})?$/.test(platform)||platform.endsWith(':default'))throw Error('Invalid legacy channel platform.');}
 function receiptScope(key:string){
  let arr:unknown;try{arr=JSON.parse(key);}catch{throw Error('Invalid channel receipt identity.');}
  if(!Array.isArray(arr)||arr.length!==5||arr.some(v=>typeof v!=='string'||!v.trim()||v.length>4096))throw Error('Invalid channel receipt identity.');
- const [workspace,platform,chat,user,message]=arr as string[];required(chat,message);return {workspace,platform,user};
+ const [workspace,platform,chat,user,message]=arr as string[];required(chat,message);requirePlatform(platform);if(JSON.stringify(arr)!==key)throw Error('Noncanonical channel receipt identity.');return {workspace,platform,user};
 }
 async function initialize(c:PoolClient){
  await c.query(LOCK);
@@ -87,11 +89,16 @@ async function requestPairing(c:PoolClient,input:ChannelAuthorizationInput,now:s
  }
  throw Error('Unable to allocate unique pairing code.');
 }
-async function assertThreadScope(c:PoolClient,workspace:string,threadId:string){
+async function assertThreadScope(c:PoolClient,workspace:string,threadId:string,historicalSnapshot?:string){
  const row=(await c.query('SELECT workspace_id FROM threads WHERE id=$1 FOR UPDATE',[threadId])).rows[0];
  if(!row||row.workspace_id!==workspace)throw Error('Channel thread workspace scope mismatch.');
  if((await c.query('SELECT 1 FROM platform_thread_bindings WHERE thread_id=$1',[threadId])).rowCount)throw Error('Native channel thread cannot be adopted by legacy channel.');
- if((await c.query("SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND status IN ('pending','dispatching','running','unknown') LIMIT 1",[threadId])).rowCount||await hasUnresolvedCompatibility(c,threadId))throw Error('Channel thread has unresolved execution receipts.');
+ if((await c.query("SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND status IN ('pending','dispatching','running','unknown') LIMIT 1",[threadId])).rowCount)throw Error('Channel thread has unresolved execution receipts.');
+ if(await hasUnresolvedCompatibility(c,threadId)){
+  if(!historicalSnapshot)throw Error('Channel thread has unresolved execution receipts.');
+  // A validated original unknown receipt is inert; keep it reserved and fenced.
+  await verifyInertHistoricalCompatibilityIn(c,historicalSnapshot);
+ }
 }
 async function binding(c:PoolClient,workspace:string,chat:string,user:string,platform:string){
  return (await c.query<LocalPlatformThreadBindingRow>('SELECT '+BIND_FIELDS+' FROM legacy_channel_bindings b WHERE workspace_id=$1 AND platform=$2 AND chat_id=$3 AND platform_user_id=$4 AND NOT EXISTS(SELECT 1 FROM runtime_config r WHERE r.workspace_id=b.workspace_id)',[workspace,platform,chat,user])).rows[0];
@@ -128,6 +135,20 @@ async function historicalGuard(c:PoolClient,snapshot:string){
  if(current.pairings.length||current.users.length||current.bindings.length||current.messages.length||current.commands.length)throw Error('Legacy channel history stage must be empty.');
 }
 function valuesBy(fields:string,row:Record<string,unknown>){return fields.split(',').map(f=>row[f]??null);}
+async function validateHistoricalScopes(c:PoolClient,h:History,snapshot:string){
+ const workspaces=new Set<string>();
+ for(const row of [...h.pairings,...h.users,...h.bindings]){
+  required(row.workspace_id,row.platform_user_id,row.chat_id);requirePlatform(row.platform);workspaces.add(row.workspace_id);
+ }
+ for(const r of [...h.messages,...h.commands])workspaces.add(receiptScope(r.request_key).workspace);
+ for(const w of workspaces)await assertLegacyWorkspace(c,w);
+ const threads=new Map<string,string>();
+ for(const row of [...h.users,...h.bindings])if(row.thread_id){
+  if(threads.has(row.thread_id)&&threads.get(row.thread_id)!==row.workspace_id)throw Error('Channel thread workspace scope mismatch.');
+  threads.set(row.thread_id,row.workspace_id);
+ }
+ for(const [thread,workspace] of threads)await assertThreadScope(c,workspace,thread,snapshot);
+}
 async function insertHistory(c:PoolClient,history:History){
  for(const p of history.pairings)await c.query('INSERT INTO legacy_channel_pairings('+PAIR_FIELDS+') VALUES('+PAIR_FIELDS.split(',').map((_,i)=>'$'+(i+1)).join(',')+')',valuesBy(PAIR_FIELDS,p));
  for(const u of history.users)await c.query('INSERT INTO legacy_channel_users('+USER_FIELDS+",authorization_source) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'legacy-import')",valuesBy(USER_FIELDS,u));
@@ -269,7 +290,7 @@ export class PgChannelIdentityAuthority implements ChannelIdentityAuthority{
   if([...history.messages,...history.commands].some(x=>!x.request_key||!/^[a-f0-9]{64}$/.test(x.digest)))throw Error('Invalid legacy channel receipt.');
   if(!/^[a-f0-9]{64}$/.test(snapshot)||!/^[a-f0-9]{64}$/.test(digest)||historyDigest(history)!==digest)throw Error('Legacy channel history source digest mismatch.');
   return this.store.transaction(async c=>{
-   await c.query(LOCK);await historicalGuard(c,snapshot);await insertHistory(c,history);await c.query('SET CONSTRAINTS ALL IMMEDIATE');
+   await c.query(LOCK);await historicalGuard(c,snapshot);await validateHistoricalScopes(c,history,snapshot);await insertHistory(c,history);await c.query('SET CONSTRAINTS ALL IMMEDIATE');
    const actual=await readHistory(c),actualDigest=historyDigest(actual);
    if(actualDigest!==digest||actual.pairings.length!==history.pairings.length||actual.users.length!==history.users.length||actual.bindings.length!==history.bindings.length||actual.messages.length!==history.messages.length||actual.commands.length!==history.commands.length)throw Error('Legacy channel history reconciliation mismatch.');
    if((await c.query("SELECT 1 FROM legacy_channel_users WHERE authorization_source<>'legacy-import' LIMIT 1")).rowCount)throw Error('Legacy channel authorization provenance mismatch.');

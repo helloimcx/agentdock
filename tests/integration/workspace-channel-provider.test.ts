@@ -424,6 +424,20 @@ test('WorkspaceRouter resolves channel preferred provider via channelRoute with 
       capturedConfig.env?.OPENAI_BASE_URL?.includes('ark.cn-beijing.volces.com'),
       `Expected Volcano Ark endpoint, but got: ${capturedConfig.env?.OPENAI_BASE_URL}`,
     );
+    await assert.rejects(runtime.workspaceRouter.sendThreadMessage(thread.id,'conflict',{
+      channelRoute:{type:'channel.chat',channelId:'chat-999',participantId:'user-888',instanceId:'b',metadata:{platform:'lark:a'}},
+    }),/inconsistent channel route/i);
+    await assert.rejects(runtime.workspaceRouter.sendThreadMessage(thread.id,'conflict',{
+      channelRoute:{type:'channel.weixin',channelId:'chat-999',participantId:'user-888',metadata:{platform:'lark'}},
+    }),/inconsistent channel route/i);
+    runtime.store.upsertPlatformThreadBinding({
+      workspace_id:'agent-workspace',platform:'weixin',chat_id:'chat-999',platform_user_id:'user-888',thread_id:thread.id,
+      last_platform_message_id:null,created_at:now,updated_at:now,
+    });
+    await assert.rejects(runtime.workspaceRouter.sendThreadMessage(thread.id,'ambiguous',{
+      channelRoute:{type:'channel.chat',channelId:'chat-999',participantId:'user-888'},
+    }),/ambiguous channel route/i);
+
 
     await runtime.stop();
   } finally {

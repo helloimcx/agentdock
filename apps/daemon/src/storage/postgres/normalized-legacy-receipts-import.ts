@@ -85,6 +85,17 @@ async function verifyReceiptManifest(c:PoolClient,lineage:ReceiptLineage,sourceD
  const m=receiptManifest[0];
  if(m.snapshot_sha256!==lineage.snapshotSha256||m.receipt_digest!==sourceDigest||m.receipt_count!==count||m.unknown_count!==unknown||m.action_count!==actions)throw new ReceiptError('Receipt import manifest mismatch.');
 }
+/** Under exclusive staging locks, prove the full compatibility ledger is the
+ * original inert import, not a newly claimed or mutated execution receipt. */
+export async function verifyInertHistoricalCompatibilityIn(c:PoolClient,snapshot:string){
+ const exists=(await c.query("SELECT to_regclass('legacy_receipt_import_manifest') AS manifest")).rows[0]?.manifest;
+ if(!exists)throw new ReceiptError('Unresolved compatibility receipts lack historical import provenance.');
+ const m=(await c.query('SELECT * FROM legacy_receipt_import_manifest WHERE id=1')).rows[0];
+ const result=(await c.query("SELECT "+fields.join(',')+",claim_epoch,claim_token,lease_until FROM compat_submissions ORDER BY convert_to(id,'UTF8') LIMIT 10001")).rows;
+ if(!m||m.snapshot_sha256!==snapshot||result.length>10000||result.length!==m.receipt_count||result.some(r=>!inert.has(r.status)||r.claim_epoch!=='0'||r.claim_token!==null||r.lease_until!==null)||Number((await c.query('SELECT count(*) AS n FROM compat_task_audit')).rows[0].n)!==0)throw new ReceiptError('Unresolved compatibility receipts are not an inert historical ledger.');
+ const facts=result.map(row=>normalized(row,false)),unknown=facts.filter(r=>r.status==='unknown').length,actions=facts.filter(r=>r.operation_kind==='action').length;
+ if(unknown!==m.unknown_count||actions!==m.action_count||digest(facts)!==m.receipt_digest)throw new ReceiptError('Historical compatibility ledger digest mismatch.');
+}
 async function copyReceipts(c:PoolClient,rows:Fact[],lineage:ReceiptLineage,sourceDigest:string){
  await assertStage(c,lineage);const baseline=await manifest(c);
  await initializeCompatibilityLedgerIn(c);

@@ -1,15 +1,18 @@
 import type { ChannelRoute } from '@cc/superai-contracts';
 import type { LocalPlatformThreadBindingRow } from '../acp/store/acp-store-types.js';
 import { channelPlatformKey } from '../channel/shared/channel-keys.js';
-function explicitPlatform(route:ChannelRoute){
+
+export function candidateChannelPlatforms(route:ChannelRoute){
  const raw=typeof route.metadata?.platform==='string'?route.metadata.platform:'';
  const fromKind=route.type?.startsWith('channel.')&&route.type!=='channel.chat'?route.type.slice('channel.'.length):'';
  const platform=raw||fromKind;
- return platform&&route.instanceId&&!platform.includes(':')?channelPlatformKey(platform,route.instanceId):platform;
-}
-export function candidateChannelPlatforms(route:ChannelRoute){
- const explicit=explicitPlatform(route);
- return explicit?[explicit]:['lark','weixin'].map(platform=>channelPlatformKey(platform,route.instanceId||'default'));
+ if(!platform)return ['lark','weixin'].map(p=>channelPlatformKey(p,route.instanceId||'default'));
+ const [base,instance,...rest]=platform.split(':');
+ if(!['lark','weixin'].includes(base)||rest.length||instance===''||instance==='default'
+   ||(fromKind&&fromKind!==base)||(instance&&route.instanceId&&instance!==route.instanceId)){
+  throw Error('Inconsistent channel route platform scope.');
+ }
+ return [instance?platform:channelPlatformKey(base,route.instanceId||'default')];
 }
 export function bindingMatchesChannelRoute(binding:LocalPlatformThreadBindingRow|undefined,workspaceId:string,route?:ChannelRoute){
  if(!binding||binding.workspace_id!==workspaceId)return false;
