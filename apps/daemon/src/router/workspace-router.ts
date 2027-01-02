@@ -44,6 +44,7 @@ import { decodeThreadId } from '../thread/workspace-thread-id.js';
 import { classifyCommandRisk } from '../security/command-risk.js';
 import type { ProbeCollector, WorkspaceRoute, WorkspaceRouterOptions, WorkspaceThreadMessageOptions } from './workspace-router-types.js';
 import { isLocalCoreNativeAcpProject, normalizePlatformTypes, toLocalCoreProjectConfig } from './workspace-route-config.js';
+import { candidateChannelPlatforms,bindingMatchesChannelRoute } from './channel-route-scope.js';
 import { projectWorkspaceId,withWorkspaceStandards } from '../runtime/workspace-project-registry.js';
 import { composeAgentMessage } from '../thread/agent-message-policy.js';
 import { composeButlerMessage } from '../thread/butler-message-policy.js';
@@ -125,6 +126,7 @@ export class WorkspaceRouter {
       getAgentTypes: () => this.options.getCapabilities().snapshot.agents.map((agent) => agent.agentType),
       getWorkspaceDefaultProviderId: (workspaceId)=>this.getWorkspaceDefaultProviderId(workspaceId),
       providerAuthority: options.providerAuthority,
+      channelIdentity: options.channelIdentity,
       log: options.log,
     });
     setImmediate(() => {
@@ -704,7 +706,7 @@ export class WorkspaceRouter {
   ): Promise<WorkspaceRoute> {
     const row = this.store.getThreadRow(threadId);
     const threadAgentType = normalizeAgentType(row?.agent_type);
-    const binding = this.resolveThreadBinding(workspaceId, threadId, options?.channelRoute);
+    const binding = await this.resolveThreadBinding(workspaceId, threadId, options?.channelRoute);
     const effectiveAgentType = options?.agentTypeOverride
       || binding?.preferred_agent_type
       || threadAgentType;
@@ -714,43 +716,17 @@ export class WorkspaceRouter {
     return externalThread ? withThreadWorkspacePath(route, externalThread.workspacePath) : route;
   }
 
-  private resolveThreadBinding(workspaceId: string, threadId: string, channelRoute?: ChannelRoute) {
-    const threadBinding = this.store.getPlatformThreadBindingByThreadId(threadId);
-    if (threadBinding) {
-      return threadBinding;
+  private async resolveThreadBinding(workspaceId: string, threadId: string, channelRoute?: ChannelRoute) {
+    const reader=this.options.channelIdentity??this.store;
+    if(channelRoute){
+      const candidates=await Promise.all(candidateChannelPlatforms(channelRoute).map(platform=>
+        reader.getPlatformThreadBinding(workspaceId,channelRoute.channelId,channelRoute.participantId||'',platform)));
+      const matches=candidates.filter(found=>found?.thread_id===threadId&&bindingMatchesChannelRoute(found,workspaceId,channelRoute));
+      if(matches.length>1)throw Error('Ambiguous channel route platform scope.');
+      return matches[0];
     }
-    if (channelRoute) {
-      const explicitPlatform = typeof channelRoute.metadata?.platform === 'string'
-        ? channelRoute.metadata.platform
-        : '';
-      const platformCandidate = explicitPlatform
-        || (channelRoute.type?.startsWith('channel.') && channelRoute.type !== 'channel.chat'
-          ? channelRoute.type.replace(/^channel\./, '')
-          : '');
-      if (platformCandidate) {
-        const binding = this.store.getPlatformThreadBinding(
-          workspaceId,
-          channelRoute.channelId,
-          channelRoute.participantId || '',
-          platformCandidate,
-        );
-        if (binding) {
-          return binding;
-        }
-      }
-      for (const platform of ['lark', 'weixin']) {
-        const binding = this.store.getPlatformThreadBinding(
-          workspaceId,
-          channelRoute.channelId,
-          channelRoute.participantId || '',
-          platform,
-        );
-        if (binding) {
-          return binding;
-        }
-      }
-    }
-    return undefined;
+    const found=await reader.getPlatformThreadBindingByThreadId(threadId);
+    return bindingMatchesChannelRoute(found,workspaceId)?found:undefined;
   }
 
   private async getWorkspaceRoute(workspaceId: string, agentTypeOverride = '', providerIdOverride = ''): Promise<WorkspaceRoute> {

@@ -154,7 +154,7 @@ async function processWeixinInboundMsg(
   if (mediaItems.length > 0) {
     const uploadsDir = join(binding.stateDir, 'weixin-uploads');
     const mayMaterializeAttachments = binding.allowFrom === '*' || Boolean(
-      input.getAuthorizedUser(binding.workspaceId, conversationId, binding.platformKey),
+      await input.getAuthorizedUser(binding.workspaceId, conversationId, binding.platformKey),
     );
     if (!mayMaterializeAttachments) {
       for (const item of mediaItems) {

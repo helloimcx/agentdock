@@ -1,3 +1,4 @@
+import type { ChannelIdentityAuthority } from '../../storage/channel-identity-authority.js';
 import type {
   ChannelInboundContentPart,
   DesktopConnectConfig,
@@ -97,6 +98,7 @@ export type WeixinThreadRoute = {
 
 export type LocalCoreWeixinGatewayOptions = {
   store: LocalCoreAcpStore;
+  channelIdentity?:ChannelIdentityAuthority;
   readConfig: () => Promise<DesktopConnectConfig | null | undefined>;
   getWorkspaceRouter: () => WorkspaceRouter;
   eventBus: EventBus;

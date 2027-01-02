@@ -28,18 +28,18 @@ export type ThreadCommandServiceOptions = {
     platformUserId: string;
     platform: string;
     agentType: string | null;
-  }) => void;
+  }) => void|Promise<void>;
   listModelProviders?: () => DesktopModelProvider[] | Promise<DesktopModelProvider[]>;
   getModelProvider?: (providerId: string) => DesktopModelProvider | undefined | Promise<DesktopModelProvider|undefined>;
   getWorkspaceDefaultProviderId?: (workspaceId: string) => string | Promise<string>;
-  getChannelBinding?: (workspaceId: string, chatId: string, platformUserId: string, platform?: string) => { preferred_provider_id?: string | null; preferred_agent_type?: string | null } | undefined;
+  getChannelBinding?: (workspaceId: string, chatId: string, platformUserId: string, platform?: string) => { preferred_provider_id?: string | null; preferred_agent_type?: string | null } | undefined | Promise<{ preferred_provider_id?:string|null;preferred_agent_type?:string|null }|undefined>;
   setChannelPreferredProvider?: (input: {
     workspaceId: string;
     chatId: string;
     platformUserId: string;
     platform: string;
     providerId: string | null;
-  }) => void;
+  }) => void|Promise<void>;
   createHandoffOnAgentSwitch?: (input: {
     threadId: string;
     fromAgent: string;

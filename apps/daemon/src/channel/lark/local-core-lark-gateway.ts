@@ -24,7 +24,6 @@ import { LocalCoreError, formatSafeError, toLocalCoreErrorInfo } from '../../ker
 import { createChannelThreadMessageInput } from '../shared/content.js';
 import { ChannelSessionCommandRuntime, type ChannelSessionCommandInput } from '../shared/session-command-runtime.js';
 import { BaseChannelGateway, type GatewayBinding, type GatewayRuntimeState, type GatewayThreadRoute } from '../shared/base-channel-gateway.js';
-import { resolveInboundChannelAuthorization } from '../shared/inbound-authorization.js';
 import {
   extractCardActionMessageId,
   extractCardActionValue,
@@ -94,6 +93,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
     super(options);
     this.inboundHandler = new LarkInboundHandler({
       store: options.store,
+      channelIdentity:this.channelIdentity,
       eventBus: options.eventBus,
       getWorkspaceRouter: options.getWorkspaceRouter,
       getRuntimeState: (workspaceId, instanceId) => this.resolveRuntimeState(workspaceId, instanceId).state,
@@ -337,7 +337,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
     }
     const { sessionKey, route, state, platformKey: routePlatformKey } = context;
     const current = this.scheduleOutboundChain(sessionKey, async () => {
-      const binding = this.getBridgeBinding(route, routePlatformKey);
+      const binding = await this.getBridgeBinding(route, routePlatformKey);
       if (!binding) {
         this.options.log?.(`localcore-lark bridge binding disappeared for sessionKey=${sessionKey}`);
         return;
@@ -371,7 +371,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
           // Start a fresh assistant message after permission approval so the
           // final answer appears after the confirmation flow in chat order.
           turn.messageId = undefined;
-          this.options.store.clearPlatformThreadMessageId(route.workspaceId, route.chatId, route.platformUserId);
+          await this.channelIdentity.clearPlatformThreadMessageId(route.workspaceId, route.chatId, route.platformUserId,routePlatformKey);
         }
         if (event.type === 'buttons') {
           const permissionCard = renderPermissionCard(turn, event, Boolean(state.cardActionsEnabled));
@@ -436,7 +436,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
             if (createdId) {
               setLarkRenderedMessageId(turn, renderedMessage, createdId);
               if (renderedMessage.isFinal) {
-                this.options.store.updatePlatformThreadMessageId(route.workspaceId, route.chatId, route.platformUserId, createdId, routePlatformKey);
+                await this.channelIdentity.updatePlatformThreadMessageId(route.workspaceId, route.chatId, route.platformUserId, createdId, routePlatformKey);
               }
               this.options.log?.(`localcore-lark sent new ${sentMessage.renderKind} message ${createdId} for sessionKey=${sessionKey}`);
             }
@@ -472,8 +472,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
       }
       this.options.log?.(`localcore-lark using active runtime binding snapshot for ${msg.workspaceId}/${instanceId}: ${error instanceof Error ? error.message : String(error)}`);
     }
-    const authorization = resolveInboundChannelAuthorization({
-      store: this.options.store,
+    const authorization = await this.channelIdentity.authorizeInbound({
       identity: {
         workspaceId: msg.workspaceId,
         platformKey,
@@ -499,9 +498,9 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
       this.options.log?.(`localcore-lark auto-approved user for ${msg.workspaceId}: ${msg.platformUserId}`);
     }
     const authorized = authorization.authorized;
-    if (!this.admitInboundMessage({ workspaceId: msg.workspaceId, platformKey, chatId: msg.chatId,
+    if(!await this.admitInboundMessage({ workspaceId: msg.workspaceId, platformKey, chatId: msg.chatId,
       platformUserId: msg.platformUserId, messageId: msg.messageId, text: msg.text })) return;
-    const commandAdmission = this.admitLocalCommandEvent({
+    const commandAdmission = await this.admitLocalCommandEvent({
       workspaceId: msg.workspaceId, platformKey, instanceId, chatId: msg.chatId,
       platformUserId: msg.platformUserId, text: msg.text, messageId: msg.messageId,
     });
@@ -542,14 +541,14 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
     ) {
       return;
     }
-    this.options.store.clearPlatformThreadMessageId(msg.workspaceId, msg.chatId, msg.platformUserId);
+    await this.channelIdentity.clearPlatformThreadMessageId(msg.workspaceId, msg.chatId, msg.platformUserId,platformKey);
     await router.sendThreadMessage(threadId, createChannelThreadMessageInput(msg.text, msg.contentParts), {
       requestId: msg.messageId ? `channel:${platformKey}:${msg.messageId}` : undefined,
       channelRoute: {
         type: 'channel.chat',
         channelId: msg.chatId,
         participantId: msg.platformUserId,
-        metadata: { platform: 'lark' },
+        metadata: { platform: platformKey },
       },
     });
     return; // { paired: true, threadId };
@@ -719,13 +718,13 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
     });
   }
 
-  protected buildStatusObject(state: LarkRuntimeState, _resolved: { instanceId: string }): LocalCoreLarkGatewayStatus {
+  protected async buildStatusObject(state: LarkRuntimeState, _resolved: { instanceId: string }): Promise<LocalCoreLarkGatewayStatus> {
     const resolved = this.resolveRuntimeState(state.workspaceId, state.instanceId);
     const binding = resolved.state;
     const platformKey = binding?.platformKey || channelPlatformKey('lark', resolved.instanceId);
-    const pairings = this.options.store.listPendingPairings(state.workspaceId)
-      .filter((row) => row.platform === platformKey && row.expires_at >= new Date().toISOString());
-    const users = this.options.store.listAuthorizedUsers(state.workspaceId, platformKey);
+    const pairings = (await this.channelIdentity.listPendingPairingRows(state.workspaceId))
+      .filter((row) => row.platform === platformKey);
+    const users = await this.channelIdentity.listAuthorizedUsers(state.workspaceId, platformKey);
     return {
       workspaceId: state.workspaceId,
       platform: 'lark',
@@ -845,7 +844,7 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
       const sessionAction = extractSessionCommandActionValue(data);
       if (sessionAction) {
         const route = this.threadRouting.get(sessionAction.sessionKey)
-          || this.routeFromThreadBinding(sessionAction.threadId, instanceId);
+          || await this.routeFromThreadBinding(sessionAction.threadId, instanceId);
         if (!route) {
           this.options.log?.(`localcore-lark session card action ignored without route for thread=${sessionAction.threadId}`);
           return;
@@ -877,8 +876,8 @@ export class LocalCoreLarkGateway extends BaseChannelGateway<LarkRuntimeState, L
     }
   }
 
-  private routeFromThreadBinding(threadId: string, instanceId: string): LarkThreadRoute | undefined {
-    const binding = this.options.store.getPlatformThreadBindingByThreadId(threadId);
+  private async routeFromThreadBinding(threadId: string, instanceId: string): Promise<LarkThreadRoute | undefined> {
+    const binding = await this.channelIdentity.getPlatformThreadBindingByThreadId(threadId);
     if (!binding || (binding.platform !== 'lark' && !binding.platform.startsWith('lark:'))) {
       return undefined;
     }

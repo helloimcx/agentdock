@@ -18,13 +18,14 @@ export type SchedulerHandlers = {
 };
 
 type ResponseProcessorOptions = {
-  getScheduledDeliveryBinding: (threadId: string) => {
+  getScheduledDeliveryBinding: (threadId: string) => Promise<ScheduledDeliveryBinding> | ScheduledDeliveryBinding;
+  scheduler: SchedulerHandlers;
+};
+type ScheduledDeliveryBinding = {
     workspaceId: string;
     platform: string;
     route: ScheduledJobRoute;
   } | null;
-  scheduler: SchedulerHandlers;
-};
 
 export class LocalCoreAcpResponseProcessor {
   constructor(private readonly options: ResponseProcessorOptions) {}
@@ -91,7 +92,7 @@ export class LocalCoreAcpResponseProcessor {
     try {
       switch (command.kind) {
         case 'create': {
-          const binding = this.options.getScheduledDeliveryBinding(threadId);
+          const binding = await this.options.getScheduledDeliveryBinding(threadId);
           if (!binding) {
             return '定时任务创建失败：当前对话没有绑定可调度的平台会话。请先在平台对话线程中使用，或先建立平台绑定。';
           }

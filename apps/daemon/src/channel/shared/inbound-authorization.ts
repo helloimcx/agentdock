@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   LocalPlatformPairingRow,
   LocalPlatformUserRow,
-} from '../../router/workspace-router-types.js';
+} from '../../acp/store/acp-store-types.js';
 
 export type InboundChannelIdentity = {
   workspaceId: string;

@@ -9,6 +9,7 @@ import type {
   LocalPlatformUserRow,
 } from './acp-store-types.js';
 import { SqlPredicateBuilder } from './utils.js';
+import { projectAuthorizedUser,projectPairing } from './platform-projections.js';
 
 function buildWorkspacePlatformWhere(workspaceId?: string, platform?: string): { where: string; params: Array<string | number> } {
   const builder = new SqlPredicateBuilder()
@@ -104,18 +105,7 @@ export class LocalPlatformStore {
         ORDER BY authorized_at DESC
       `;
     const rows = this.db.prepare(query).all(...params) as LocalPlatformUserRow[];
-    return rows.map((row) => ({
-      id: row.id,
-      workspaceId: row.workspace_id,
-      platform: row.platform,
-      participantId: row.platform_user_id,
-      channelId: row.chat_id,
-      platformUserId: row.platform_user_id,
-      chatId: row.chat_id,
-      displayName: row.display_name,
-      threadId: row.thread_id || undefined,
-      authorizedAt: row.authorized_at,
-    }));
+    return rows.map(projectAuthorizedUser);
   }
 
   createAuthorizedUser(input: Omit<LocalPlatformUserRow, 'platform'> & { platform?: string }) {
@@ -248,18 +238,6 @@ export class LocalPlatformStore {
         ORDER BY requested_at DESC
       `;
     const rows = this.db.prepare(query).all(...params) as LocalPlatformPairingRow[];
-    return rows.map((row) => ({
-      code: row.code,
-      workspaceId: row.workspace_id,
-      platform: row.platform,
-      participantId: row.platform_user_id,
-      channelId: row.chat_id,
-      platformUserId: row.platform_user_id,
-      chatId: row.chat_id,
-      displayName: row.display_name,
-      requestedAt: row.requested_at,
-      expiresAt: row.expires_at,
-      status: row.status,
-    }));
+    return rows.map(projectPairing);
   }
 }

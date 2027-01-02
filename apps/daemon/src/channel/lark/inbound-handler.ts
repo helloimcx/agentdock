@@ -1,3 +1,4 @@
+import type { ChannelIdentityAuthority } from '../../storage/channel-identity-authority.js';
 import { extname, isAbsolute, join, resolve } from 'node:path';
 import type { ChannelInboundContentPart } from '@cc/superai-contracts';
 import type { WorkspaceRouter } from '../../router/workspace-router.js';
@@ -21,6 +22,7 @@ export class LarkInboundHandler {
 
   constructor(private readonly options: {
     store: LocalCoreAcpStore;
+    channelIdentity?:ChannelIdentityAuthority;
     eventBus: EventBus;
     getWorkspaceRouter: () => WorkspaceRouter;
     getRuntimeState: (workspaceId: string, instanceId?: string) => LarkRuntimeState | undefined;
@@ -90,7 +92,7 @@ export class LarkInboundHandler {
       return;
     }
     const mayMaterializeAttachments = Boolean(
-      runtimeState?.autoApprove || this.options.store.getAuthorizedUser(workspaceId, platformUserId, platformKey),
+      runtimeState?.autoApprove || (this.options.channelIdentity?await this.options.channelIdentity.getAuthorizedUser(workspaceId,platformUserId,platformKey):this.options.store.getAuthorizedUser(workspaceId,platformUserId,platformKey)),
     );
     const contentParts = await this.materializeInboundContentParts({
       workspaceId,

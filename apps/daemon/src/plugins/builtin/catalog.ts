@@ -1,3 +1,4 @@
+import type { ChannelIdentityAuthority } from '../../storage/channel-identity-authority.js';
 import type { DesktopConnectConfig } from '@cc/superai-contracts';
 import type {
   AgentPlugin,
@@ -54,6 +55,7 @@ export function createRuntimeAgentPlugins(localCoreAgentPlugin: AgentPlugin): Ag
 
 export function createRuntimeChannelPlugins(options: {
   store: LocalCoreAcpStore;
+  channelIdentity?:ChannelIdentityAuthority;
   readConfig: () => Promise<DesktopConnectConfig | null | undefined>;
   getWorkspaceRouter: () => WorkspaceRouter;
   log?: (message: string) => void;

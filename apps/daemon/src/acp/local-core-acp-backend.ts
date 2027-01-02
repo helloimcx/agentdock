@@ -61,6 +61,7 @@ type LocalCoreAcpBackendOptions = {
   getAgentTypes?: () => string[];
   getWorkspaceDefaultProviderId?: (workspaceId:string)=>Promise<string>;
   providerAuthority?:import("../storage/model-provider-authority.js").ModelProviderAuthority;
+  channelIdentity?:import("../storage/channel-identity-authority.js").ChannelIdentityAuthority;
   executeMesh?: (input: { nodeId: string; capability: string; args: Record<string, unknown>; timeoutMs?: number; signal?: AbortSignal }) => Promise<any>;
   log?: (message: string) => void;
 };
@@ -197,6 +198,7 @@ export class LocalCoreAcpBackend {
     });
     this.sessionCoordinator = new LocalCoreAcpSessionCoordinator({
       store: options.store,
+      channelIdentity: options.channelIdentity,
       transport: this.transport,
       runThreadMap: options.runThreadMap,
       cliBinDir: options.cliBinDir,
@@ -248,14 +250,16 @@ export class LocalCoreAcpBackend {
           });
         },
 
-        ...createProviderCommandOptions(this.options.store,options.getWorkspaceDefaultProviderId,options.providerAuthority),
+        ...createProviderCommandOptions(this.options.store,options.getWorkspaceDefaultProviderId,options.providerAuthority,options.channelIdentity),
         log: options.log,
 
       },
     });
     this.responseProcessor = new LocalCoreAcpResponseProcessor({
-      getScheduledDeliveryBinding: (threadId) => {
-        const binding = this.options.store.getPlatformThreadBindingByThreadId(threadId);
+      getScheduledDeliveryBinding: async (threadId) => {
+        const binding = options.channelIdentity
+          ? await options.channelIdentity.getPlatformThreadBindingByThreadId(threadId)
+          : this.options.store.getPlatformThreadBindingByThreadId(threadId);
         if (!binding) {
           return null;
         }

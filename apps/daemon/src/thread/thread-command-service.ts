@@ -77,9 +77,9 @@ export class ThreadCommandService {
     });
     this.registry.register({
       names: ['agent'],
-      execute: (command, input) => ({
+      execute: async (command, input) => ({
         handled: true,
-        displayText: this.executeAgentCommand(
+        displayText: await this.executeAgentCommand(
           input.threadId,
           input.workspaceId,
           command.args,
@@ -136,7 +136,7 @@ export class ThreadCommandService {
     return `已切换到 ${formatAgentMode(mode)} 模式。`;
   }
 
-  private executeAgentCommand(
+  private async executeAgentCommand(
     threadId: string,
     workspaceId: string,
     args: string[],
@@ -165,7 +165,7 @@ export class ThreadCommandService {
 
     if (action === 'reset') {
       if (currentAgent === defaultAgent) {
-        this.persistChannelPreferredAgent(channel, workspaceId, null);
+        await this.persistChannelPreferredAgent(channel, workspaceId, null);
         return `当前线程已经使用默认 Agent：${defaultAgent}。`;
       }
       const activeRun = this.hasActiveRun(threadId);
@@ -173,7 +173,7 @@ export class ThreadCommandService {
       if (!activeRun) {
         this.options.closeThreadSession?.(threadId);
       }
-      this.persistChannelPreferredAgent(channel, workspaceId, null);
+      await this.persistChannelPreferredAgent(channel, workspaceId, null);
       const handoff = this.options.createHandoffOnAgentSwitch?.({
         threadId,
         fromAgent: currentAgent,
@@ -204,7 +204,7 @@ export class ThreadCommandService {
       return `Agent "${canonicalAgent}" 当前不可用。\n可用 Agent：${availableAgents.length ? availableAgents.join(', ') : '无'}`;
     }
     if (canonicalAgent === currentAgent) {
-      this.persistChannelPreferredAgent(channel, workspaceId, canonicalAgent);
+      await this.persistChannelPreferredAgent(channel, workspaceId, canonicalAgent);
       return `当前线程已经使用 Agent：${canonicalAgent}。`;
     }
 
@@ -213,7 +213,7 @@ export class ThreadCommandService {
     if (!activeRun) {
       this.options.closeThreadSession?.(threadId);
     }
-    this.persistChannelPreferredAgent(channel, workspaceId, canonicalAgent);
+    await this.persistChannelPreferredAgent(channel, workspaceId, canonicalAgent);
     const handoff = this.options.createHandoffOnAgentSwitch?.({
       threadId,
       fromAgent: currentAgent,
@@ -233,7 +233,7 @@ export class ThreadCommandService {
     return `已将当前线程 Agent 切换为 ${canonicalAgent}。\n后续消息将使用 ${canonicalAgent} 处理。${handoffNote}${runningNote}`;
   }
 
-  private persistChannelPreferredAgent(
+  private async persistChannelPreferredAgent(
     channel: ThreadCommandChannelContext | undefined,
     workspaceId: string,
     agentType: string | null,
@@ -242,7 +242,7 @@ export class ThreadCommandService {
       return;
     }
     try {
-      this.options.setChannelPreferredAgent({
+      await this.options.setChannelPreferredAgent({
         workspaceId,
         chatId: channel.chatId,
         platformUserId: channel.platformUserId,
@@ -250,7 +250,7 @@ export class ThreadCommandService {
         agentType,
       });
     } catch (error) {
-      this.options.log?.(`setChannelPreferredAgent failed: ${error instanceof Error ? error.message : String(error)}`);
+      this.options.log?.(`setChannelPreferredAgent failed: ${error instanceof Error ? error.message : String(error)}`);throw error;
     }
   }
 
@@ -259,7 +259,7 @@ export class ThreadCommandService {
       ? await this.options.getWorkspaceDefaultProviderId(workspaceId)
       : '';
     const binding = channel && this.options.getChannelBinding
-      ? this.options.getChannelBinding(workspaceId, channel.chatId, channel.platformUserId, channel.platform)
+      ? await this.options.getChannelBinding(workspaceId, channel.chatId, channel.platformUserId, channel.platform)
       : undefined;
     const channelProviderId = binding?.preferred_provider_id || '';
     const currentProviderId = channelProviderId || defaultProviderId;
@@ -354,7 +354,7 @@ export class ThreadCommandService {
     ].join('\n');
   }
 
-  private executeProviderReset(
+  private async executeProviderReset(
     threadId: string,
     workspaceId: string,
     channel: ThreadCommandChannelContext | undefined,
@@ -368,7 +368,7 @@ export class ThreadCommandService {
       const defaultDesc = defaultProvider ? `${defaultProvider.name} (${defaultProvider.id})` : defaultProviderId;
       return `当前渠道未单独指定 Provider，已在跟随工作区默认：${defaultDesc}。`;
     }
-    this.persistChannelPreferredProvider(channel, workspaceId, null);
+    await this.persistChannelPreferredProvider(channel, workspaceId, null);
     this.options.closeThreadSession?.(threadId);
     this.options.createAuditEvent({
       type: 'agent.changed',
@@ -381,7 +381,7 @@ export class ThreadCommandService {
     return `已清除当前渠道的 Provider 偏好设置。\n当前渠道已恢复跟随工作区默认 Provider：${defaultDesc}。`;
   }
 
-  private executeProviderUse(
+  private async executeProviderUse(
     threadId: string,
     workspaceId: string,
     channel: ThreadCommandChannelContext | undefined,
@@ -408,7 +408,7 @@ export class ThreadCommandService {
       return `当前渠道已经在使用 Provider：${matchedProvider.name} (${matchedProvider.id})。`;
     }
 
-    this.persistChannelPreferredProvider(channel, workspaceId, matchedProvider.id);
+    await this.persistChannelPreferredProvider(channel, workspaceId, matchedProvider.id);
     this.options.closeThreadSession?.(threadId);
     this.options.createAuditEvent({
       type: 'agent.changed',
@@ -420,7 +420,7 @@ export class ThreadCommandService {
     return `已将当前渠道的 Provider 切换为：${matchedProvider.name} (${matchedProvider.id})。\n后续新一轮对话或定时任务将立即生效。`;
   }
 
-  private persistChannelPreferredProvider(
+  private async persistChannelPreferredProvider(
     channel: ThreadCommandChannelContext | undefined,
     workspaceId: string,
     providerId: string | null,
@@ -429,7 +429,7 @@ export class ThreadCommandService {
       return;
     }
     try {
-      this.options.setChannelPreferredProvider?.({
+      await this.options.setChannelPreferredProvider?.({
         workspaceId,
         chatId: channel.chatId,
         platformUserId: channel.platformUserId,
@@ -437,7 +437,7 @@ export class ThreadCommandService {
         providerId,
       });
     } catch (error) {
-      this.options.log?.(`setChannelPreferredProvider failed: ${error instanceof Error ? error.message : String(error)}`);
+      this.options.log?.(`setChannelPreferredProvider failed: ${error instanceof Error ? error.message : String(error)}`);throw error;
     }
   }
 
@@ -472,7 +472,7 @@ export class ThreadCommandService {
   }
 }
 
-export function createProviderCommandOptions(store: ProviderCommandStoreLike, getDefault?: (workspaceId:string)=>string|Promise<string>, providers?: {list():Promise<DesktopModelProvider[]>;get(id:string):Promise<DesktopModelProvider|undefined>}): Pick<
+export function createProviderCommandOptions(store: ProviderCommandStoreLike, getDefault?: (workspaceId:string)=>string|Promise<string>, providers?: {list():Promise<DesktopModelProvider[]>;get(id:string):Promise<DesktopModelProvider|undefined>}, channelIdentity?:Pick<import("../storage/channel-identity-authority.js").ChannelIdentityAuthority,"getPlatformThreadBinding"|"updatePlatformThreadPreferredProvider">): Pick<
   ThreadCommandServiceOptions,
   'listModelProviders' | 'getModelProvider' | 'getWorkspaceDefaultProviderId' | 'getChannelBinding' | 'setChannelPreferredProvider'
 > {
@@ -486,8 +486,8 @@ export function createProviderCommandOptions(store: ProviderCommandStoreLike, ge
       const project = config.projects?.find((p) => p.name === workspaceId || p.workspace_id === workspaceId);
       return String(project?.agent.options?.provider_id || '').trim();
     }),
-    getChannelBinding: (workspaceId, chatId, platformUserId, platform) => store.getPlatformThreadBinding(workspaceId, chatId, platformUserId, platform),
-    setChannelPreferredProvider: (input) => store.updatePlatformThreadPreferredProvider(
+    getChannelBinding: (workspaceId, chatId, platformUserId, platform) => (channelIdentity??store).getPlatformThreadBinding(workspaceId, chatId, platformUserId, platform),
+    setChannelPreferredProvider: (input) => (channelIdentity??store).updatePlatformThreadPreferredProvider(
       input.workspaceId,
       input.chatId,
       input.platformUserId,
