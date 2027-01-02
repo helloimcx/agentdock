@@ -6,6 +6,7 @@ import type {
   DeliveryAudit,
   DeliveryReconcileInput,
 } from '@cc/superai-contracts';
+import { channelDeliveryForRun } from './channel-delivery-intent.js';
 import { canonicalSubmissionJson } from '../../acp/store/submission-store.js';
 import { redactSecrets } from '../../acp/store/utils.js';
 import { bumpEffectRevision as bump, type PgEffectsPort } from './effects-port.js';
@@ -47,7 +48,7 @@ async function validateIntent(c: PoolClient, input: DeliveryIntent) {
     !input.ownerRunId ||
     !input.route.channelId ||
     !input.platform ||
-    !['automation', 'scheduler'].includes(input.ownerKind)
+    !['automation', 'scheduler', 'channel'].includes(input.ownerKind)
   )
     throw Error('Invalid delivery intent.');
   const bound = (
@@ -69,6 +70,18 @@ async function validateIntent(c: PoolClient, input: DeliveryIntent) {
     (input.sourceMessageId && input.sourceMessageId !== result.message_id)
   )
     throw Error('Delivery must reference the exact final result.');
+  await validateChannelOwner(c, input, result.content, result.message_id);
+}
+async function validateChannelOwner(
+  c: PoolClient,
+  input: DeliveryIntent,
+  content: string,
+  messageId: string,
+) {
+  const channel = await channelDeliveryForRun(c, input.acpRunId, content, messageId);
+  if (channel || input.ownerKind === 'channel') {
+    if (!channel || !equal(channel, input)) throw Error('Channel delivery owner or source mismatch.');
+  }
 }
 /** Caller owns the thread row lock and terminal commit; no remote effect in this transaction. */
 export async function enqueueDelivery(
@@ -108,6 +121,26 @@ export async function enqueueDelivery(
   ).rows[0];
   await bump(c, input.threadId);
   return projectDelivery(row);
+}
+function channelReconcileReceipt(
+  row: any,
+  action: DeliveryReconcileInput['action'],
+  channel?: { workspaceId: string; instanceId: string; messageIds?: string[] },
+) {
+  if (row.owner_kind !== 'channel') {
+    if (channel) throw Error('Channel delivery scope mismatch.');
+    return null;
+  }
+  if (
+    !channel ||
+    row.workspace_id !== channel.workspaceId ||
+    row.intent_json.route.instanceId !== channel.instanceId
+  )
+    throw Error('Channel delivery scope mismatch.');
+  if (action !== 'confirm-delivered') return null;
+  if (!channel.messageIds?.length || channel.messageIds.some((id) => typeof id !== 'string' || !id.trim()))
+    throw Error('Explicit platform receipt required.');
+  return JSON.stringify(channel.messageIds);
 }
 export class PgDeliveryOutboxStore {
   constructor(private readonly store: PgEffectsPort) {}
@@ -216,12 +249,12 @@ export class PgDeliveryOutboxStore {
     await bump(c, row.thread_id);
     return projectDelivery(row);
   }
-  async recover(workspaceId?: string, scheduleOnly = false) {
+  async recover(workspaceId?: string, scheduleOnly = false, channelInstanceId?: string) {
     return this.store.transaction(async (c) => {
       const rows = (
         await c.query(
-          "SELECT id,attempt FROM delivery_outbox WHERE status='sending' AND lease_until<=clock_timestamp() AND ($1::text IS NULL OR workspace_id=$1) AND (NOT $2::boolean OR (intent_json->>'platform'='local' AND EXISTS(SELECT 1 FROM pg_schedule_slots s WHERE s.acp_run_id=delivery_outbox.acp_run_id))) FOR UPDATE SKIP LOCKED",
-          [workspaceId ?? null, scheduleOnly],
+          "SELECT id,attempt FROM delivery_outbox WHERE status='sending' AND lease_until<=clock_timestamp() AND ($1::text IS NULL OR workspace_id=$1) AND (NOT $2::boolean OR (intent_json->>'platform'='local' AND EXISTS(SELECT 1 FROM pg_schedule_slots s WHERE s.acp_run_id=delivery_outbox.acp_run_id))) AND ($3::text IS NULL OR (owner_kind='channel' AND intent_json->'route'->>'instanceId'=$3)) FOR UPDATE SKIP LOCKED",
+          [workspaceId ?? null, scheduleOnly, channelInstanceId ?? null],
         )
       ).rows;
       const result: DeliveryRecord[] = [];
@@ -240,7 +273,29 @@ export class PgDeliveryOutboxStore {
       return result;
     });
   }
-  async reconcile(id: string, expectedAttempt: number, input: DeliveryReconcileInput, actor: string) {
+  pendingChannel(workspaceId: string, instanceId: string): Promise<string[]> {
+    return this.store.transaction(
+      async (c) =>
+        (
+          await c.query(
+            `SELECT o.id FROM delivery_outbox o JOIN thread_submissions s ON s.run_id=o.acp_run_id
+      WHERE o.owner_kind='channel' AND o.workspace_id=$1 AND o.intent_json->'route'->>'instanceId'=$2 AND o.status='pending'
+      AND NOT EXISTS (SELECT 1 FROM delivery_outbox prior JOIN thread_submissions p ON p.run_id=prior.acp_run_id
+        WHERE prior.owner_kind='channel' AND prior.thread_id=o.thread_id AND p.admission_seq<s.admission_seq AND prior.status NOT IN ('delivered','cancelled'))
+      ORDER BY s.admission_seq LIMIT 16`,
+            [workspaceId, instanceId],
+          )
+        ).rows.map((r) => r.id),
+      'snapshot',
+    );
+  }
+  async reconcile(
+    id: string,
+    expectedAttempt: number,
+    input: DeliveryReconcileInput,
+    actor: string,
+    channel?: { workspaceId: string; instanceId: string; messageIds?: string[] },
+  ) {
     if (
       !actor.trim() ||
       !input.reason.trim() ||
@@ -252,10 +307,13 @@ export class PgDeliveryOutboxStore {
     const status =
       input.action === 'retry' ? 'pending' : input.action === 'cancel' ? 'cancelled' : 'delivered';
     return this.store.transaction(async (c) => {
+      const prior = (await c.query('SELECT * FROM delivery_outbox WHERE id=$1 FOR UPDATE', [id])).rows[0];
+      if (!prior) throw Error('Delivery not found.');
+      const receipt = channelReconcileReceipt(prior, input.action, channel);
       const row = (
         await c.query(
-          "UPDATE delivery_outbox SET status=$3,error=NULL,updated_at=$4 WHERE id=$1 AND attempt=$2 AND status IN ('unknown','failed') RETURNING *",
-          [id, expectedAttempt, status, now()],
+          "UPDATE delivery_outbox SET status=$3,error=NULL,updated_at=$4,receipt_json=COALESCE($5::jsonb,receipt_json) WHERE id=$1 AND attempt=$2 AND status IN ('unknown','failed') RETURNING *",
+          [id, expectedAttempt, status, now(), receipt],
         )
       ).rows[0];
       if (!row) throw Error('Delivery state or attempt changed.');

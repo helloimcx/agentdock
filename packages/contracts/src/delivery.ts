@@ -3,7 +3,7 @@ import type { ChannelRoute } from './scheduler.js';
 export type DeliveryStatus = 'pending' | 'sending' | 'delivered' | 'failed' | 'unknown' | 'cancelled';
 export interface DeliveryIntent {
   ownerRunId: string;
-  ownerKind: 'automation' | 'scheduler';
+  ownerKind: 'automation' | 'scheduler' | 'channel';
   workspaceId: string;
   platform: string;
   route: ChannelRoute;

@@ -226,6 +226,7 @@ export class AutomationActionExecutor {
       if (!thread || thread.workspace_id !== record.workspaceId) {
         return { valid: false, reason: `Execution thread was removed or workspace mismatch (${record.threadId})` };
       }
+      if (record.ownerKind === 'channel') return { valid: false, reason: 'Channel-owned delivery is not a SQLite automation.' };
       if (record.ownerKind === 'automation') {
         const run = options.store.getAutomationRun(record.ownerRunId);
         if (!run) return { valid: false, reason: `Delivery owner run was removed (${record.ownerRunId})` };

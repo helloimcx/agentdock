@@ -4,6 +4,7 @@ import { realpath } from 'node:fs/promises';
 import { relative, isAbsolute } from 'node:path';
 import type { DurableConfig } from '../agents/pi-durable/protocol.js';
 import { PgPiExecutionPilot, pilotBoundary } from '../storage/postgres/pi-execution-pilot.js';
+import { PgChannelDeliveryWorker, type PgChannelDeliveryOptions } from './pg-channel-delivery-worker.js';
 import { PgChannelStore } from '../storage/postgres/channel-store.js';
 import { admitTrustedLarkText } from './pg-lark-ingress.js';
 import { PgScheduleWorker } from './pg-schedule-worker.js';
@@ -129,6 +130,16 @@ async function resolveOptions(
   await assertUnmanaged(pilot, options.config.workspaceId);
   return options;
 }
+function validateChannelDeliveryOptions(options: PgHttpOptions, delivery?: PgChannelDeliveryOptions) {
+  if (!delivery) return;
+  if (!options.enableChannelPilot) throw Error('Outbound requires opt-in channel pilot.');
+  if (
+    delivery.runtime.platform !== 'lark' ||
+    !delivery.runtime.sendOutboundMessage ||
+    !/^[a-zA-Z0-9:_-]{1,256}$/.test(delivery.instanceId)
+  )
+    throw Error('Invalid channel runtime.');
+}
 /** Deliberately separate loopback service. Shares existing API routes, never opens production SQLite or channel services. */
 export class PgCoreHttpPilot {
   private readonly handlers = new Map<string, RouteHandler>();
@@ -141,12 +152,16 @@ export class PgCoreHttpPilot {
   private scheduleTimer?: NodeJS.Timeout;
   private readonly schedule?: PgScheduleWorker;
   private readonly channels?: PgChannelStore;
+  private readonly channelDelivery?: PgChannelDeliveryWorker;
+  private channelTimer?: NodeJS.Timeout;
+  private channelTask?: Promise<void>;
   private timer?: NodeJS.Timeout;
   private closing = false;
   private constructor(
     private readonly pilot: PgPiExecutionPilot,
     private readonly options: ResolvedPgHttpOptions,
     private readonly api: PgThreadApi,
+    delivery?: PgChannelDeliveryOptions,
   ) {
     registerThreadMessageHandlers(this.handlers, api, 2 * 1024 * 1024);
     if (options.identity)
@@ -158,6 +173,8 @@ export class PgCoreHttpPilot {
     if (options.enableChannelPilot === true) {
       if (!options.identity) throw Error('Channel pilot requires managed identity.');
       this.channels = new PgChannelStore(pilot.store, options.config.workspaceId);
+      if (delivery)
+        this.channelDelivery = new PgChannelDeliveryWorker(pilot.store, options.config.workspaceId, delivery);
     }
     if (options.enableSchedulePilot === true) {
       this.schedule = new PgScheduleWorker(
@@ -191,7 +208,23 @@ export class PgCoreHttpPilot {
     await this.checkAccess();
     await this.schedule!.poll();
   }
+  private async pollChannel() {
+    await this.checkAccess();
+    await this.channelDelivery!.poll();
+  }
+  private startChannelDelivery() {
+    if (!this.channelDelivery) return;
+    this.channelTimer = setInterval(() => {
+      if (!this.closing && !this.channelTask)
+        this.channelTask = this.pollChannel()
+          .catch(() => {})
+          .finally(() => {
+            this.channelTask = undefined;
+          });
+    }, 500);
+  }
   private startDispatch() {
+    this.startChannelDelivery();
     this.timer = setInterval(() => {
       if (!this.closing && !this.task)
         this.task = this.dispatch()
@@ -210,7 +243,8 @@ export class PgCoreHttpPilot {
             });
       }, 500);
   }
-  static async start(options: PgHttpOptions) {
+  static async start(options: PgHttpOptions, delivery?: PgChannelDeliveryOptions) {
+    validateChannelDeliveryOptions(options, delivery);
     if (options.token.length < 32 || !/^[\x21-\x7e]+$/.test(options.token))
       throw Error('Require a private bearer token of at least 32 characters.');
     const copy = structuredClone(options);
@@ -246,6 +280,7 @@ export class PgCoreHttpPilot {
         owned.enableSchedulePilot === true,
         owned.enableChannelPilot === true,
       ),
+      delivery,
     );
     try {
       await new Promise<void>((resolve, reject) => {
@@ -300,6 +335,7 @@ export class PgCoreHttpPilot {
     this.closing = true;
     clearInterval(this.timer);
     clearInterval(this.scheduleTimer);
+    clearInterval(this.channelTimer);
     for (const close of this.watches) close();
     await new Promise<void>((resolve) => {
       this.server.close(() => resolve());
@@ -307,6 +343,7 @@ export class PgCoreHttpPilot {
     });
     await this.task;
     await this.scheduleTask;
+    await this.channelTask;
     await this.pilot.close();
   }
 }
