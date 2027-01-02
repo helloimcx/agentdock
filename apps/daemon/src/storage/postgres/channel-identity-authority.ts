@@ -52,7 +52,7 @@ async function initialize(c:PoolClient){
  else if(!r.pairings||!r.users||!r.bindings||!r.messages||!r.commands)throw Error('Incomplete legacy channel identity schema.');
 }
 async function scopeLock(c:PoolClient,workspace:string,platform:string,user:string){
- required(workspace,platform,user);
+ required(workspace,platform,user);requirePlatform(platform);
  await c.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || $1,1))",['legacy-channel:'+JSON.stringify([workspace,platform,user])]);
 }
 async function databaseNow(c:PoolClient){return ((await c.query('SELECT clock_timestamp() AS now')).rows[0].now as Date).toISOString();}
@@ -140,7 +140,11 @@ async function validateHistoricalScopes(c:PoolClient,h:History,snapshot:string){
  for(const row of [...h.pairings,...h.users,...h.bindings]){
   required(row.workspace_id,row.platform_user_id,row.chat_id);requirePlatform(row.platform);workspaces.add(row.workspace_id);
  }
- for(const r of [...h.messages,...h.commands])workspaces.add(receiptScope(r.request_key).workspace);
+ const grants=new Set(h.users.map(row=>JSON.stringify([row.workspace_id,row.platform,row.platform_user_id])));
+ for(const r of [...h.messages,...h.commands]){
+  const {workspace,platform,user}=receiptScope(r.request_key);workspaces.add(workspace);
+  if(!grants.has(JSON.stringify([workspace,platform,user])))throw Error('Historical receipt user scope is missing; reconcile original grant before import.');
+ }
  for(const w of workspaces)await assertLegacyWorkspace(c,w);
  const threads=new Map<string,string>();
  for(const row of [...h.users,...h.bindings])if(row.thread_id){

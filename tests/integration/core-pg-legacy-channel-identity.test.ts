@@ -50,6 +50,9 @@ test('real legacy channel history, normal Feishu authorization/binding and recei
   await assert.rejects(auth.importHistorical(malformed,snapshot,historySha(malformed)),/noncanonical/i);
   const malformedPlatform={...historical,pairings:[{...historical.pairings[0],platform:'lark:invalid:instance'}]};
   await assert.rejects(auth.importHistorical(malformedPlatform,snapshot,historySha(malformedPlatform)),/invalid legacy channel platform/i);
+  const orphanReceipt={...historical,messages:[{...historical.messages[0],request_key:JSON.stringify([w,platform,'old-chat','missing-user','old-message'])}]};
+  await assert.rejects(auth.importHistorical(orphanReceipt,snapshot,historySha(orphanReceipt)),/receipt user scope is missing/i);
+  await assert.rejects(auth.authorizeInbound({identity:{workspaceId:w,platformKey:'lark:invalid:instance',platformUserId:'old-user',chatId:'old-chat',displayName:'Old'},autoApprove:true,authorizedUserIdPrefix:'fixture',generatePairingCode:()=> 'unused'}),/invalid legacy channel platform/i);
   await store.transaction(async c=>{
     assert.equal((await c.query("SELECT count(*)::int n FROM legacy_channel_users")).rows[0].n,0);
     assert.equal((await c.query("SELECT status FROM thread_submissions WHERE id=$1",[pendingNative.submission.id])).rows[0].status,'running');
