@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PgExecutionStore } from '../../apps/daemon/src/storage/postgres/execution-store.js';
+import { importNormalizedLegacyHistory } from '../../apps/daemon/src/storage/postgres/normalized-legacy-history-import.js';
+import { importNormalizedLegacyExecution } from '../../apps/daemon/src/storage/postgres/normalized-legacy-execution-import.js';
+const history=process.env.AGENTDOCK_TEST_EXECUTION_BASE_HISTORY_PG_CONFIG_FILE;
+const execution=process.env.AGENTDOCK_TEST_SHADOW_EXECUTION_PG_CONFIG_FILE;
+const target=process.env.AGENTDOCK_TEST_LEGACY_EXECUTION_IMPORT_PG_CONFIG_FILE;
+test('normalized execution imports terminal facts and accounts for unresolved originals without triggering work',{skip:!history||!execution||!target},async()=>{
+ await importNormalizedLegacyHistory(history!,target!);
+ const store=await PgExecutionStore.open(target!);
+ try{
+  await store.transaction(async c=>{await c.query("CREATE FUNCTION fixture_exec_import_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic execution import failure'; END $$");await c.query('CREATE TRIGGER fixture_exec_import_failure BEFORE INSERT ON agent_tasks FOR EACH ROW EXECUTE FUNCTION fixture_exec_import_failure()');});
+  await assert.rejects(importNormalizedLegacyExecution(execution!,target!),/synthetic execution import failure/);
+  await store.transaction(async c=>{assert.equal((await c.query('SELECT count(*)::int n FROM runs')).rows[0].n,0);await c.query('DROP TRIGGER fixture_exec_import_failure ON agent_tasks');await c.query('DROP FUNCTION fixture_exec_import_failure()');});
+  const r=await importNormalizedLegacyExecution(execution!,target!);
+  assert.deepEqual(r.imported,{runs:3,agent_tasks:2,run_final_results:1,thread_runtime_revisions:2});
+  assert.deepEqual(r.excluded,{runs:2,agent_tasks:3,run_final_results:1,thread_runtime_revisions:1});
+  assert.equal(r.sourceDigest,r.targetDigest);
+  const snap=await store.snapshot('thread-a');
+  assert.equal(snap.runs.length,1);assert.equal(snap.runs[0].status,'completed');
+  assert.equal(snap.tasks[0].runtime_id,'claudecode'); // immutable historical owner, not current runtime
+  assert.equal(snap.finals.length,0);assert.equal(snap.submissions.length,0);assert.equal(snap.revision,'99');
+  assert.equal(await store.nextPending('workspace-a','boundary'),undefined);
+  const b=await store.snapshot('thread-b');assert.equal(b.runs.length,2);assert.equal(b.finals[0].content,'exact final');
+  const excluded=await store.transaction(async c=>(await c.query('SELECT reason,count(*)::int AS n FROM legacy_execution_import_exclusions GROUP BY reason')).rows);
+  assert.equal(excluded.reduce((sum,row)=>sum+row.n,0),7);
+  await assert.rejects(importNormalizedLegacyExecution(execution!,target!),/already|empty/i);
+ }finally{await store.close();}
+});
