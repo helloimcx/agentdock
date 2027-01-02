@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { canonicalSubmissionJson, SubmissionConflictError } from '../../acp/store/submission-store.js';
+import { channelDestination } from './channel-delivery-intent.js';
 import type { PgExecutionStore } from './execution-store.js';
 
 interface Route {
@@ -71,6 +72,18 @@ export class PgChannelStore {
   bind(route: Route, threadId: string) {
     const scope = this.scope(route);
     return this.store.transaction(async (c) => {
+      await c.query('SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || $1,6))', [
+        key(scope.slice(0, 3)),
+      ]);
+      if (
+        (
+          await c.query(
+            'SELECT 1 FROM platform_thread_bindings WHERE workspace_id=$1 AND instance_id=$2 AND chat_id=$3 LIMIT 1',
+            scope.slice(0, 3),
+          )
+        ).rowCount
+      )
+        throw Error('Private channel chat already bound.');
       const r = await c.query(
         "SELECT 1 FROM threads WHERE id=$1 AND workspace_id=$2 AND agent_type='pi-durable' FOR UPDATE",
         [threadId, this.workspaceId],
@@ -94,7 +107,7 @@ export class PgChannelStore {
   }
   private async binding(c: PoolClient, scope: string[]) {
     const r = await c.query(
-      'SELECT b.thread_id,r.boundary FROM platform_thread_bindings b JOIN runtime_config r ON r.workspace_id=b.workspace_id JOIN threads t ON t.id=b.thread_id AND t.workspace_id=b.workspace_id WHERE b.workspace_id=$1 AND b.instance_id=$2 AND b.chat_id=$3 AND b.platform_user_id=$4',
+      'SELECT b.thread_id,r.boundary FROM platform_thread_bindings b JOIN runtime_config r ON r.workspace_id=b.workspace_id JOIN threads t ON t.id=b.thread_id AND t.workspace_id=b.workspace_id WHERE b.workspace_id=$1 AND b.instance_id=$2 AND b.chat_id=$3 AND b.platform_user_id=$4 AND NOT EXISTS(SELECT 1 FROM platform_thread_bindings other WHERE other.workspace_id=b.workspace_id AND other.instance_id=b.instance_id AND other.chat_id=b.chat_id AND other.platform_user_id<>b.platform_user_id)',
       scope,
     );
     if (!r.rowCount) throw Error('Channel route not authorized.');
@@ -139,9 +152,21 @@ export class PgChannelStore {
       if (result.deduplicated) throw Error('Channel receipt absent for existing submission.');
       const s = result.submission;
       await c.query(
-        'INSERT INTO channel_message_admissions(request_key,workspace_id,instance_id,chat_id,platform_user_id,message_id,digest,submission_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+        'INSERT INTO channel_message_admissions(request_key,workspace_id,instance_id,chat_id,platform_user_id,message_id,digest,submission_id,deliver_final) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true)',
         [...params, s.id],
       );
+      await c.query('INSERT INTO execution_delivery_destinations VALUES($1,$2)', [
+        s.runId,
+        JSON.stringify(
+          channelDestination(
+            this.workspaceId,
+            binding.thread_id,
+            event.instanceId,
+            event.chatId,
+            event.userId,
+          ),
+        ),
+      ]);
       return { kind: 'message', submissionId: s.id, runId: s.runId, deduplicated: false };
     });
   }

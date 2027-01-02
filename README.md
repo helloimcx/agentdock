@@ -69,6 +69,8 @@ flowchart LR
 工作区列表由 Daemon 逐项解析路由：某个工作区配置有误时，API 仍返回其他工作区，并在受影响条目中附上不可用原因。
 
 [架构事实](docs/architecture.md) · [架构全景矩阵](docs/architecture/overview.md) · [聊天会话切换变更](docs/architecture/changes/2026-10-31-chat-detail-flicker.md) · [Mesh 设计与使用](docs/architecture/mesh.md) · [Mesh 回执恢复变更记录](docs/architecture/changes/2026-10-25-mesh-operation-recovery.md) · [Android 手机接入指南](docs/operations/android-termux-mesh-guide.md) · [架构变更历史](docs/architecture/changes/)
+Core PG Channel Delivery：[可靠投递与回执恢复](docs/architecture/core-pg-channel-delivery-pilot.html)（隔离 PG v6，受控 SDK，不发送真实飞书）。
+
 Core PG Channel：[飞书私聊准入与原子去重](docs/architecture/core-pg-channel-pilot.html)（隔离 PG v5，无真实飞书发送）。
 
 Core PG Workspace / Provider：[凭据隔离与固定边界](docs/architecture/core-pg-identity-pilot.html)（隔离 PG v4，生产未切换）。

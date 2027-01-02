@@ -177,5 +177,8 @@ V4 additive identity tables use owner-only key file with authenticated AES-GCM p
 ## Core PG channel pilot
 V5 trusted in-process Lark text admission requires explicit scoped pairing and immutable dedicated native thread. Atomic channel receipt and Core admission, stable message ID replay, blocked slash-command receipt, opt-in queue dispatch. No public webhook or live reply. See [workflow](architecture/core-pg-channel-pilot.html) and [operations](operations/core-pg-channel-pilot.md).
 
+## Core PG channel delivery pilot
+V6 new channel admission saves fixed destination, final/outbox commits together, scoped trusted injected transport claims and records platform ACK. Historical v5 receipts never auto-send; expired or ambiguous delivery is unknown, explicit audited reconciliation only. See [workflow](architecture/core-pg-channel-delivery-pilot.html) and [operations](operations/core-pg-channel-delivery-pilot.md).
+
 ## Core PG migration acceptance evidence
-The current isolated PG v5 contracts do not constitute production-data migration. See [60-table schema map](migration/core-pg-table-map.md) and [joint recovery and cutover gates](operations/core-pg-migration-readiness.md).
+The current isolated PG v6 contracts do not constitute production-data migration. See [60-table schema map](migration/core-pg-table-map.md) and [joint recovery and cutover gates](operations/core-pg-migration-readiness.md).

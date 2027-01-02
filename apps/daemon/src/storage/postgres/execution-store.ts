@@ -7,6 +7,8 @@ import { readCorePgConfig } from './core-config.js';
 import { CORE_EXECUTION_DDL, CORE_EXECUTION_SCHEMA_VERSION } from './execution-schema.js';
 import { CORE_EFFECTS_DDL } from './effects-schema.js';
 import { CORE_SCHEDULE_DDL } from './schedule-schema.js';
+import { CORE_CHANNEL_DELIVERY_DDL } from './channel-delivery-schema.js';
+import { channelDeliveryForRun } from './channel-delivery-intent.js';
 import { CORE_CHANNEL_DDL } from './channel-schema.js';
 import { CORE_IDENTITY_DDL } from './identity-schema.js';
 import { scheduleDeliveryForRun } from './schedule-store.js';
@@ -170,11 +172,12 @@ export class PgExecutionStore {
       }
       const version = (await c.query('SELECT version FROM core_execution_meta WHERE id=1')).rows[0]?.version;
       if (version === CORE_EXECUTION_SCHEMA_VERSION) return;
-      if (![1, 2, 3, 4].includes(version)) throw Error('Unsupported Core PG schema version.');
+      if (![1, 2, 3, 4, 5].includes(version)) throw Error('Unsupported Core PG schema version.');
       if (version === 1) await c.query(CORE_EFFECTS_DDL);
       if (version < 3) await c.query(CORE_SCHEDULE_DDL);
       if (version < 4) await c.query(CORE_IDENTITY_DDL);
-      await c.query(CORE_CHANNEL_DDL);
+      if (version < 5) await c.query(CORE_CHANNEL_DDL);
+      await c.query(CORE_CHANNEL_DELIVERY_DDL);
       await c.query('UPDATE core_execution_meta SET version=$1 WHERE id=1', [CORE_EXECUTION_SCHEMA_VERSION]);
     });
   }
@@ -421,8 +424,11 @@ export class PgExecutionStore {
       ]);
       await expireRunApprovals(c, row.run_id);
       const scheduled = await scheduleDeliveryForRun(c, row.run_id, content);
-      if (scheduled && delivery) throw Error('Scheduled delivery is already bound.');
-      if (scheduled || delivery) await enqueueDelivery(c, (scheduled || delivery)!, false, row.run_id);
+      const channel = await channelDeliveryForRun(c, row.run_id, content, msg.id);
+      if ([scheduled, channel, delivery].filter(Boolean).length > 1)
+        throw Error('Delivery is already bound.');
+      const intent = scheduled || channel || delivery;
+      if (intent) await enqueueDelivery(c, intent, false, row.run_id);
       await this.bump(c, row.thread_id);
       return msg;
     });
