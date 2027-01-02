@@ -16,6 +16,15 @@ type Table=keyof typeof DEFINITIONS;
 type Value=string|number|null;
 type Fact=Record<string,Value>;
 type Counts=Record<Table,number>;
+/** Trusted offline checkpoint of the same frozen source snapshot, computed
+ * independently before import. Never construct this from the live destination. */
+export type ExecutionArchiveLineage={
+ snapshotSha256:string;normalizedHistorySha256:string;archiveFactsSha256:string;
+};
+function validateLineage(lineage:ExecutionArchiveLineage){
+ if(!lineage||![lineage.snapshotSha256,lineage.normalizedHistorySha256,lineage.archiveFactsSha256].every(v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)))
+  throw new ExecutionImportError('Execution import requires a trusted snapshot lineage checkpoint.');
+}
 type Exclusion={relation:Table;sourceKey:string;reason:string};
 const tables=Object.keys(DEFINITIONS) as Table[];
 const terminalRun=new Set(['completed','failed','interrupted']);
@@ -162,31 +171,37 @@ async function applyFacts(source:Record<Table,Fact[]>,c:PoolClient) {
  }
  return {imported,excluded,accepted,exclusions};
 }
-async function copyExecution(c:PoolClient,source:Record<Table,Fact[]>) {
+async function verifyManifest(c:PoolClient,lineage:ExecutionArchiveLineage,archiveFactsDigest:string,sourceDigest:string,sourceCounts:Record<string,number>,imported:Counts,excluded:Counts) {
+ const manifest=(await c.query('SELECT imported,excluded,source_digest,history_digest,snapshot_sha256,archive_facts_digest,source_counts FROM legacy_execution_import_manifest WHERE id=1')).rows[0];
+ if(!manifest||manifest.source_digest!==sourceDigest||manifest.history_digest!==lineage.normalizedHistorySha256||manifest.snapshot_sha256!==lineage.snapshotSha256||manifest.archive_facts_digest!==archiveFactsDigest||tables.some(t=>manifest.imported?.[t]!==imported[t]||manifest.excluded?.[t]!==excluded[t]||manifest.source_counts?.[t]!==sourceCounts[t]||imported[t]+excluded[t]!==sourceCounts[t]))throw new ExecutionImportError('Execution import manifest mismatch.');
+}
+async function copyExecution(c:PoolClient,source:Record<Table,Fact[]>,lineage:ExecutionArchiveLineage,archiveFactsDigest:string) {
  await assertTarget(c);
  const baseline=await normalizedHistoryDigestIn(c);
  if(!baseline.threads)throw new ExecutionImportError('Execution import requires previously normalized history.');
+ if(baseline.digest!==lineage.normalizedHistorySha256)throw new ExecutionImportError('Execution import history digest mismatch against trusted snapshot.');
+ const sourceCounts=Object.fromEntries(tables.map(table=>[table,source[table].length]));
  const {imported,excluded,accepted,exclusions}=await applyFacts(source,c);
  const sourceDigest=digestRows(accepted);
  await c.query(`CREATE TABLE legacy_execution_import_exclusions(relation text NOT NULL,source_key text NOT NULL,reason text NOT NULL,PRIMARY KEY(relation,source_key));
- CREATE TABLE legacy_execution_import_manifest(id integer PRIMARY KEY CHECK(id=1),imported jsonb NOT NULL,excluded jsonb NOT NULL,source_digest text NOT NULL,history_digest text NOT NULL)`);
+ CREATE TABLE legacy_execution_import_manifest(id integer PRIMARY KEY CHECK(id=1),imported jsonb NOT NULL,excluded jsonb NOT NULL,source_digest text NOT NULL,history_digest text NOT NULL,snapshot_sha256 text NOT NULL,archive_facts_digest text NOT NULL,source_counts jsonb NOT NULL)`);
  for(const e of exclusions)await c.query('INSERT INTO legacy_execution_import_exclusions VALUES($1,$2,$3)',[e.relation,e.sourceKey,e.reason]);
- await c.query('INSERT INTO legacy_execution_import_manifest VALUES(1,$1,$2,$3,$4)',[JSON.stringify(imported),JSON.stringify(excluded),sourceDigest,baseline.digest]);
+ await c.query('INSERT INTO legacy_execution_import_manifest VALUES(1,$1,$2,$3,$4,$5,$6,$7)',[JSON.stringify(imported),JSON.stringify(excluded),sourceDigest,baseline.digest,lineage.snapshotSha256,archiveFactsDigest,JSON.stringify(sourceCounts)]);
  await c.query('SET CONSTRAINTS ALL IMMEDIATE');
  await assertEmptyOthers(c,['threads','messages','core_execution_meta',...tables]);
  const finalHistory=await normalizedHistoryDigestIn(c),targetFacts=await insertedFacts(c),targetDigest=digestRows(targetFacts);
  if(finalHistory.digest!==baseline.digest||targetDigest!==sourceDigest)throw new ExecutionImportError('Normalized execution or unchanged-history final digest mismatch.');
- const manifest=(await c.query('SELECT imported,excluded,source_digest,history_digest FROM legacy_execution_import_manifest WHERE id=1')).rows[0];
- if(!manifest||manifest.source_digest!==sourceDigest||manifest.history_digest!==baseline.digest||tables.some(t=>manifest.imported?.[t]!==imported[t]||manifest.excluded?.[t]!==excluded[t]))throw new ExecutionImportError('Execution import manifest mismatch.');
+ await verifyManifest(c,lineage,archiveFactsDigest,sourceDigest,sourceCounts,imported,excluded);
  const meta=(await c.query('SELECT id,version FROM core_execution_meta')).rows;
  if(meta.length!==1||meta[0].id!==1||meta[0].version!==CORE_EXECUTION_SCHEMA_VERSION)throw new ExecutionImportError('Execution import metadata changed.');
  const found=(await c.query('SELECT relation,source_key,reason FROM legacy_execution_import_exclusions ORDER BY relation,source_key')).rows;
  const expected=exclusions.map(e=>[e.relation,e.sourceKey,e.reason].join('\0')).sort();
  const actual=found.map(e=>[e.relation,e.source_key,e.reason].join('\0')).sort();
  if(JSON.stringify(actual)!==JSON.stringify(expected))throw new ExecutionImportError('Execution import exclusions mismatch.');
- return {imported,excluded,sourceDigest,targetDigest,historyDigest:baseline.digest};
+ return {imported,excluded,sourceDigest,targetDigest,historyDigest:baseline.digest,archiveFactsDigest,snapshotSha256:lineage.snapshotSha256};
 }
-async function performImport(sourceFile:string,targetFile:string) {
+async function performImport(sourceFile:string,targetFile:string,lineage:ExecutionArchiveLineage) {
+ validateLineage(lineage);
  const cfg=await readCorePgConfig(targetFile),db=cfg.pool.database;
  if(!cfg.schema.startsWith('core_legacy_history_')||(!stageDatabase(db)&&db!=='agentdock_lab'))
   throw new ExecutionImportError('Execution import requires isolated normalized history destination.');
@@ -200,14 +215,16 @@ async function performImport(sourceFile:string,targetFile:string) {
    await source.query('LOCK TABLE '+tables.map(t=>'ONLY '+schema+'.'+t).join(',')+' IN ACCESS SHARE MODE');
    const facts=blankFacts();
    for(const table of tables)facts[table]=await readSource(source,schema,table);
+   const archiveFactsDigest=digestRows(facts);
+   if(archiveFactsDigest!==lineage.archiveFactsSha256)throw new ExecutionImportError('Execution archive digest mismatch against trusted snapshot.');
    const target=await PgExecutionStore.open(targetFile,{identity:cfg.identity,user:cfg.user});
-   try{return await target.transaction(c=>copyExecution(c,facts));}finally{await target.close();}
+   try{return await target.transaction(c=>copyExecution(c,facts,lineage,archiveFactsDigest));}finally{await target.close();}
   }finally{try{await source.query('ROLLBACK');}finally{source.release();}}
  }finally{await pool.end();}
 }
 /** Stage terminal historical facts only; active and unmatched facts remain in raw archive with explicit exclusions. */
-export async function importNormalizedLegacyExecution(sourceFile:string,targetFile:string) {
- try{return await performImport(sourceFile,targetFile);}
+export async function importNormalizedLegacyExecution(sourceFile:string,targetFile:string,lineage:ExecutionArchiveLineage) {
+ try{return await performImport(sourceFile,targetFile,lineage);}
  catch(error){
   if(error instanceof ExecutionImportError)throw Error(error.message);
   throw Error('Normalized execution database operation failed; verify the isolated destination before retry.');
