@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { readCorePgConfig } from '../../apps/daemon/src/storage/postgres/core-config.js';
-import { CORE_EXECUTION_DDL } from '../../apps/daemon/src/storage/postgres/execution-schema.js';
+import {
+  CORE_EXECUTION_DDL,
+  CORE_EXECUTION_SCHEMA_VERSION,
+} from '../../apps/daemon/src/storage/postgres/execution-schema.js';
 import { CORE_EFFECTS_DDL } from '../../apps/daemon/src/storage/postgres/effects-schema.js';
 import { mkdtempSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -50,7 +53,7 @@ async function until<T>(read: () => Promise<T>, check: (v: T) => boolean) {
   throw Error('Schedule pilot timed out');
 }
 test(
-  'v2 fixture upgrades transactionally to v3 with old execution row preserved',
+  'v2 fixture upgrades transactionally to current schema with old execution row preserved',
   { skip: !coreFile },
   async () => {
     const cfg = await readCorePgConfig(coreFile!);
@@ -70,7 +73,10 @@ test(
       const [a, b] = await Promise.all([PgExecutionStore.open(coreFile!), PgExecutionStore.open(coreFile!)]);
       try {
         assert.equal((await a.snapshot(old)).thread.title, 'prior');
-        assert.equal((await db.query('SELECT version FROM core_execution_meta')).rows[0].version, 3);
+        assert.equal(
+          (await db.query('SELECT version FROM core_execution_meta')).rows[0].version,
+          CORE_EXECUTION_SCHEMA_VERSION,
+        );
         assert.equal((await new PgScheduleStore(b).list('old')).length, 0);
       } finally {
         await a.close();

@@ -6,6 +6,7 @@ import { PiDurableHost } from '../../agents/pi-durable/host.js';
 import type { DurableConfig } from '../../agents/pi-durable/protocol.js';
 import { PgExecutionStore, type PgClaim } from './execution-store.js';
 import { readCorePgConfig } from './core-config.js';
+import { checkManagedBoundary } from './identity-store.js';
 export function pilotBoundary(config: DurableConfig) {
   return createHash('sha256').update(canonicalSubmissionJson(config)).digest('hex');
 }
@@ -119,6 +120,7 @@ export class PgPiExecutionPilot {
       config.mcpServers?.some((s) => s.enabled !== false)
     )
       throw Error('Business PG pilot permits text/read only native execution.');
+    await this.store.transaction((c) => checkManagedBoundary(c, config), 'snapshot');
     const workspace = await realpath(config.workDir);
     for (const file of [this.options.coreFile, this.options.durableFile])
       if (contains(workspace, await realpath(file)))
