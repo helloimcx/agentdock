@@ -7,6 +7,7 @@ import { readCorePgConfig } from './core-config.js';
 import { CORE_EXECUTION_DDL, CORE_EXECUTION_SCHEMA_VERSION } from './execution-schema.js';
 import { CORE_EFFECTS_DDL } from './effects-schema.js';
 import { CORE_SCHEDULE_DDL } from './schedule-schema.js';
+import { CORE_CHANNEL_DDL } from './channel-schema.js';
 import { CORE_IDENTITY_DDL } from './identity-schema.js';
 import { scheduleDeliveryForRun } from './schedule-store.js';
 import { enqueueDelivery, projectDelivery } from './delivery-store.js';
@@ -169,10 +170,12 @@ export class PgExecutionStore {
       }
       const version = (await c.query('SELECT version FROM core_execution_meta WHERE id=1')).rows[0]?.version;
       if (version === CORE_EXECUTION_SCHEMA_VERSION) return;
-      if (version !== 1 && version !== 2 && version !== 3) throw Error('Unsupported Core PG schema version.');
+      if (version !== 1 && version !== 2 && version !== 3 && version !== 4)
+        throw Error('Unsupported Core PG schema version.');
       if (version === 1) await c.query(CORE_EFFECTS_DDL);
       if (version < 3) await c.query(CORE_SCHEDULE_DDL);
-      await c.query(CORE_IDENTITY_DDL);
+      if (version < 4) await c.query(CORE_IDENTITY_DDL);
+      await c.query(CORE_CHANNEL_DDL);
       await c.query('UPDATE core_execution_meta SET version=$1 WHERE id=1', [CORE_EXECUTION_SCHEMA_VERSION]);
     });
   }
@@ -244,6 +247,12 @@ export class PgExecutionStore {
       if (row.digest !== digest || submission(row).boundaryFingerprint !== input.boundaryFingerprint)
         conflict();
       return { submission: submission(row), deduplicated: true };
+    }
+    if (!input.requestId.startsWith('channel:')) {
+      const bound = await c.query('SELECT 1 FROM platform_thread_bindings WHERE thread_id=$1', [
+        input.threadId,
+      ]);
+      if (bound.rowCount) throw Error('Dedicated channel thread requires channel ingress.');
     }
     const msg = await this.append(c, input.threadId, 'user', input.prompt),
       runId = `run:${input.threadId}:${randomUUID()}:${Date.now()}`,
@@ -484,15 +493,17 @@ export class PgExecutionStore {
     workspaceId: string,
     boundaryFingerprint: string,
     includeScheduled = false,
+    includeChannel = false,
   ): Promise<PgSubmission | undefined> {
     const result = await this.pool.query<SubmissionRow>(
       `SELECT s.* FROM thread_submissions s JOIN threads t ON t.id=s.thread_id
        WHERE t.workspace_id=$1 AND s.status='pending' AND s.payload_json::jsonb->>'boundaryFingerprint'=$2
        AND ($3::boolean OR NOT EXISTS(SELECT 1 FROM pg_schedule_slots p WHERE p.submission_id=s.id))
+       AND ($4::boolean OR NOT EXISTS(SELECT 1 FROM channel_message_admissions m WHERE m.submission_id=s.id))
        AND NOT EXISTS (SELECT 1 FROM thread_submissions p WHERE p.thread_id=s.thread_id
         AND (p.status IN ('running','dispatching','unknown') OR (p.status='pending' AND p.admission_seq<s.admission_seq)))
        ORDER BY s.admission_seq LIMIT 1`,
-      [workspaceId, boundaryFingerprint, includeScheduled],
+      [workspaceId, boundaryFingerprint, includeScheduled, includeChannel],
     );
     return result.rows[0] ? submission(result.rows[0]) : undefined;
   }
