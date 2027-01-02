@@ -4,7 +4,7 @@ import { canonicalSubmissionJson, SubmissionConflictError } from '../../acp/stor
 import { encodeThreadId } from '../../thread/workspace-thread-id.js';
 import { normalizeMessageContent } from '../../thread/workspace-thread-mappers.js';
 import { readCorePgConfig } from './core-config.js';
-import { CORE_EXECUTION_DDL, CORE_EXECUTION_SCHEMA_VERSION } from './execution-schema.js';
+import { CORE_EXECUTION_DDL, CORE_EXECUTION_SCHEMA_VERSION, CORE_LEGACY_MESSAGE_BYTES_DDL } from './execution-schema.js';
 import { CORE_EFFECTS_DDL } from './effects-schema.js';
 import { CORE_SCHEDULE_DDL, CORE_SCHEDULE_QUARANTINE_DDL } from './schedule-schema.js';
 import { usageSummaryIn } from './observability-store.js';
@@ -69,6 +69,18 @@ export interface PgMessage {
   tool_call_json: string | null;
   bridge_kind: string | null;
   bridge_status: string | null;
+}
+type PersistedPgMessage=PgMessage & {content_bytes:Buffer|null};
+/** Preserve raw historical UTF-8 exactly, never silently replace invalid bytes. */
+export function decodeLegacyUtf8(bytes:Buffer):string {
+ if(!Buffer.isBuffer(bytes))throw Error('Invalid historical UTF-8 bytes.');
+ const value=bytes.toString('utf8');
+ if(!Buffer.from(value,'utf8').equals(bytes))throw Error('Invalid historical UTF-8 bytes.');
+ return value;
+}
+function hydratePgMessage(row:PersistedPgMessage):PgMessage {
+ const {content_bytes,...message}=row;
+ return content_bytes===null?message:{...message,content:decodeLegacyUtf8(content_bytes)};
 }
 interface SubmissionRow {
   id: string;
@@ -191,7 +203,7 @@ export class PgExecutionStore {
       }
       const version = (await c.query('SELECT version FROM core_execution_meta WHERE id=1')).rows[0]?.version;
       if (version === CORE_EXECUTION_SCHEMA_VERSION) return;
-      if (![1, 2, 3, 4, 5, 6, 7, 8].includes(version)) throw Error('Unsupported Core PG schema version.');
+      if (![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(version)) throw Error('Unsupported Core PG schema version.');
       const migrations = [
         CORE_EFFECTS_DDL,
         CORE_SCHEDULE_DDL,
@@ -201,6 +213,7 @@ export class PgExecutionStore {
         CORE_OBSERVABILITY_DDL,
         CORE_EVENT_MONITOR_DDL,
         CORE_SCHEDULE_QUARANTINE_DDL,
+        CORE_LEGACY_MESSAGE_BYTES_DDL,
       ];
       for (let target = version + 1; target <= CORE_EXECUTION_SCHEMA_VERSION; target++)
         await c.query(migrations[target - 2]);
@@ -251,7 +264,7 @@ export class PgExecutionStore {
     const n = seq.rows[0].n,
       ts = now(),
       id = `${ts}-${role}-${n}-${randomUUID()}`;
-    const r = await c.query<PgMessage>(
+    const r = await c.query<PersistedPgMessage>(
       "INSERT INTO messages(id,thread_id,role,content,timestamp,kind,seq) VALUES($1,$2,$3,$4,$5,'final',$6) RETURNING *",
       [id, threadId, role, content, ts, n],
     );
@@ -260,7 +273,7 @@ export class PgExecutionStore {
       ts,
       normalizeMessageContent(content),
     ]);
-    return r.rows[0];
+    return hydratePgMessage(r.rows[0]);
   }
   async admit(input: PgAdmissionInput) {
     return this.transaction(async (c) => {
@@ -450,12 +463,12 @@ export class PgExecutionStore {
       if (existing.rows[0]) {
         if (existing.rows[0].content !== content || row.status !== 'completed')
           throw Error('Run already has a different final result.');
-        const message = await c.query<PgMessage>('SELECT * FROM messages WHERE id=$1', [
+        const message = await c.query<PersistedPgMessage>('SELECT * FROM messages WHERE id=$1', [
           existing.rows[0].message_id,
         ]);
         if (delivery) await enqueueDelivery(c, delivery, true, row.run_id);
         if (metering) await finalizeMetering(c, row.run_id, row.thread_id, row.claim_epoch, metering);
-        return message.rows[0];
+        return hydratePgMessage(message.rows[0]);
       }
       this.checkClaim(row, claim);
       const msg = await this.append(c, row.thread_id, 'assistant', content),
@@ -609,7 +622,7 @@ export class PgExecutionStore {
       const t = await c.query<PgThreadRow>('SELECT * FROM threads WHERE id=$1', [threadId]);
       if (!t.rows[0]) throw Error('Thread not found.');
       const messages = (
-        await c.query<PgMessage>(
+        await c.query<PersistedPgMessage>(
           'SELECT * FROM messages WHERE thread_id=$1 AND ($3::bigint IS NULL OR seq<$3) ORDER BY seq DESC LIMIT $2',
           [threadId, limit + 1, beforeSeq ?? null],
         )
@@ -662,7 +675,7 @@ export class PgExecutionStore {
         deliveries,
         approvals,
         thread: t.rows[0],
-        messages: messages.reverse(),
+        messages: messages.reverse().map(hydratePgMessage),
         hasMore,
         submissions,
         runs,
