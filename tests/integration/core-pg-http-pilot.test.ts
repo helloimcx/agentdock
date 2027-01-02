@@ -128,8 +128,15 @@ test(
       const reader = stream.body!.getReader(),
         frame = new TextDecoder().decode((await reader.read()).value);
       assert.match(frame, /thread.runtime.snapshot/);
-      await reader.cancel();
       release();
+      const nextFrame = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(Error('Next SSE frame missing')), 10000).unref(),
+        ),
+      ]);
+      assert.match(new TextDecoder().decode(nextFrame.value), /thread.runtime.snapshot/);
+      await reader.cancel();
       const done = await until(
         () => data(path + '/runtime-snapshot'),
         (x) => x.submissions.length === 2 && x.submissions.every((s: any) => s.status === 'completed'),

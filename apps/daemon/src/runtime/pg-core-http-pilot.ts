@@ -30,6 +30,27 @@ function errorStatus(error: unknown) {
   if (error instanceof RequestValidationError || error instanceof URIError) return 400;
   return 503;
 }
+function waitForDrain(res: ServerResponse): Promise<boolean> {
+  if (res.destroyed || res.writableEnded) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const cleanup = () => {
+      res.off('drain', drained);
+      res.off('close', closed);
+      res.off('error', closed);
+    };
+    const drained = () => {
+      cleanup();
+      resolve(true);
+    };
+    const closed = () => {
+      cleanup();
+      resolve(false);
+    };
+    res.once('drain', drained);
+    res.once('close', closed);
+    res.once('error', closed);
+  });
+}
 function watch(api: PgThreadApi, watches: Set<() => void>, threadId: string, res: ServerResponse, url: URL) {
   const raw = Number(url.searchParams.get('limit'));
   const opts = Number.isInteger(raw) && raw > 0 ? { limit: Math.min(raw, 200) } : undefined;
@@ -59,8 +80,7 @@ function watch(api: PgThreadApi, watches: Set<() => void>, threadId: string, res
           snapshot,
         }),
       );
-      if (!ok) close();
-      return ok;
+      return ok || waitForDrain(res);
     },
     onError: close,
   });
@@ -87,6 +107,10 @@ export class PgCoreHttpPilot {
     this.handlers.set('thread.runtime.watch', async (route, _req, res, url) => {
       const id = (route as { threadId: string }).threadId;
       await api.getThread(id, { limit: 1 });
+      if (this.watches.size >= 16) {
+        jsonError(res, 503, new Error('Pilot watch capacity reached.'));
+        return;
+      }
       if (!res.destroyed) watch(api, this.watches, id, res, url);
     });
   }
