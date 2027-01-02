@@ -115,16 +115,22 @@ function decryptPlaintext(key: Buffer,row:ProviderRow) {
     return Buffer.concat([decipher.update(Buffer.from(row.envelope.ciphertext,'base64')),decipher.final()]).toString('utf8');
   } catch {throw Error('Provider credential authentication failed.');}
 }
+/** Only a native-compatible non-secret endpoint is projected into indexed plaintext metadata.
+ * The exact legacy endpoint (including custom paths or credentials) remains in the encrypted document. */
+export function safeProviderEndpointProjection(raw?:string){
+ if(!raw)return '';
+ try{const u=new URL(raw);if(u.username||u.password||u.search||u.hash||!['/','/v1','/v1/'].includes(u.pathname))return '';if(u.protocol!=='https:'&&!(u.protocol==='http:'&&['127.0.0.1','[::1]'].includes(u.hostname)))return '';return raw;}catch{return '';}
+}
 export function sealModelProviderDocument(key:Buffer,row:Omit<ProviderRow,'envelope'|'created_at'>,value:DesktopModelProvider){
-  return {...encrypt(key,row,JSON.stringify(value),'desktop-provider-v1'),format:'desktop-provider-v1'};
+  return {...encrypt(key,row,JSON.stringify(value),'desktop-provider-v2'),format:'desktop-provider-v2'};
 }
 export function openModelProviderDocument(key:Buffer,row:ProviderRow):DesktopModelProvider{
   const value=decryptPlaintext(key,row);
   if(row.envelope.format===undefined)return {id:row.id,name:row.name,base_url:row.base_url,model:row.model,api_key:value||undefined,models:[],env:{},createdAt:row.created_at.toISOString(),updatedAt:row.created_at.toISOString()};
-  if(row.envelope.format!=='desktop-provider-v1')throw Error('Unknown provider document format.');
+  if(!['desktop-provider-v1','desktop-provider-v2'].includes(row.envelope.format))throw Error('Unknown provider document format.');
   try{
     const p=JSON.parse(value) as DesktopModelProvider;
-    if(p.id!==row.id||p.name!==row.name||(p.base_url||'')!==row.base_url||(p.model||'')!==row.model)throw Error('mismatch');
+    if(p.id!==row.id||p.name!==row.name||(row.envelope.format==='desktop-provider-v1'?(p.base_url||''):safeProviderEndpointProjection(p.base_url))!==row.base_url||(p.model||'')!==row.model)throw Error('mismatch');
     return p;
   }catch{throw Error('Provider document authentication failed.');}
 }
@@ -189,11 +195,18 @@ export async function checkManagedBoundary(c: PoolClient, config: DurableConfig)
   )
     throw Error('Managed workspace runtime boundary or security policy mismatch.');
 }
+export async function verifyIdentityKeyBoundary(c:PoolClient,key:Buffer,keyFile:string){
+ const keyPath=await realpath(keyFile),keyId=createHash('sha256').update(key).digest('hex'),pathId=createHash('sha256').update(keyPath).digest('hex');
+ const row=(await c.query('SELECT key_id,key_path_digest FROM pg_identity_meta WHERE id=1')).rows[0];
+ if(!row||row.key_id!==keyId||row.key_path_digest!==pathId)throw Error('Identity key or canonical path mismatch.');
+ for(const row of (await c.query('SELECT path FROM workspace_registry')).rows){const workDir=await realpath(row.path).catch(()=>row.path);ensureOutside(keyPath,workDir);}
+}
 export async function initializeIdentityKey(c:PoolClient,key:Buffer,keyFile:string){
- const keyId=createHash('sha256').update(key).digest('hex'),keyPath=await realpath(keyFile);
- for(const row of (await c.query('SELECT path FROM workspace_registry')).rows)ensureOutside(keyPath,row.path);
- await c.query('INSERT INTO pg_identity_meta VALUES(1,$1) ON CONFLICT DO NOTHING',[keyId]);
- if((await c.query('SELECT key_id FROM pg_identity_meta WHERE id=1')).rows[0]?.key_id!==keyId)throw Error('Identity key mismatch.');
+ const keyId=createHash('sha256').update(key).digest('hex'),keyPath=await realpath(keyFile),pathId=createHash('sha256').update(keyPath).digest('hex');
+ await c.query('ALTER TABLE pg_identity_meta ADD COLUMN IF NOT EXISTS key_path_digest text');
+ await c.query('INSERT INTO pg_identity_meta(id,key_id,key_path_digest) VALUES(1,$1,$2) ON CONFLICT DO NOTHING',[keyId,pathId]);
+ await c.query('UPDATE pg_identity_meta SET key_path_digest=$2 WHERE id=1 AND key_id=$1 AND key_path_digest IS NULL',[keyId,pathId]);
+ await verifyIdentityKeyBoundary(c,key,keyFile);
 }
 export class PgIdentityStore {
   private closed = false;

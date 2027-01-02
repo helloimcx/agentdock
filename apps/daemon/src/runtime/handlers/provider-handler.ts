@@ -23,11 +23,7 @@ export function registerProviderHandlers(
   });
   map.set('provider.update', async (route, req, res) => {
     const body = validateBody<DesktopModelProviderInput>(await readJsonBody(req), providerSchema);
-    const existing = await store.get((route as { providerId: string }).providerId);
-    if (!existing) {
-      throw new Error(`Provider not found: ${(route as { providerId: string }).providerId}`);
-    }
-    json(res, 200, await store.upsert({ ...body, id: (route as { providerId: string }).providerId }));
+    json(res,200,await store.update((route as {providerId:string}).providerId,body));
   });
   map.set('provider.delete', async (route, _req, res) => {
     json(res, 200, await store.remove((route as { providerId: string }).providerId));

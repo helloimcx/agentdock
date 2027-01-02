@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash,randomBytes } from 'node:crypto';
-import { mkdtempSync,mkdirSync,rmSync,writeFileSync } from 'node:fs';
+import { mkdtempSync,mkdirSync,rmSync,writeFileSync,copyFileSync,chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { LocalAiCoreServer } from '../../apps/daemon/src/runtime/server.js';
@@ -26,13 +26,22 @@ test('normal HTTP provider CRUD and Core route share versioned encrypted Postgre
  try{
   await store.transaction(async c=>{await c.query('CREATE TABLE legacy_execution_import_manifest(id integer PRIMARY KEY,snapshot_sha256 text NOT NULL)');await c.query('INSERT INTO legacy_execution_import_manifest VALUES(1,$1)',[snapshotSha]);});
   await assert.rejects(providers.importHistorical([old],snapshotSha,'b'.repeat(64)),/digest mismatch/);
+  await store.transaction(async c=>{
+   await c.query("CREATE FUNCTION fixture_provider_extra() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$");
+   await c.query("CREATE TRIGGER fixture_provider_extra BEFORE INSERT ON model_providers FOR EACH ROW EXECUTE FUNCTION fixture_provider_extra()");
+  });
+  await assert.rejects(providers.importHistorical([old],snapshotSha,digest),/refuses user triggers/);
+  await store.transaction(async c=>{await c.query('DROP TRIGGER fixture_provider_extra ON model_providers');await c.query('DROP FUNCTION fixture_provider_extra()');});
+  const copiedKey=join(root,'copied-key');copyFileSync(key,copiedKey);chmodSync(copiedKey,0o600);
+  await assert.rejects(PgModelProviderAuthority.open(file!,copiedKey),/canonical path mismatch/);
+
   assert.equal((await providers.importHistorical([old],snapshotSha,digest)).targetDigest,digest);
   assert.deepEqual(await providers.get(old.id),old);
   // The format tag is authenticated too: stripping it cannot turn the
   // encrypted full document into an old API key.
   await store.transaction(async c=>{await c.query("UPDATE model_providers SET envelope=envelope-'format' WHERE id=$1 AND revision=1",[old.id]);});
   await assert.rejects(providers.get(old.id),/authentication/i);
-  await store.transaction(async c=>{await c.query("UPDATE model_providers SET envelope=envelope||jsonb_build_object('format','desktop-provider-v1') WHERE id=$1 AND revision=1",[old.id]);});
+  await store.transaction(async c=>{await c.query("UPDATE model_providers SET envelope=envelope||jsonb_build_object('format','desktop-provider-v2') WHERE id=$1 AND revision=1",[old.id]);});
   assert.deepEqual(await providers.get(old.id),old);
 
   await server.start();const base='http://127.0.0.1:'+(server as any).server.address().port+'/api/local/v1';
@@ -52,6 +61,18 @@ test('normal HTTP provider CRUD and Core route share versioned encrypted Postgre
    await assert.rejects(providers.remove(old.id),/pinned/);
   }finally{identity.close();}
   await request('DELETE','/providers/'+created.id);assert.equal(await providers.get(created.id),undefined);
+  await assert.rejects(providers.update(created.id,{name:'Must not resurrect'}),/not found/);
+  await assert.rejects(providers.upsert({id:created.id,name:'Must not resurrect'}),/cannot be reused/);
+  assert.equal(await providers.get(created.id),undefined);
+  const racing=await providers.upsert({name:'Race fixture'});
+  const race=await Promise.allSettled([providers.remove(racing.id),providers.update(racing.id,{name:'Race updated'})]);
+  assert.equal(race[0].status,'fulfilled');assert.equal(await providers.get(racing.id),undefined);
+  const uri='https://synthetic-user:synthetic-password@example.test/private?api_key=synthetic-query-secret';
+  const secretUri=await providers.upsert({name:'URI credential',base_url:uri,model:'fixture'});
+  assert.equal((await providers.get(secretUri.id))?.base_url,uri);
+  const projection=await store.transaction(async c=>(await c.query('SELECT base_url FROM model_providers WHERE id=$1',[secretUri.id])).rows[0].base_url);
+  assert.equal(projection,'');
+
   const newIdentity=await PgIdentityStore.open(store,key);
   try{await assert.rejects(newIdentity.createWorkspace({workspaceId:'deleted-provider-workspace',displayName:'deleted',workDir:native,providerId:created.id,providerRevision:1,allowRead:true}),/no longer available/);}finally{newIdentity.close();}
   const persisted=await store.transaction(async c=>(await c.query('SELECT envelope::text FROM model_providers')).rows.map(r=>r.envelope).join(''));

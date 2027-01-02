@@ -7,7 +7,7 @@ import { slugifyProviderId } from '../../acp/store/model-provider-store.js';
 import { PgExecutionStore } from './execution-store.js';
 import { readCorePgConfig } from './core-config.js';
 import { compatibilityLedgerExists } from './native-admission-boundary.js';
-import { initializeIdentityKey,readPgIdentityKey,openModelProviderDocument,sealModelProviderDocument,type ProviderRow } from './identity-store.js';
+import { initializeIdentityKey,verifyIdentityKeyBoundary,readPgIdentityKey,openModelProviderDocument,sealModelProviderDocument,safeProviderEndpointProjection,type ProviderRow } from './identity-store.js';
 const lockSql="SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':provider_authority',1))";
 async function initialize(c:PoolClient,key:Buffer,keyPath:string){
  await c.query(lockSql);await initializeIdentityKey(c,key,keyPath);
@@ -40,7 +40,7 @@ function providerDigest(values:DesktopModelProvider[]){
  return h.digest('hex');
 }
 async function writeVersion(c:PoolClient,key:Buffer,value:DesktopModelProvider,revision:number){
- const row={id:value.id,revision,name:value.name,base_url:value.base_url||'',model:value.model||''};
+ const row={id:value.id,revision,name:value.name,base_url:safeProviderEndpointProjection(value.base_url),model:value.model||''};
  const envelope=sealModelProviderDocument(key,row,value);
  const stored=(await c.query<ProviderRow>('INSERT INTO model_providers(id,revision,name,base_url,model,envelope,created_at) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[row.id,row.revision,row.name,row.base_url,row.model,JSON.stringify(envelope),value.updatedAt])).rows[0];
  await c.query('INSERT INTO core_provider_heads(id,revision,deleted) VALUES($1,$2,false) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,deleted=false',[row.id,row.revision]);
@@ -60,7 +60,7 @@ export class PgModelProviderAuthority implements ModelProviderAuthority{
   catch(e){key.fill(0);await store.close();throw e;}
  }
  async close(){this.key.fill(0);await this.store.close();}
- private async assertKey(){const current=await readPgIdentityKey(this.keyPath);try{if(!current.equals(this.key))throw Error('Provider key changed.');}finally{current.fill(0);}}
+ private async assertKey(){const current=await readPgIdentityKey(this.keyPath);try{if(!current.equals(this.key))throw Error('Provider key changed.');}finally{current.fill(0);}await this.store.transaction(c=>verifyIdentityKeyBoundary(c,this.key,this.keyPath),'snapshot');}
  async list(){
   await this.assertKey();
   return this.store.transaction(async c=>(await c.query<ProviderRow>('SELECT p.* FROM core_provider_heads h JOIN model_providers p ON p.id=h.id AND p.revision=h.revision WHERE NOT h.deleted ORDER BY p.name,p.id')).rows.map(p=>openModelProviderDocument(this.key,p)),'snapshot');
@@ -69,16 +69,30 @@ export class PgModelProviderAuthority implements ModelProviderAuthority{
   await this.assertKey();
   return this.store.transaction(async c=>{const row=await current(c,id);return row?openModelProviderDocument(this.key,row):undefined;},'snapshot');
  }
- async upsert(input:DesktopModelProviderInput){
+ upsert(input:DesktopModelProviderInput){return this.write(input,false);}
+ update(id:string,input:DesktopModelProviderInput){return this.write({...input,id},true);}
+ private async write(input:DesktopModelProviderInput,mustExist:boolean){
   await this.assertKey();
   return this.store.transaction(async c=>{
    await c.query(lockSql);
    const id=text(input.id)||await allocate(c,input.name),prior=await current(c,id),old=prior?openModelProviderDocument(this.key,prior):undefined;
+   if(mustExist&&!prior)throw Error('Provider not found.');
+   if((await c.query('SELECT 1 FROM core_provider_heads WHERE id=$1 AND deleted',[id])).rowCount)throw Error('Deleted provider identity cannot be reused.');
    const ts=new Date().toISOString(),value=dto(input,id,old?.createdAt||ts,ts);
    if(old&&(old.api_key!==value.api_key||old.base_url!==value.base_url))await clearSessions(c);
    const n=(await c.query('SELECT COALESCE(MAX(revision),0)::int AS n FROM model_providers WHERE id=$1',[id])).rows[0].n;
    return writeVersion(c,this.key,value,n+1);
   });
+ }
+ private async assertHistoricalDestination(c:PoolClient,snapshotSha256:string){
+  await c.query('SET LOCAL row_security=off');
+  const relations=(await c.query<{relname:string;relkind:string;relrowsecurity:boolean}>("SELECT relname,relkind,relrowsecurity FROM pg_class WHERE relnamespace=current_schema()::regnamespace AND relkind IN ('r','p','f') ORDER BY relname")).rows;
+  if(relations.some(r=>r.relkind!=='r'||r.relrowsecurity||!/^[_a-z][_a-z0-9]*$/.test(r.relname)))throw Error('Historical provider requires ordinary isolated relations without row-security filtering.');
+  await c.query('LOCK TABLE '+relations.map(r=>r.relname).join(',')+' IN ACCESS EXCLUSIVE MODE');
+  if((await c.query("SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace=current_schema()::regnamespace AND NOT t.tgisinternal LIMIT 1")).rowCount)throw Error('Historical provider import refuses user triggers.');
+  if((await c.query('SELECT 1 FROM model_providers LIMIT 1')).rowCount||(await c.query('SELECT 1 FROM core_provider_heads LIMIT 1')).rowCount)throw Error('Provider stage must be empty.');
+  const manifest=(await c.query('SELECT snapshot_sha256 FROM legacy_execution_import_manifest WHERE id=1')).rows[0];
+  if(manifest?.snapshot_sha256!==snapshotSha256)throw Error('Provider historical snapshot lineage mismatch.');
  }
  /** Offline historical provider import; never changes sessions or activates routes. */
  async importHistorical(values:DesktopModelProvider[],snapshotSha256:string,sourceDigest:string){
@@ -87,9 +101,7 @@ export class PgModelProviderAuthority implements ModelProviderAuthority{
   if(new Set(values.map(v=>v.id)).size!==values.length||values.some(v=>!v.id||!v.name||!Number.isFinite(Date.parse(v.createdAt))||!Number.isFinite(Date.parse(v.updatedAt))))throw Error('Invalid historical provider record.');
   return this.store.transaction(async c=>{
    await c.query(lockSql);
-   if((await c.query('SELECT 1 FROM model_providers LIMIT 1')).rowCount||(await c.query('SELECT 1 FROM core_provider_heads LIMIT 1')).rowCount)throw Error('Provider stage must be empty.');
-   const manifest=(await c.query('SELECT snapshot_sha256 FROM legacy_execution_import_manifest WHERE id=1')).rows[0];
-   if(manifest?.snapshot_sha256!==snapshotSha256)throw Error('Provider historical snapshot lineage mismatch.');
+   await this.assertHistoricalDestination(c,snapshotSha256);
    for(const value of values)await writeVersion(c,this.key,value,1);
    await c.query('SET CONSTRAINTS ALL IMMEDIATE');
    const target=(await c.query<ProviderRow>('SELECT p.* FROM core_provider_heads h JOIN model_providers p ON p.id=h.id AND p.revision=h.revision WHERE NOT h.deleted')).rows.map(v=>openModelProviderDocument(this.key,v));
