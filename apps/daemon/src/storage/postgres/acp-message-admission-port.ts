@@ -80,12 +80,20 @@ async function receipt(c:PoolClient,id:string):Promise<CompatRow> {
  const row=(await c.query<CompatRow>('SELECT *,lease_until>clock_timestamp() AS valid,lease_until<=clock_timestamp() AS expired FROM compat_submissions WHERE id=$1',[id])).rows[0];
  if(!row)throw Error('Compatibility receipt not found.');return row;
 }
-async function lockReceipt(c:PoolClient,id:string) {
+async function lockReceiptThread(c:PoolClient,id:string) {
  const first=await receipt(c,id);
- const thread=(await c.query('SELECT agent_type FROM threads WHERE id=$1 FOR UPDATE',[first.thread_id])).rows[0];
- if(thread?.agent_type!==first.runtime_type||first.runtime_type==='pi-durable')throw Error('Compatibility execution runtime fenced.');
- if((await c.query("SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND status IN ('pending','dispatching','running','unknown') LIMIT 1",[first.thread_id])).rowCount)throw Error('Unresolved native receipt blocks compatibility execution.');
- return receipt(c,id);
+ const thread=(await c.query<{agent_type:string}>('SELECT agent_type FROM threads WHERE id=$1 FOR UPDATE',[first.thread_id])).rows[0];
+ if(!thread)throw Error('Compatibility receipt thread not found.');
+ return {row:await receipt(c,id),agentType:thread.agent_type};
+}
+async function assertExecutionBoundary(c:PoolClient,row:CompatRow,agentType:string) {
+ if(agentType!==row.runtime_type||row.runtime_type==='pi-durable')throw Error('Compatibility execution runtime fenced.');
+ if((await c.query("SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND status IN ('pending','dispatching','running','unknown') LIMIT 1",[row.thread_id])).rowCount)throw Error('Unresolved native receipt blocks compatibility execution.');
+}
+async function lockReceipt(c:PoolClient,id:string) {
+ const {row,agentType}=await lockReceiptThread(c,id);
+ await assertExecutionBoundary(c,row,agentType);
+ return row;
 }
 function assertOwner(row:CompatRow,claim:CompatClaim) {
  if(row.id!==claim.submission.id||row.thread_id!==claim.submission.threadId||row.run_id!==claim.submission.runId||row.claim_token!==claim.token||row.claim_epoch!==claim.epoch)throw Error('Compatibility claim fenced.');
@@ -115,7 +123,7 @@ async function uncertain(c:PoolClient,row:CompatRow,reason:string) {
  await transitionRun(c,row,'running','interrupted',ts);
  await setTaskStatus(c,row,'failed',ts,error);await bump(c,row.thread_id);
 }
-/** An isolated compatibility admission vertical slice: no claims, runtime transports, gateway actions, or production startup. */
+/** Isolated compatibility admission/lifecycle: no live runtime transports, gateway actions, or production startup. */
 export class PgAcpMessageAdmissionPort implements ThreadMessageAdmissionPort {
  private constructor(private readonly store:PgExecutionStore) {}
  static async open(configFile:string):Promise<PgAcpMessageAdmissionPort> {
@@ -162,13 +170,14 @@ export class PgAcpMessageAdmissionPort implements ThreadMessageAdmissionPort {
  async finishSuccessful(claim:CompatClaim,content:string) {
   if(!content.trim()||content.includes('\0'))throw Error('Invalid compatibility final content.');
   return this.store.transaction(async c=>{
-   const row=await lockReceipt(c,claim.submission.id);assertOwner(row,claim);
+   const {row,agentType}=await lockReceiptThread(c,claim.submission.id);assertOwner(row,claim);
+   // A completed owner-bound retry only returns its immutable receipt. It never executes again.
    if(row.status==='completed'){
     const old=(await c.query<{content:string;message_id:string}>('SELECT content,message_id FROM run_final_results WHERE run_id=$1',[row.run_id])).rows[0];
     if(!old||old.content!==content)throw Error('Compatibility receipt has a different final result.');
     return {content:old.content,messageId:old.message_id};
    }
-   assertRunning(row,claim);
+   await assertExecutionBoundary(c,row,agentType);assertRunning(row,claim);
    const ts=new Date().toISOString(),messageId=await appendMessage(c,row.thread_id,'assistant',content,ts);
    await c.query('INSERT INTO run_final_results(run_id,thread_id,content,message_id,updated_at) VALUES($1,$2,$3,$4,$5)',[row.run_id,row.thread_id,content,messageId,ts]);
    await transitionRun(c,row,'running','completed',ts);await setTaskStatus(c,row,'completed',ts);
@@ -179,7 +188,13 @@ export class PgAcpMessageAdmissionPort implements ThreadMessageAdmissionPort {
  /** Explicit reconciliation only: expiration does not authorize another attempt to perform an external effect. */
  async reconcileExpiredUnknown(id:string,epoch:string,reason:string) {
   if(!reason.trim()||reason.length>4000)throw Error('Compatibility reconciliation requires a reason.');
-  return this.store.transaction(async c=>{const row=await lockReceipt(c,id);if(row.status!=='running'||!row.expired||row.claim_epoch!==epoch)return false;await uncertain(c,row,reason);return true;});
+  return this.store.transaction(async c=>{
+   // This is a downgrade of the old receipt, not an execution claim. Runtime changes
+   // fence execution but must not strand an expired owner in the running state.
+   const {row}=await lockReceiptThread(c,id);
+   if(row.status!=='running'||!row.expired||row.claim_epoch!==epoch)return false;
+   await uncertain(c,row,reason);return true;
+  });
  }
 
 }

@@ -40,3 +40,49 @@ test('failure at final task-audit write rolls back the message, receipt and fina
   await a.finishSuccessful(claim,'fixture final');const after=await store.snapshot(threadId);assert.equal(after.finals.length,1);assert.equal(after.messages.length,2);
  }finally{await store.transaction(async c=>{await c.query(`DROP TRIGGER IF EXISTS ${name} ON compat_task_audit`);await c.query(`DROP FUNCTION IF EXISTS ${name}()`);}).catch(()=>{});await a.close();await store.close();}
 });
+test('expired old runtime can be reconciled without authorizing another execution or reviving its receipt',{skip:!file},async()=>{
+ const store=await PgExecutionStore.open(file!);const port=await PgAcpMessageAdmissionPort.open(file!);
+ try {
+  const {threadId,input}=await fixture(store);
+  const complete=(await port.admitMessage(input('finished before switch'))).submission;
+  const done=await port.claimPending(complete.id);assert.ok(done);
+  const final=await port.finishSuccessful(done,'original final');
+  const active=(await port.admitMessage(input('in flight during switch'))).submission;
+  const claim=await port.claimPending(active.id,20);assert.ok(claim);
+  const pending=(await port.admitMessage(input('queued before switch'))).submission;
+  // Simulate the stored owner changing while an external operation is unresolved.
+  await store.transaction(async c=>{await c.query("UPDATE threads SET agent_type='pi-durable' WHERE id=$1",[threadId]);});
+  await delay(45);
+  await assert.rejects(port.renewClaim(claim),/fenced/);
+  await assert.rejects(port.finishSuccessful(claim,'late final'),/fenced/);
+  await assert.rejects(port.claimPending(pending.id),/fenced/);
+  assert.equal(await port.reconcileExpiredUnknown(active.id,'999','wrong epoch'),false);
+  assert.equal(await port.reconcileExpiredUnknown(active.id,claim.epoch,'explicit old runtime reconciliation'),true);
+  assert.equal(await port.reconcileExpiredUnknown(active.id,claim.epoch,'repeat'),false);
+  assert.equal((await port.getReceipt(active.id)).status,'unknown');
+  assert.equal((await port.getReceipt(pending.id)).status,'pending');
+  assert.deepEqual(await port.finishSuccessful(done,'original final'),final);
+  await assert.rejects(port.finishSuccessful({...done,token:'incorrect-token'},'original final'),/fenced/);
+  await assert.rejects(port.finishSuccessful(done,'different final'),/different/);
+  const snapshot=await store.snapshot(threadId);
+  assert.equal(snapshot.runs.find(x=>x.id===active.runId)?.status,'interrupted');
+  assert.equal(snapshot.finals.length,1);
+  const task=await store.transaction(async c=>(await c.query('SELECT status FROM agent_tasks WHERE id=$1',[active.taskId])).rows[0]);
+  assert.equal(task.status,'failed');
+  await assert.rejects(port.claimPending(pending.id),/fenced/);
+  // Even after reverting owner, unknown external outcome continues to block later work.
+  await store.transaction(async c=>{await c.query("UPDATE threads SET agent_type='hermes' WHERE id=$1",[threadId]);});
+  assert.equal(await port.claimPending(pending.id),undefined);
+ }finally{await port.close();await store.close();}
+});
+test('inert local command receipt cannot be claimed and preserves the FIFO fence for later compatibility work',{skip:!file},async()=>{
+ const store=await PgExecutionStore.open(file!);const port=await PgAcpMessageAdmissionPort.open(file!);
+ try{const {input}=await fixture(store);
+  const command=(await port.admitMessage({...input('inert command'),task:undefined})).submission;
+  const message=(await port.admitMessage(input('later ordinary message'))).submission;
+  assert.equal(await port.claimPending(command.id),undefined);
+  assert.equal(await port.claimPending(message.id),undefined);
+  assert.equal((await port.getReceipt(command.id)).status,'pending');
+  assert.equal((await port.getReceipt(message.id)).status,'pending');
+ }finally{await port.close();await store.close();}
+});
