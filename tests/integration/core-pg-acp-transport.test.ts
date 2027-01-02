@@ -12,7 +12,16 @@ import { submissionBoundary } from '../../apps/daemon/src/acp/thread-submission-
 const file=process.env.AGENTDOCK_TEST_ACP_TRANSPORT_PG_CONFIG_FILE;
 const childSource=`
 import { createInterface } from 'node:readline';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
+if(process.env.FIXTURE_SHUTDOWN){
+ writeFileSync(process.env.FIXTURE_PID,String(process.pid));
+ process.on('SIGTERM',()=>{
+  appendFileSync(process.env.FIXTURE_EVENTS,'term\\n');
+  if(process.env.FIXTURE_SHUTDOWN==='slow')setTimeout(()=>{
+   appendFileSync(process.env.FIXTURE_EVENTS,'exiting\\n');process.exit(0);
+  },700);
+ });
+}
 const send=value=>process.stdout.write(JSON.stringify(value)+'\\n');
 for await(const line of createInterface({input:process.stdin})){
  const input=JSON.parse(line);
@@ -45,13 +54,13 @@ for await(const line of createInterface({input:process.stdin})){
  }
 }
 `;
-async function fixture(store:PgExecutionStore) {
- const directory=mkdtempSync(join(tmpdir(),'agentdock-pg-acp-dispatch-'));const child=join(directory,'fixture.mjs'),events=join(directory,'events');
+async function fixture(store:PgExecutionStore,shutdown?:'slow'|'ignore') {
+ const directory=mkdtempSync(join(tmpdir(),'agentdock-pg-acp-dispatch-'));const child=join(directory,'fixture.mjs'),events=join(directory,'events'),pidFile=join(directory,'pid');
  writeFileSync(child,childSource);writeFileSync(events,'');
  const workspaceId='transport-'+randomUUID(),threadId='legacy-'+randomUUID(),now=new Date().toISOString();
- const config={workspaceId,agentType:'hermes',command:process.execPath,args:[child],workDir:directory,model:'fixture-model',env:{FIXTURE_EVENTS:events,FIXTURE_ID:threadId}};
+ const config={workspaceId,agentType:'hermes',command:process.execPath,args:[child],workDir:directory,model:'fixture-model',env:{FIXTURE_EVENTS:events,FIXTURE_ID:threadId,...(shutdown?{FIXTURE_SHUTDOWN:shutdown,FIXTURE_PID:pidFile}:{})}};
  await store.transaction(async c=>{await c.query('INSERT INTO threads(id,workspace_id,session_id,bridge_session_key,title,agent_type,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$7)',[threadId,workspaceId,randomUUID(),'fixture-bridge','Legacy task','hermes',now]);});
- return {threadId,config,events:()=>readFileSync(events,'utf8'),cleanup:()=>rmSync(directory,{recursive:true,force:true}),input:(requestId:string,prompt=requestId)=>({submission:{threadId,requestId,operationKind:'message' as const,runtimeType:'hermes',payload:{input:prompt,isCommand:false,boundaryFingerprint:submissionBoundary(config),requiresRuntimeEnv:false}},content:prompt,task:{workspaceId,deviceId:'local',runtimeId:'hermes',title:'fixture task',prompt}})};
+ return {threadId,config,events:()=>readFileSync(events,'utf8'),pid:()=>Number(readFileSync(pidFile,'utf8')),cleanup:()=>rmSync(directory,{recursive:true,force:true}),input:(requestId:string,prompt=requestId)=>({submission:{threadId,requestId,operationKind:'message' as const,runtimeType:'hermes',payload:{input:prompt,isCommand:false,boundaryFingerprint:submissionBoundary(config),requiresRuntimeEnv:false}},content:prompt,task:{workspaceId,deviceId:'local',runtimeId:'hermes',title:'fixture task',prompt}})};
 }
 test('actual ACP child new/load across dispatcher restart with one prompt and final per admitted request',{skip:!file},async()=>{
  const store=await PgExecutionStore.open(file!);const port=await PgAcpMessageAdmissionPort.open(file!);const f=await fixture(store);
@@ -157,4 +166,36 @@ test('unsupported request following terminal reply in the same transport chunk c
   assert.equal((await port.getReceipt(pending.id)).status,'running');
   assert.equal(f.events(),'new\nprompt\n');
  }finally{await port.close();await store.close();f.cleanup();}
+});
+
+test('delayed graceful ACP child exit is confirmed before final and release of the claim',{skip:!file},async()=>{
+ const store=await PgExecutionStore.open(file!);const port=await PgAcpMessageAdmissionPort.open(file!);const f=await fixture(store,'slow');let exitConfirmed=false;
+ try{
+  const first=(await port.admitMessage(f.input('slow exit'))).submission;
+  const next=(await port.admitMessage(f.input('next'))).submission;
+  const dispatcher=new PgCompatibilityTransportDispatcher(port,{leaseMs:500});
+  const start=Date.now();
+  const result=await dispatcher.dispatch(first.id,f.config);
+  assert.equal(result?.content,'reply: slow exit');
+  assert.ok(Date.now()-start>=700,'final must wait for the owned process to exit');
+  assert.equal(f.events(),'new\nprompt\nterm\nexiting\n');
+  assert.throws(()=>process.kill(f.pid(),0),{code:'ESRCH'});exitConfirmed=true;
+  assert.equal((await port.getReceipt(first.id)).status,'completed');
+  const claim=await port.claimPending(next.id);assert.ok(claim,'only then can the next claim start');
+ }finally{if(!exitConfirmed){try{process.kill(f.pid(),'SIGKILL');}catch{}} await port.close();await store.close();f.cleanup();}
+});
+test('owned ACP child ignoring graceful termination is stopped before final receipt',{skip:!file},async()=>{
+ const store=await PgExecutionStore.open(file!);const port=await PgAcpMessageAdmissionPort.open(file!);const f=await fixture(store,'ignore');let exitConfirmed=false;
+ try{
+  const first=(await port.admitMessage(f.input('ignored term'))).submission;
+  const dispatcher=new PgCompatibilityTransportDispatcher(port,{leaseMs:500});
+  assert.equal((await dispatcher.dispatch(first.id,f.config))?.content,'reply: ignored term');
+  assert.throws(()=>process.kill(f.pid(),0),{code:'ESRCH'});exitConfirmed=true;
+  assert.equal(f.events(),'new\nprompt\nterm\n');
+  assert.equal((await port.getReceipt(first.id)).status,'completed');
+ }finally{
+  // On a RED implementation, clean up only this test's own recorded child process.
+  if(!exitConfirmed){try{process.kill(f.pid(),'SIGKILL');}catch{}}
+  await port.close();await store.close();f.cleanup();
+ }
 });

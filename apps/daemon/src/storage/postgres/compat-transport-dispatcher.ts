@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { ChildProcess } from 'node:child_process';
 import type { LocalCoreProjectConfig, AcpSessionState } from '../../router/workspace-router-types.js';
 import { LocalCoreAcpTransport } from '../../acp/local-core-acp-transport.js';
 import { submissionBoundary } from '../../acp/thread-submission-dispatcher.js';
@@ -80,6 +81,28 @@ class CompatibilityResponseBuffer {
   return transport;
  }
 }
+const CHILD_TERM_GRACE_MS=1000;
+const CHILD_KILL_GRACE_MS=1000;
+function childExited(child:ChildProcess){return child.exitCode!==null||child.signalCode!==null||child.pid===undefined;}
+function waitForOwnedChildExit(child:ChildProcess,timeoutMs:number):Promise<boolean>{
+ if(childExited(child))return Promise.resolve(true);
+ return new Promise(resolve=>{
+  const done=(exited:boolean)=>{clearTimeout(timer);child.off('exit',onExit);resolve(exited);};
+  const onExit=()=>done(true);
+  const timer=setTimeout(()=>done(childExited(child)),timeoutMs);
+  child.once('exit',onExit);
+  if(childExited(child))done(true);
+ });
+}
+async function stopOwnedChild(transport:LocalCoreAcpTransport,session:AcpSessionState) {
+ const child=session.child;
+ transport.closeSession(session,'Compatibility prompt ended.');
+ if(await waitForOwnedChildExit(child,CHILD_TERM_GRACE_MS))return;
+ // ChildProcess is the exact process we spawned; never signal an arbitrary PID,
+ // process group or external runtime. The child itself is not a sandbox.
+ if(!childExited(child))child.kill('SIGKILL');
+ if(!await waitForOwnedChildExit(child,CHILD_KILL_GRACE_MS))throw Error('Compatibility owned child exit is unconfirmed.');
+}
 class ClaimHeartbeat {
  private timer:ReturnType<typeof setInterval>|undefined;
  private renewal:Promise<void>|undefined;
@@ -150,7 +173,7 @@ export class PgCompatibilityTransportDispatcher {
    // Once the terminal response arrives, stop the child before accepting a final.
    // A forbidden callback in the same transport chunk is recorded synchronously
    // even if its terminal JSON-RPC response already resolved the prompt promise.
-   transport.closeSession(session,'Compatibility prompt ended.');
+   await stopOwnedChild(transport,session);
    if(result?.stopReason!=='end_turn'||!response.answer.trim())throw Error('Compatibility runtime did not produce a confirmed final answer.');
    await heartbeat.stop();
    heartbeat.assertValid();response.assertValid();
@@ -161,8 +184,9 @@ export class PgCompatibilityTransportDispatcher {
    throw Error('Compatibility transport outcome unconfirmed; do not automatically resend.');
   }finally{
    response.prompting=false;
+   // Preserve the lease while attempting cleanup, including on uncertain outcomes.
+   if(session)await stopOwnedChild(transport,session).catch(()=>{});
    await heartbeat.stop();
-   if(session)transport.closeSession(session);
   }
  }
 }
