@@ -2,7 +2,7 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "AgentDock 提交去重、投递恢复、运行快照与 Pi Durable SQLite",
+    "title": "AgentDock 提交去重、投递恢复、运行快照与 Pi Durable",
     "locale": "zh-CN",
     "quality_profile": "showcase",
     "output": "docs/architecture/durable-execution-workflow.html"
@@ -18,7 +18,7 @@
     },
     {
       "id": "durable",
-      "label": "可选 Pi Durable SQLite"
+      "label": "可选 Pi Durable"
     },
     {
       "id": "recovery",
@@ -144,7 +144,7 @@
       "lane": "durable",
       "col": 3,
       "type": "database",
-      "label": "全局 SQLite",
+      "label": "SQLite / PG",
       "width": 175
     },
     {

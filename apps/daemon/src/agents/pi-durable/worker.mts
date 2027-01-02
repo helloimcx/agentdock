@@ -1,8 +1,12 @@
 import { createInterface } from 'node:readline';
 import { createHash } from 'node:crypto';
+import { realpath } from 'node:fs/promises';
+import { relative, isAbsolute } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { Harness, createRegistry, defineDoc, defineExtension, configure, AssistantEntry, type Conversation, type ConversationView } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
+import { openNodePostgresStorage } from '@netzlabor/pi-durable-postgres';
+import { readPostgresConfig } from './postgres-config.mjs';
 import type { ConversationId, SubmissionId } from '@earendil-works/pi-durable';
 import { ReadFile,ListFiles } from './read-tools.mjs';
 import { createWriteFileTool } from './write-tool.mjs';
@@ -13,6 +17,7 @@ const registry=createRegistry();
 const Bindings=defineDoc<{threads:Record<string,{conversationId:ConversationId;boundary:string}>}>({kind:'core.bindings',version:1,scope:'session',initial:()=>({threads:{}})});
 const Identity=defineDoc<{threadId:string}>({kind:'core.thread',version:1,scope:'conversation',history:'latest',fork:'initial',initial:()=>({threadId:''})});
 let harness:Harness|undefined;
+let postgresConfigPath:string|undefined;
 let configured=new Set<string>();
 const watches=new Map<string,{stop():Promise<unknown>}>();
 const activeRuns=new Map<string,{coreSubmissionId:string;coreRunId:string}>();
@@ -44,6 +49,10 @@ async function attach(threadId:string,conversation:Conversation) {
 }
 async function configureThread(threadId:string,config:DurableConfig) {
   if(!harness) throw new Error('Worker is not initialized.');
+  if(postgresConfigPath) {
+    const rel=relative(await realpath(config.workDir),postgresConfigPath);
+    if(rel!=='..'&&!rel.startsWith('../')&&!rel.startsWith('..\\')&&!isAbsolute(rel)) throw new Error('PostgreSQL configuration must be outside the agent workspace.');
+  }
   const ref=installProvider(threadId,config);const fingerprint=boundary(config);
   const extension=defineExtension({name:`agentdock-thread-${createHash('sha256').update(threadId).digest('hex')}`,tools:[ReadFile,ListFiles,createWriteFileTool(threadId,(id)=>activeRuns.get(id),requestWrite)]});
   registry.install(extension);
@@ -71,8 +80,13 @@ async function ready() {
 async function handle(method:string,params:any):Promise<unknown> {
   if(method==='open') {
     if(harness) throw new Error('Worker already owns a Harness.');
-    harness=await Harness.open(await openNodeSqliteStorage(params.file),{models,registry},context);
-    return {bindings:await bindings()};
+    if (params.storage && params.storage.type!=='postgres') throw new Error('Unsupported Durable storage.');
+    const pg=params.storage ? await readPostgresConfig(params.storage.configFile) : undefined;
+    postgresConfigPath=pg ? await realpath(params.storage.configFile) : undefined;
+    const storage=pg ? await openNodePostgresStorage({config:pg.config}).catch(()=>{throw new Error('PostgreSQL Durable storage unavailable or has a live owner.');}) : await openNodeSqliteStorage(params.file);
+    try {harness=await Harness.open(storage,{models,registry},context);}
+    catch (error) {await storage.close(context);if(pg)throw new Error('PostgreSQL Durable Harness could not open.');throw error;}
+    return {bindings:await bindings(),storageIdentity:pg?.identity};
   }
   if(method==='configure') {const conversation=await configureThread(params.threadId,params.config);return {conversationId:conversation.id};}
   if(method==='bindings') return await bindings();

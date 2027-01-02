@@ -66,6 +66,19 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only-admin-password
+          POSTGRES_DB: agentdock_lab
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d agentdock_lab"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -83,6 +96,30 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Prepare isolated PostgreSQL test schemas
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          PG_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d agentdock_lab <<'SQL'
+          CREATE ROLE fixture_durable LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD 'fixture-only-durable-password';
+          REVOKE CONNECT ON DATABASE agentdock_lab FROM PUBLIC;
+          GRANT CONNECT ON DATABASE agentdock_lab TO fixture_durable;
+          REVOKE ALL ON SCHEMA public FROM PUBLIC;
+          CREATE SCHEMA durable_host AUTHORIZATION fixture_durable;
+          CREATE SCHEMA durable_core AUTHORIZATION fixture_durable;
+          SQL
+          umask 077
+          node --input-type=module <<'JS'
+          import { writeFileSync, appendFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          for (const [schema, variable] of [['durable_host','AGENTDOCK_TEST_PG_CONFIG_FILE'],['durable_core','AGENTDOCK_TEST_CORE_PG_CONFIG_FILE']]) {
+            const file=join(process.env.RUNNER_TEMP, schema+'.json');
+            writeFileSync(file, JSON.stringify({host:'127.0.0.1',port:Number(process.env.PG_PORT),database:'agentdock_lab',user:'fixture_durable',password:'fixture-only-durable-password',schema}),{mode:0o600,flag:'wx'});
+            appendFileSync(process.env.GITHUB_ENV, variable+'='+file+'\n');
+          }
+          JS
 
       - name: Run tests and coverage (unit + contracts + integration + BDD)
         run: pnpm test:ci
