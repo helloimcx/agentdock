@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "5b0d6311-369a-4bf9-a757-e6afdff9bda5",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/core-pg-event-monitor-pilot.workflow.json",
+  "output": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/core-pg-event-monitor-pilot.html",
+  "specification": {
+    "sha256": "70018bace395165c3bef42f01f0a24c1dbebf0412ae55a9b013bc7bce0dbb040",
+    "bytes": 6621
+  },
+  "artifact": {
+    "sha256": "a3f5662949861dfa6f484e2a968ef95bc9abd0fd4fc56b4d027ef3909508b1e6",
+    "bytes": 882789
+  }
+}

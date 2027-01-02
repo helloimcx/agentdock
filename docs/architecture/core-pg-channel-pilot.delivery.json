@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "a7a7a17e-0595-441f-a85e-3dda19e7fb7e",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/core-pg-channel-pilot.workflow.json",
+  "output": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/core-pg-channel-pilot.html",
+  "specification": {
+    "sha256": "b80b97cabc84e0ba6fa46815ac2db8ee4e532e74b0195d2679c0427a331c36b0",
+    "bytes": 7491
+  },
+  "artifact": {
+    "sha256": "22d663a14a7af4fbe470b4bd2e3b5a508fad04ad525635443ef924ca75505b08",
+    "bytes": 886976
+  }
+}

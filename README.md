@@ -44,7 +44,7 @@ flowchart LR
   scheduler -->|Persist final report after ACP completion| outbox[(Delivery outbox · fixed destination)]
   outbox -->|Single final send · confirmed receipt| channels
   kernel -->|Typed submissions| durable[Pi Durable worker - optional]
-  durable --> pidb[(One pi-durable.sqlite per Core data directory)]
+  durable --> pidb[(Pi Durable store: SQLite or opt-in local PostgreSQL)]
   durable -->|Per-write approval request| kernel
   kernel -->|Approved atomic write| workspace[(Workspace files)]
   durable -->|OpenAI-compatible HTTPS| provider[Configured model provider]
@@ -64,11 +64,24 @@ flowchart LR
   nodes -.->|Run-owned screen lease| screen[Visible status and target feedback]
 ```
 
-当前架构提供交互式 [HTML 全景图](docs/architecture/system-architecture.html)、[管家 Bot 委托流程](docs/architecture/butler-orchestration.html)、[Android 亮屏流程](docs/architecture/mobile-screen.workflow.html)与 Mermaid 视图。架构视图同时标明管家任务和 Agent run 的归属、Core SQLite 与 Pi Durable 全局 SQLite 的边界，以及 Mesh 设备本地回执库。Mesh 的 [回执恢复时序](docs/architecture/changes/2026-10-25-mesh-operation-recovery.html)记录了按稳定 `operationId` 查询已保存结果的流程。Pi Durable 是可选运行时，一个 worker 为所有 Durable threads 复用一个 `pi-durable.sqlite`；能力探测要求可用的 Node.js 与 SQLite。
+当前架构提供交互式 [HTML 全景图](docs/architecture/system-architecture.html)、[管家 Bot 委托流程](docs/architecture/butler-orchestration.html)、[Android 亮屏流程](docs/architecture/mobile-screen.workflow.html)与 Mermaid 视图。架构视图同时标明管家任务和 Agent run 的归属、Core SQLite 与 Pi Durable 存储（SQLite / 显式本机 PostgreSQL）的边界，以及 Mesh 设备本地回执库。Mesh 的 [回执恢复时序](docs/architecture/changes/2026-10-25-mesh-operation-recovery.html)记录了按稳定 `operationId` 查询已保存结果的流程。Pi Durable 是可选运行时，默认一个 worker 为所有 Durable threads 复用一个 `pi-durable.sqlite`；隔离试验目录可显式选择本机 PostgreSQL 专用 schema，不自动迁移或回退。能力探测要求可用的 Node.js 与 SQLite。
 
 工作区列表由 Daemon 逐项解析路由：某个工作区配置有误时，API 仍返回其他工作区，并在受影响条目中附上不可用原因。
 
 [架构事实](docs/architecture.md) · [架构全景矩阵](docs/architecture/overview.md) · [聊天会话切换变更](docs/architecture/changes/2026-10-31-chat-detail-flicker.md) · [Mesh 设计与使用](docs/architecture/mesh.md) · [Mesh 回执恢复变更记录](docs/architecture/changes/2026-10-25-mesh-operation-recovery.md) · [Android 手机接入指南](docs/operations/android-termux-mesh-guide.md) · [架构变更历史](docs/architecture/changes/)
+Core PG Event Monitor：[事件监控、可靠唤醒与续聊](docs/architecture/core-pg-event-monitor-pilot.html)（隔离 PG v8 事件能力，v9 调度归属硬化，可信内部事件）。
+
+Core PG Observability：[Run Trace、Token 与预算估算](docs/architecture/core-pg-observability-pilot.html)（隔离 PG v7，预算仅监测）。
+
+Core PG Channel Delivery：[可靠投递与回执恢复](docs/architecture/core-pg-channel-delivery-pilot.html)（隔离 PG v6，受控 SDK，不发送真实飞书）。
+
+Core PG Channel：[飞书私聊准入与原子去重](docs/architecture/core-pg-channel-pilot.html)（隔离 PG v5，无真实飞书发送）。
+
+Core PG Workspace / Provider：[凭据隔离与固定边界](docs/architecture/core-pg-identity-pilot.html)（隔离 PG v4，生产未切换）。
+Core PG 生产迁移准备：[60 表映射](docs/migration/core-pg-table-map.md) · [联合备份恢复与切换门禁](docs/operations/core-pg-migration-readiness.md)。
+Core PG 调度隔离试验：[触发、Owner 与本地投递](docs/architecture/core-pg-scheduler-pilot.html)（默认关闭，生产未切换，v9 渠道/调度冲突隔离）。
+Core PG 审批和投递隔离试验：[审批、Outbox 与故障边界](docs/architecture/core-pg-effects-pilot.html)（仅受控测试，不执行生产副作用）。
+Core PG 业务执行隔离试验：[事务、租约与恢复](docs/architecture/core-pg-execution-pilot.html)（隔离 HTTP 现有线程契约已验证，生产路由未切换）。
 持久执行工作流：[交互式图](docs/architecture/durable-execution-workflow.html) · [浅色图](docs/architecture/durable-execution-workflow.light.png) · [深色图](docs/architecture/durable-execution-workflow.dark.png)
 管家工作流：[交互式图](docs/architecture/butler-orchestration.html)
 Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onboarding-discovery.html) · [部署与身份认证](docs/architecture/tailscale-onboarding-enrollment.html) · [能力验证与工作区目标](docs/architecture/tailscale-onboarding-readiness.html)
@@ -89,6 +102,15 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 - [管家任务协调](docs/architecture/butler-orchestration.md)
 
 ## New
+
+### 2027-01-02 Core PG
+
+- 新增隔离的原生 Agent 业务执行 PG 试验与终态 SQLite 快照导入验证，现有生产 SQLite 不变。详见 [Core PG 试验指南](docs/operations/core-pg-execution-pilot.md)。
+
+### 2027-01-02
+
+- Pi Durable 新增显式本机 PostgreSQL 存储试验选项（默认 SQLite 不变）。详见 [PG 隔离试运行](docs/operations/pi-durable-postgres-pilot.md)。
+- Pi Native 可按工作区显式使用私有记忆 MCP 的 search/list/get/add，其他任意 MCP 与危险工具仍不可用。
 
 ### 2027-01-01
 

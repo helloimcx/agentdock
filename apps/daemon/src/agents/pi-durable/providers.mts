@@ -2,12 +2,16 @@ import { createModels, createProvider, type Model } from '@earendil-works/pi-ai'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { createHash } from 'node:crypto';
 import type { DurableConfig } from './protocol.js';
+import { selectMemory } from './memory.mjs';
 export const models=createModels();
 export function boundary(config:DurableConfig) {
-  return createHash('sha256').update(JSON.stringify({workspaceId:config.workspaceId,cwd:config.workDir,model:config.model,baseUrl:config.env.OPENAI_BASE_URL||'',apiKeyHash:createHash('sha256').update(config.env.OPENAI_API_KEY||'').digest('hex')})).digest('hex');
+  const memory=selectMemory(config);
+  const identity={workspaceId:config.workspaceId,cwd:config.workDir,model:config.model,baseUrl:config.env.OPENAI_BASE_URL||'',apiKeyHash:createHash('sha256').update(config.env.OPENAI_API_KEY||'').digest('hex')};
+  return createHash('sha256').update(JSON.stringify(memory?{...identity,memory:{url:memory.url,name:memory.name,authHash:createHash('sha256').update(memory.authorization).digest('hex')}}:identity)).digest('hex');
 }
 export function installProvider(threadId:string,config:DurableConfig) {
-  if(config.agentType!=='pi-durable'||config.sandbox?.enabled||config.mcpServers?.some((s)=>s.enabled!==false)) throw new Error('Pi Durable supports local text, workspace reads and approval-gated text writes; shell, MCP and sandbox are unavailable.');
+  if(config.agentType!=='pi-durable'||config.sandbox?.enabled) throw new Error('Pi Durable supports local text, workspace reads and approval-gated text writes; shell and sandbox are unavailable.');
+  selectMemory(config);
   const baseUrl=config.env.OPENAI_BASE_URL||'https://api.openai.com/v1';
   const key=config.env.OPENAI_API_KEY;
   if(!key||!config.model||!config.workDir) throw new Error('Pi Durable recovery needs a configured OpenAI-compatible model, credentials and workspace.');

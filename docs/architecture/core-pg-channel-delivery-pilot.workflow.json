@@ -1,0 +1,250 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Core PG v6：渠道可靠投递与回执恢复",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/architecture/core-pg-channel-delivery-pilot.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "912f54eddea0e63cc9b0bd38ef9a5b33a77802ca"
+    }
+  },
+  "lanes": [
+    {
+      "id": "core",
+      "label": "Core / PG 权威状态"
+    },
+    {
+      "id": "worker",
+      "label": "隔离投递 Worker / 可信传输"
+    },
+    {
+      "id": "recover",
+      "label": "不确定状态与人工核验",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "ingress",
+    "final",
+    "outbox",
+    "claim",
+    "send",
+    "ack"
+  ],
+  "nodes": [
+    {
+      "id": "ingress",
+      "lane": "core",
+      "col": 0,
+      "type": "database",
+      "label": "固定目标",
+      "sublabel": "新准入 · v5 不补发",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/channel-store.ts",
+          "line": 146,
+          "end_line": 170
+        }
+      ]
+    },
+    {
+      "id": "final",
+      "lane": "core",
+      "col": 1,
+      "type": "backend",
+      "label": "Pi 最终结果",
+      "sublabel": "只提交最终正文",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/execution-store.ts",
+          "line": 382,
+          "end_line": 425
+        }
+      ]
+    },
+    {
+      "id": "outbox",
+      "lane": "core",
+      "col": 2,
+      "type": "database",
+      "label": "原子 Outbox",
+      "sublabel": "Run / Final / Intent",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/execution-store.ts",
+          "line": 426,
+          "end_line": 434
+        }
+      ]
+    },
+    {
+      "id": "claim",
+      "lane": "worker",
+      "col": 2,
+      "type": "database",
+      "label": "CAS 领取",
+      "sublabel": "Workspace / Bot / FIFO",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/delivery-store.ts",
+          "line": 189,
+          "end_line": 205
+        }
+      ]
+    },
+    {
+      "id": "send",
+      "lane": "worker",
+      "col": 3,
+      "type": "backend",
+      "label": "可信 SDK 投递",
+      "sublabel": "显式注入 · 超时受限",
+      "sources": [
+        {
+          "path": "apps/daemon/src/runtime/pg-channel-delivery-worker.ts",
+          "line": 13,
+          "end_line": 68
+        }
+      ]
+    },
+    {
+      "id": "ack",
+      "lane": "worker",
+      "col": 4,
+      "type": "database",
+      "label": "已确认回执",
+      "sublabel": "平台 ID / Scope",
+      "sources": [
+        {
+          "path": "apps/daemon/src/automation/delivery-outbox-service.ts",
+          "line": 92,
+          "end_line": 113
+        }
+      ]
+    },
+    {
+      "id": "unknown",
+      "lane": "recover",
+      "col": 3,
+      "type": "security",
+      "label": "Unknown / Failed",
+      "sublabel": "超时 / 丢 ACK / 越权",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/delivery-store.ts",
+          "line": 225,
+          "end_line": 273
+        }
+      ]
+    },
+    {
+      "id": "operator",
+      "lane": "recover",
+      "col": 4,
+      "type": "frontend",
+      "label": "人工核验",
+      "sublabel": "明确风险 / 平台 ID",
+      "sources": [
+        {
+          "path": "apps/daemon/src/runtime/pg-channel-delivery-worker.ts",
+          "line": 69,
+          "end_line": 82
+        }
+      ]
+    },
+    {
+      "id": "audit",
+      "lane": "recover",
+      "col": 5,
+      "type": "database",
+      "label": "审计 / 再投递",
+      "sublabel": "Attempt CAS",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/delivery-store.ts",
+          "line": 292,
+          "end_line": 335
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "ingress",
+      "to": "final",
+      "label": "固定路由",
+      "role": "main"
+    },
+    {
+      "from": "final",
+      "to": "outbox",
+      "label": "同一事务",
+      "role": "main"
+    },
+    {
+      "from": "outbox",
+      "to": "claim",
+      "label": "待投递",
+      "role": "main"
+    },
+    {
+      "from": "claim",
+      "to": "send",
+      "label": "唯一领取",
+      "role": "main"
+    },
+    {
+      "from": "send",
+      "to": "ack",
+      "label": "平台确认",
+      "role": "main"
+    },
+    {
+      "from": "unknown",
+      "to": "operator",
+      "label": "不自动重试",
+      "role": "main"
+    },
+    {
+      "from": "operator",
+      "to": "audit",
+      "label": "显式决策",
+      "role": "main"
+    },
+    {
+      "from": "send",
+      "to": "unknown",
+      "label": "丢失/异常",
+      "role": "error",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "原子终态",
+      "items": [
+        "新准入保存固定目标；最终消息与 intent 一次提交，异常回滚不留下孤儿。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "不伪造成功",
+      "items": [
+        "仅确认的匹配平台回执算 delivered；超时/错误回执为 unknown，过期和迟到确认受 fencing 约束。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "生产未切换",
+      "items": [
+        "受控 SDK 适配器，不连接真实飞书；旧 v5 历史不补发；未注入 runtime 时待投递。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,298 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Core PG v8：事件监控、可靠唤醒与续聊",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/architecture/core-pg-event-monitor-pilot.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "a263c4bf2d6bd29d878a5888d06e972a92d1629a"
+    }
+  },
+  "lanes": [
+    {
+      "id": "ingress",
+      "label": "可信来源 / 显式管理员配置"
+    },
+    {
+      "id": "pg",
+      "label": "PG Inbox / 原生 Agent 执行"
+    },
+    {
+      "id": "delivery",
+      "label": "本地结果确认"
+    },
+    {
+      "id": "hold",
+      "label": "拒绝 / 延后 / 过期",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "event",
+    "validate",
+    "receipt",
+    "evaluate",
+    "admit",
+    "final",
+    "ack"
+  ],
+  "nodes": [
+    {
+      "id": "config",
+      "lane": "ingress",
+      "col": 0,
+      "type": "frontend",
+      "label": "配置监控",
+      "sublabel": "固定 Thread / Prompt",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/event-monitor-store.ts",
+          "line": 161,
+          "end_line": 225
+        }
+      ]
+    },
+    {
+      "id": "event",
+      "lane": "ingress",
+      "col": 1,
+      "type": "frontend",
+      "label": "可信 signal",
+      "sublabel": "源 / ID / kind / 时间",
+      "sources": [
+        {
+          "path": "apps/daemon/src/runtime/pg-core-http-pilot.ts",
+          "line": 345,
+          "end_line": 350
+        }
+      ]
+    },
+    {
+      "id": "validate",
+      "lane": "ingress",
+      "col": 2,
+      "type": "security",
+      "label": "作用域与校验",
+      "sublabel": "稳定 ID / 摘要",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/event-monitor-store.ts",
+          "line": 227,
+          "end_line": 258
+        }
+      ]
+    },
+    {
+      "id": "receipt",
+      "lane": "pg",
+      "col": 2,
+      "type": "database",
+      "label": "PG Inbox",
+      "sublabel": "有界 FIFO · 去重",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/event-monitor-store.ts",
+          "line": 259,
+          "end_line": 281
+        }
+      ]
+    },
+    {
+      "id": "evaluate",
+      "lane": "pg",
+      "col": 3,
+      "type": "security",
+      "label": "评估与锁定",
+      "sublabel": "DB 时钟 · 线程状态",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/event-monitor-store.ts",
+          "line": 283,
+          "end_line": 345
+        }
+      ]
+    },
+    {
+      "id": "admit",
+      "lane": "pg",
+      "col": 4,
+      "type": "database",
+      "label": "原子唤醒",
+      "sublabel": "Owner / Run / Task",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/event-monitor-store.ts",
+          "line": 346,
+          "end_line": 376
+        }
+      ]
+    },
+    {
+      "id": "final",
+      "lane": "pg",
+      "col": 5,
+      "type": "backend",
+      "label": "Pi 原生续聊",
+      "sublabel": "终态 + Outbox",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/execution-store.ts",
+          "line": 447,
+          "end_line": 462
+        }
+      ]
+    },
+    {
+      "id": "ack",
+      "lane": "delivery",
+      "col": 5,
+      "type": "database",
+      "label": "本地回执",
+      "sublabel": "无需外部发送",
+      "sources": [
+        {
+          "path": "apps/daemon/src/runtime/pg-event-monitor-worker.ts",
+          "line": 23,
+          "end_line": 27
+        }
+      ]
+    },
+    {
+      "id": "reject",
+      "lane": "hold",
+      "col": 2,
+      "type": "security",
+      "label": "不可触发",
+      "sublabel": "禁用 / 不匹配 / 过期",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/event-monitor-store.ts",
+          "line": 150,
+          "end_line": 156
+        }
+      ]
+    },
+    {
+      "id": "wait",
+      "lane": "hold",
+      "col": 3,
+      "type": "security",
+      "label": "延后再评估",
+      "sublabel": "忙 / 未知 / 冷却",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/event-monitor-store.ts",
+          "line": 316,
+          "end_line": 345
+        }
+      ]
+    },
+    {
+      "id": "restart",
+      "lane": "hold",
+      "col": 4,
+      "type": "database",
+      "label": "已提交事实",
+      "sublabel": "重启不重复唤醒",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/event-monitor-store.ts",
+          "line": 346,
+          "end_line": 376
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "event",
+      "to": "validate",
+      "label": "验证",
+      "role": "main"
+    },
+    {
+      "from": "validate",
+      "to": "receipt",
+      "label": "事务写入",
+      "role": "main"
+    },
+    {
+      "from": "receipt",
+      "to": "evaluate",
+      "label": "待处理",
+      "role": "main"
+    },
+    {
+      "from": "evaluate",
+      "to": "admit",
+      "label": "匹配",
+      "role": "main"
+    },
+    {
+      "from": "admit",
+      "to": "final",
+      "label": "跨会话",
+      "role": "main"
+    },
+    {
+      "from": "final",
+      "to": "ack",
+      "label": "本地确认",
+      "role": "main"
+    },
+    {
+      "from": "config",
+      "to": "event",
+      "label": "显式绑定",
+      "role": "branch"
+    },
+    {
+      "from": "validate",
+      "to": "reject",
+      "label": "拒绝",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "from": "evaluate",
+      "to": "wait",
+      "label": "暂不可用",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "from": "admit",
+      "to": "restart",
+      "label": "已提交",
+      "role": "branch"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "可靠唤醒",
+      "items": [
+        "稳定事件 ID 与 PG Inbox 先落盘，决策、owner、Run/Task/目标一次提交；重复投递不重复推理。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "安全条件",
+      "items": [
+        "仅可信内部 signal、固定管理员 Prompt；禁止原始外部指令/脚本，未知的忙线程延后，过期收敛。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "隔离试点",
+      "items": [
+        "显式启用 managed workspace，关闭不消费；固定 existing Thread，结果只走本地 receipt，生产未切换。"
+      ]
+    }
+  ]
+}

@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "cb976e01-6798-4dd7-b870-dda0061c9caa",
+  "receiptId": "6d5e39f7-6054-4efa-b41c-4117a2cd70bc",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
-  "input": "/Users/momo/code/agentdock-memory-provider/docs/architecture/system-architecture.json",
-  "output": "/Users/momo/code/agentdock-memory-provider/docs/architecture/system-architecture.html",
+  "input": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/system-architecture.json",
+  "output": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/system-architecture.html",
   "specification": {
-    "sha256": "dced566c7020ad1ad62e7b2efd00c22e6bbd318dba4bc0c13f89da6c329579a6",
-    "bytes": 13290
+    "sha256": "20b1cad82d3696293b6589c125f75cf7f83d57e94b5028aa05bf774980ef469c",
+    "bytes": 13672
   },
   "artifact": {
-    "sha256": "506797ec4f8e43f5560def06c788adc48e07b9d69067cea6cd60737335e03aa2",
-    "bytes": 857708
+    "sha256": "b5071ba4f0e5f9dc453ad120a00a35bb488c655310ba6f8fcc3290210a68c4a7",
+    "bytes": 903829
   }
 }

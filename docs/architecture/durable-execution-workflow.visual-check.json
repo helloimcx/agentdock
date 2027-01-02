@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "pending",
   "provenance": "current",
-  "deliveryReceiptId": "4895f596-a717-482d-ae26-674807e253ac",
+  "deliveryReceiptId": "adca2156-4190-40dc-93d2-b3de06ad1f62",
   "artifact": {
-    "path": "docs/architecture/durable-execution-workflow.html",
-    "sha256": "e22d48da3eece96f17ad8560d858b581f976b94dab45383fd6a834bec5a39c76",
-    "bytes": 829806
+    "path": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/durable-execution-workflow.html",
+    "sha256": "b03a0851b7029297e8cbf154a43797d62e251790a6fe8d4c9d98bfd4786ceac8",
+    "bytes": 868759
   },
   "state": {
     "detail": "read",
@@ -18,7 +18,7 @@
   },
   "chrome": {
     "status": "available",
-    "executable": "Google Chrome"
+    "executable": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   },
   "diagnostics": [],
   "containment": {
@@ -40,6 +40,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
@@ -110,15 +114,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -149,6 +151,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1510,
         "diagramWidth": 1480,
@@ -219,15 +225,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -258,6 +262,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1662,
         "diagramWidth": 1632,
@@ -328,15 +336,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -367,6 +373,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
@@ -437,15 +447,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -529,6 +537,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
@@ -599,15 +611,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -638,6 +648,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1510,
         "diagramWidth": 1480,
@@ -708,15 +722,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -747,6 +759,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1662,
         "diagramWidth": 1632,
@@ -817,15 +833,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -856,6 +870,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
@@ -926,15 +944,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -970,6 +986,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
@@ -1040,15 +1060,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1079,6 +1097,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1510,
         "diagramWidth": 1480,
@@ -1149,15 +1171,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1188,6 +1208,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1662,
         "diagramWidth": 1632,
@@ -1258,15 +1282,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1297,6 +1319,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
@@ -1367,15 +1393,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1411,6 +1435,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
@@ -1481,15 +1509,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1521,6 +1547,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
@@ -1591,15 +1621,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1631,6 +1659,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
@@ -1701,15 +1733,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1741,6 +1771,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
@@ -1811,15 +1845,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1840,33 +1872,33 @@
     "contactSheet": "durable-execution-workflow.visual-check.html"
   },
   "sidecars": {
-    "directory": "docs/architecture/durable-execution-workflow.review-2026-11-01",
+    "directory": "/Users/momo/Code/agentdock-pg-lab/review352-durable-visual-v2",
     "receipt": "durable-execution-workflow.visual-check.json",
     "contactSheet": "durable-execution-workflow.visual-check.html",
     "files": [
       {
-        "sha256": "b51d46d817e6d42f5df37eb3181021b9e82cfc4f481de07a57bed969b9b774e0",
-        "bytes": 2000,
+        "sha256": "f58f9241f42f0d222ff4a5668da26354b7e65cb9640c770f6e02a1f26873c1f4",
+        "bytes": 24390,
         "file": "durable-execution-workflow.visual-check.html"
       },
       {
-        "sha256": "1cb7e557324c195b60b0439f6a238103c151ef6fefe8ef45d1a63024454072fb",
-        "bytes": 138787,
+        "sha256": "3e6c58341355c5f909c33b542a1afb266f0a09471fde037341aea9f2155385bd",
+        "bytes": 161697,
         "file": "durable-execution-workflow.visual-check.1440x900.light.png"
       },
       {
-        "sha256": "f9611e9a61b0784d85c9d1ec0eb70f00052438c8517159be60117f4f155aeeee",
-        "bytes": 153525,
+        "sha256": "ad3d2ca8c35cae672d284bc315d0d018df5b71d7cf414a0f736397f3def83ff9",
+        "bytes": 167480,
         "file": "durable-execution-workflow.visual-check.1440x900.dark.png"
       },
       {
-        "sha256": "9e9636f13056153c16365025f276bab082144e1f6ccf33ae974651292452960e",
-        "bytes": 209003,
+        "sha256": "9457d9ec57ea96b75a02e72c6d340b8f1b84591b2e3f4223071a638ad32191cd",
+        "bytes": 232776,
         "file": "durable-execution-workflow.visual-check.2048x1320.light.png"
       },
       {
-        "sha256": "ab4c94ae2a463df83b4b0592598c6eec801604ea99fd0d5263a096cb304e66a7",
-        "bytes": 233099,
+        "sha256": "b5f11cac1d5abf275d09c9560229f3e78950588d3077a37a23e960f2773ae1e5",
+        "bytes": 242867,
         "file": "durable-execution-workflow.visual-check.2048x1320.dark.png"
       }
     ]

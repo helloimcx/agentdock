@@ -23,8 +23,11 @@ for await (const line of createInterface({ input: process.stdin })) {
         process.stderr.write('WARN Retryable client error: Error code: 429 provider temporarily unavailable\\n');
       }, 10);
     } else {
-      process.stderr.write('ERROR Non-retryable client error: Error code: 402 api_key=sk-fixture-secret\\n');
+      // The fatal diagnostic intentionally quarantines/kills this process. Emit
+      // the ordinary retryable warning first; asserting delivery of a later
+      // write races the legitimate process teardown on loaded CI runners.
       process.stderr.write('WARN Retryable client error: Error code: 429 provider temporarily unavailable\\n');
+      process.stderr.write('ERROR Non-retryable client error: Error code: 402 api_key=sk-fixture-secret\\n');
     }
     await new Promise((resolve) => setTimeout(resolve, 40));
     send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: input.params.sessionId, update: {

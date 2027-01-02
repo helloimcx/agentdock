@@ -1,0 +1,338 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Core PG v5：飞书私聊准入与重放",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/architecture/core-pg-channel-pilot.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "5c1257b2547cdf0cc9dfd5ca741aa3b91b1fd6e8"
+    }
+  },
+  "lanes": [
+    {
+      "id": "admin",
+      "label": "可信本机配置"
+    },
+    {
+      "id": "core",
+      "label": "可信飞书入口 / PG 事务"
+    },
+    {
+      "id": "deny",
+      "label": "拒绝或隔离",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "event",
+    "normalize",
+    "binding",
+    "dedupe",
+    "admit",
+    "worker"
+  ],
+  "nodes": [
+    {
+      "id": "pair",
+      "lane": "admin",
+      "col": 0,
+      "type": "frontend",
+      "label": "申请配对",
+      "sublabel": "精确 Bot / Chat / User",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/channel-store.ts",
+          "line": 35,
+          "end_line": 47
+        }
+      ]
+    },
+    {
+      "id": "approve",
+      "lane": "admin",
+      "col": 1,
+      "type": "security",
+      "label": "本机批准",
+      "sublabel": "DB 时钟 · 单次",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/channel-store.ts",
+          "line": 48,
+          "end_line": 70
+        }
+      ]
+    },
+    {
+      "id": "route",
+      "lane": "admin",
+      "col": 2,
+      "type": "database",
+      "label": "专属 Thread",
+      "sublabel": "空白会话 · 无调度/监控",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/channel-store.ts",
+          "line": 72,
+          "end_line": 113
+        }
+      ]
+    },
+    {
+      "id": "event",
+      "lane": "core",
+      "col": 0,
+      "type": "frontend",
+      "label": "可信事件",
+      "sublabel": "显式 Bot instance",
+      "sources": [
+        {
+          "path": "apps/daemon/src/runtime/pg-core-http-pilot.ts",
+          "line": 265,
+          "end_line": 271
+        }
+      ]
+    },
+    {
+      "id": "normalize",
+      "lane": "core",
+      "col": 1,
+      "type": "security",
+      "label": "标准化",
+      "sublabel": "私聊文本 · 稳定 ID",
+      "sources": [
+        {
+          "path": "apps/daemon/src/runtime/pg-lark-ingress.ts",
+          "line": 4,
+          "end_line": 31
+        }
+      ]
+    },
+    {
+      "id": "binding",
+      "lane": "core",
+      "col": 2,
+      "type": "security",
+      "label": "身份绑定",
+      "sublabel": "WS / Bot / Chat / User",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/channel-store.ts",
+          "line": 95,
+          "end_line": 102
+        }
+      ]
+    },
+    {
+      "id": "dedupe",
+      "lane": "core",
+      "col": 3,
+      "type": "database",
+      "label": "事务锁及重放",
+      "sublabel": "同 ID · 同 digest",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/channel-store.ts",
+          "line": 103,
+          "end_line": 124
+        }
+      ]
+    },
+    {
+      "id": "admit",
+      "lane": "core",
+      "col": 4,
+      "type": "database",
+      "label": "原子准入",
+      "sublabel": "Receipt + Run/Task/Message",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/channel-store.ts",
+          "line": 133,
+          "end_line": 146
+        }
+      ]
+    },
+    {
+      "id": "worker",
+      "lane": "core",
+      "col": 5,
+      "type": "backend",
+      "label": "Pi Durable",
+      "sublabel": "启用后消费 PG 队列",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/execution-store.ts",
+          "line": 500,
+          "end_line": 517
+        }
+      ]
+    },
+    {
+      "id": "reject",
+      "lane": "deny",
+      "col": 1,
+      "type": "security",
+      "label": "拒绝事件",
+      "sublabel": "群聊 / 媒体 / 缺 ID",
+      "sources": [
+        {
+          "path": "apps/daemon/src/runtime/pg-lark-ingress.ts",
+          "line": 10,
+          "end_line": 23
+        }
+      ]
+    },
+    {
+      "id": "unauth",
+      "lane": "deny",
+      "col": 2,
+      "type": "security",
+      "label": "未授权",
+      "sublabel": "路由不匹配",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/channel-store.ts",
+          "line": 95,
+          "end_line": 102
+        }
+      ]
+    },
+    {
+      "id": "conflict",
+      "lane": "deny",
+      "col": 3,
+      "type": "security",
+      "label": "冲突或重放",
+      "sublabel": "内容变化拒绝 / 原 ID",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/channel-store.ts",
+          "line": 113,
+          "end_line": 124
+        }
+      ]
+    },
+    {
+      "id": "command",
+      "lane": "deny",
+      "col": 4,
+      "type": "security",
+      "label": "命令隔离",
+      "sublabel": "持久 blocked · 不执行",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/channel-store.ts",
+          "line": 125,
+          "end_line": 132
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "pair",
+      "to": "approve",
+      "label": "待审",
+      "role": "main"
+    },
+    {
+      "from": "approve",
+      "to": "route",
+      "label": "授权",
+      "role": "main"
+    },
+    {
+      "from": "event",
+      "to": "normalize",
+      "label": "可信传输",
+      "role": "main"
+    },
+    {
+      "from": "normalize",
+      "to": "binding",
+      "label": "身份",
+      "role": "main"
+    },
+    {
+      "from": "binding",
+      "to": "dedupe",
+      "label": "允许",
+      "role": "main"
+    },
+    {
+      "from": "dedupe",
+      "to": "admit",
+      "label": "首次",
+      "role": "main"
+    },
+    {
+      "from": "admit",
+      "to": "worker",
+      "label": "提交",
+      "role": "main"
+    },
+    {
+      "from": "route",
+      "to": "binding",
+      "label": "固定绑定",
+      "role": "branch"
+    },
+    {
+      "from": "normalize",
+      "to": "reject",
+      "label": "非法",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "from": "binding",
+      "to": "unauth",
+      "label": "无绑定",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "from": "dedupe",
+      "to": "conflict",
+      "label": "已见 ID",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "from": "admit",
+      "to": "command",
+      "label": "斜杠命令",
+      "role": "error",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "原子准入与去重",
+      "items": [
+        "渠道记录和 Core 用户消息、Run、Task、Submission 共用 PG 事务；回滚不留下孤儿。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "安全边界",
+      "items": [
+        "仅受管工作区、可信内部传输、私聊文本；缺稳定 ID、跨实例、越权与变更重放拒绝。",
+        "v9：专属线程与时间调度使用同一 Thread 行锁互斥，既有调度定义（含禁用）拒绝绑定。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "试点范围",
+      "items": [
+        "关闭时不消费渠道队列；仅本地 Core 最终消息，不发送飞书。生产数据与网关未切换。"
+      ]
+    }
+  ]
+}

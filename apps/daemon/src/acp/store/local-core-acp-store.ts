@@ -185,7 +185,7 @@ export class LocalCoreAcpStore {
   private handleDeliveryOutboxUpdate(record: DeliveryRecord): void {
     if (record.ownerKind === 'automation') {
       this.handleAutomationDeliveryUpdate(record);
-    } else if (this.scheduler.getRun(record.ownerRunId)) {
+    } else if (record.ownerKind === 'scheduler' && this.scheduler.getRun(record.ownerRunId)) {
       this.handleSchedulerDeliveryUpdate(record);
     }
   }

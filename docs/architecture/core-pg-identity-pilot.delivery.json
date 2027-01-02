@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "40f4f526-28a5-4ec5-baac-5952df7f9c75",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/Users/momo/code/agentdock-core-pg-identity-pilot/docs/architecture/core-pg-identity-pilot.workflow.json",
+  "output": "/Users/momo/code/agentdock-core-pg-identity-pilot/docs/architecture/core-pg-identity-pilot.html",
+  "specification": {
+    "sha256": "207446d7ed283a52247c6865194671ac02b3655a69025da5c0b120f9aab8adc8",
+    "bytes": 8269
+  },
+  "artifact": {
+    "sha256": "7e6e591c78672b1892742a62bcf820e07f0db2537d4cb14e314f5228e6879d5d",
+    "bytes": 890116
+  }
+}

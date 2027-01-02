@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "c0aef7c11c46324dbedaa10dd1d90b8e3f9efef0"
+      "revision": "a263c4bf2d6bd29d878a5888d06e972a92d1629a"
     },
     "views": [
       {
@@ -237,6 +237,11 @@
           "path": "apps/daemon/src/acp/local-core-acp-transport.ts",
           "line": 77,
           "end_line": 88
+        },
+        {
+          "path": "apps/daemon/src/agents/pi-durable/memory.mts",
+          "line": 12,
+          "end_line": 79
         }
       ]
     },
@@ -299,8 +304,8 @@
     {
       "id": "pi_durable_sqlite",
       "type": "database",
-      "label": "Pi Durable SQLite",
-      "sublabel": "One DB per Core",
+      "label": "Pi Durable Store",
+      "sublabel": "SQLite / opt-in PG",
       "pos": [
         790,
         120
@@ -532,7 +537,7 @@
       "id": "agent-to-private-memory",
       "from": "local_agents",
       "to": "private_memory_mcp",
-      "label": "选择 MCP 后读写",
+      "label": "ACP / Pi 显式记忆",
       "variant": "security",
       "fromSide": "top",
       "toSide": "bottom"
@@ -567,6 +572,13 @@
         "定时调度器打通自动化执行与渠道消息流式结果主动投递",
         "Core ACP 按任务续租 Android 亮屏并反馈",
         "可选私有记忆 MCP：经工作区令牌访问独立 Mem0 + 本地向量存储；不替换原有工作记忆"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Core PG 隔离试验",
+      "items": [
+        "隔离 PG v8：原生执行、渠道回执、时间/事件唤醒、审批、Run Trace/Token 与预算估算；生产 SQLite 未切换。"
       ]
     }
   ]

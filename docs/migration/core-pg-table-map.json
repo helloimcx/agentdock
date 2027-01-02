@@ -1,0 +1,3670 @@
+{
+  "schemaVersion": 1,
+  "scope": "schema names and column metadata only, no rows or credentials",
+  "auditDate": "2027-01-02",
+  "sourceTableCount": 60,
+  "sourceIndexCount": 127,
+  "tables": [
+    {
+      "source": "workspace_registry",
+      "domain": "identity",
+      "classification": "pilot_contract_only",
+      "target": "workspace_registry",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "display_name",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "path",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "default_runtime_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "git_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "health_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "metadata_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_opened_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "v4 immutable canonical path and stable ID; historical metadata and production routing remain unmigrated."
+    },
+    {
+      "source": "workspace_security_settings",
+      "domain": "identity",
+      "classification": "pilot_contract_only",
+      "target": "workspace_security_settings",
+      "sourceColumns": [
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "permissions_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "allow_paths_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "deny_paths_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_by",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "v4 fixed read-only/deny-all policy, no permission escalation; legacy full policy and real enforcement not imported."
+    },
+    {
+      "source": "runtime_config",
+      "domain": "identity",
+      "classification": "pilot_contract_only",
+      "target": "runtime_config",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "config_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "base_dir",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "migrated_from_path",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "v4 pinned workspace provider revision and boundary hash, no inline credentials; preserve migrated_from_path provenance on actual legacy import."
+    },
+    {
+      "source": "model_providers",
+      "domain": "identity",
+      "classification": "pilot_contract_only",
+      "target": "model_providers",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "api_key",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "base_url",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "model",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "models_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "thinking",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "env_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "unit_price_in",
+          "type": "REAL",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "unit_price_out",
+          "type": "REAL",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "unit_price_cache",
+          "type": "REAL",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "v4 immutable revision and AES-GCM credential envelope, external key; legacy credentials require separately approved encryption/import and rotation."
+    },
+    {
+      "source": "skill_sources",
+      "domain": "identity",
+      "classification": "not_implemented",
+      "target": "skill_sources (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "skill_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "scope",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 2
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 3
+        },
+        {
+          "name": "workspace_path",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "source_repo",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "source_ref",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "source_type",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "content_hash",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "installed_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve source IDs and source trust; do not implicitly enable/install skills during import."
+    },
+    {
+      "source": "platform_users",
+      "domain": "identity",
+      "classification": "pilot_contract_only",
+      "target": "platform_users",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "platform",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "platform_user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "chat_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "display_name",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "authorized_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve paired channel-scoped identity; reviewed authorization mapping, no cross-account merges."
+    },
+    {
+      "source": "platform_pairings",
+      "domain": "identity",
+      "classification": "pilot_contract_only",
+      "target": "platform_pairings",
+      "sourceColumns": [
+        {
+          "name": "code",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "platform",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "platform_user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "chat_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "display_name",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "requested_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve pairing state, expiry and identity; expired/unknown pairing must not become approved."
+    },
+    {
+      "source": "platform_thread_bindings",
+      "domain": "identity",
+      "classification": "pilot_contract_only",
+      "target": "platform_thread_bindings",
+      "sourceColumns": [
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "platform",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 2
+        },
+        {
+          "name": "chat_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 3
+        },
+        {
+          "name": "platform_user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 4
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_platform_message_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "preferred_agent_type",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "preferred_provider_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve instance/channel/thread IDs, verify real routing without sending a message."
+    },
+    {
+      "source": "external_projects",
+      "domain": "identity",
+      "classification": "not_implemented",
+      "target": "external_projects (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "external_project_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 2
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "workspace_path",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "display_name",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "agent_type",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "provider_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "metadata_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve project IDs, names and scoped ownership; cross-check member/route permissions."
+    },
+    {
+      "source": "external_threads",
+      "domain": "identity",
+      "classification": "not_implemented",
+      "target": "external_threads (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "external_project_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 2
+        },
+        {
+          "name": "external_thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 3
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "workspace_path",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "metadata_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve external thread/Core links; validate ownership and no duplicate bindings."
+    },
+    {
+      "source": "threads",
+      "domain": "execution",
+      "classification": "terminal_fixture_import",
+      "target": "threads",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "session_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "bridge_session_key",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "agent_type",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "history_count",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "excerpt",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "acp_session_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "acp_supports_load",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "agent_mode",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "acp_launch_config_key",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve IDs, workspace/session binding and metadata; only supported native terminal fixture; unmatched ACP/session history needs explicit conversion."
+    },
+    {
+      "source": "messages",
+      "domain": "execution",
+      "classification": "terminal_fixture_import",
+      "target": "messages",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "role",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "content",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "timestamp",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "tool_call_json",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "bridge_kind",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "bridge_status",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve ID/thread/seq/role/kind/content and original timestamps; test canonical hash, historical tool/bridge fields and pagination."
+    },
+    {
+      "source": "runs",
+      "domain": "execution",
+      "classification": "terminal_fixture_import",
+      "target": "runs",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "started_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve Run IDs/status/order. Any queued/running/awaiting/unknown state must be reconciled, not replayed."
+    },
+    {
+      "source": "run_final_results",
+      "domain": "execution",
+      "classification": "terminal_fixture_import",
+      "target": "run_final_results",
+      "sourceColumns": [
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "content",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "message_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve exact final content, message ID and terminal run identity; cross-check final message."
+    },
+    {
+      "source": "thread_submissions",
+      "domain": "execution",
+      "classification": "terminal_fixture_import",
+      "target": "thread_submissions",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "operation_kind",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "runtime_type",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "message_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "digest",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "payload_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "result_json",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "error",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve request IDs, digest, payload, original order; terminal-only v1 importer supplies admission sequence. Unknown and active work blocked."
+    },
+    {
+      "source": "thread_runtime_partials",
+      "domain": "execution",
+      "classification": "pilot_contract_only",
+      "target": "thread_runtime_partials",
+      "sourceColumns": [
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "message_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "content",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Drain/reconcile in-flight work; partials are display facts only, cannot turn partial into final. Terminal-only importer rejects nonempty source partials."
+    },
+    {
+      "source": "thread_runtime_revisions",
+      "domain": "execution",
+      "classification": "terminal_fixture_import",
+      "target": "thread_runtime_revisions",
+      "sourceColumns": [
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "revision",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve stable revision baseline; publish a new runtime epoch upon restart and verify monotonic reads."
+    },
+    {
+      "source": "approval_requests",
+      "domain": "execution",
+      "classification": "pilot_contract_only",
+      "target": "approval_requests",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "risk_level",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "requested_action",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "command",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "scopes_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "options_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "requested_by",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "resolved_by",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "resolution",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "resolved_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "metadata_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "PG v2 uses submission/claim epoch and expiry; retain historical resolved IDs and metadata, map legacy pending to explicitly reconciled/expired, never invent live grants. Actual execution permission port missing."
+    },
+    {
+      "source": "session_handoffs",
+      "domain": "execution",
+      "classification": "not_implemented",
+      "target": "session_handoffs (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "from_agent",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "to_agent",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "summary",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "decisions_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "open_questions_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "next_steps_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "artifacts_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "tool_summary_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "consumed_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "consumed_by_run_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve old IDs/transitions and pending handoff; reconcile before activation."
+    },
+    {
+      "source": "agent_tasks",
+      "domain": "execution",
+      "classification": "terminal_fixture_import",
+      "target": "agent_tasks",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "runtime_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "prompt",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "queued_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "started_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "completed_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "summary",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "error",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "timeline_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "logs_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "artifacts_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "approval_ids_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "metadata_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve task/run/thread associations and JSON timeline, logs, approvals, artifacts. Validate logical references."
+    },
+    {
+      "source": "audit_events",
+      "domain": "execution",
+      "classification": "pilot_contract_only",
+      "target": "audit_events + general audit domain (TBD)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "type",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "approval_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "actor",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "summary",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "risk_level",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "metadata_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "PG v2 approval-specific audit is narrower than production general audit; preserve every audit ID, actor, type, metadata; do not drop non-approval events."
+    },
+    {
+      "source": "scheduled_jobs",
+      "domain": "automation",
+      "classification": "pilot_contract_only",
+      "target": "pg_schedule_definitions",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "platform",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "route_type",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "route_config",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "execution_mode",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "trigger_type",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "cron_expr",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "run_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "prompt_template",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "enabled",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "concurrency_policy",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_run_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_status",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_error",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Legacy job and unified automation may alias; classify canonical owner once. Map only supported once/cron local same-thread/always subset; provider/route/side-thread require adapters. Preserve original IDs and enabled/due cursor."
+    },
+    {
+      "source": "scheduled_job_runs",
+      "domain": "automation",
+      "classification": "pilot_contract_only",
+      "target": "pg_schedule_slots + run history mapping (TBD)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "job_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "triggered_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "started_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "finished_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "error",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "platform_message_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "platform_message_ids_json",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "delivery_mode",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "delivery_status",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "delivery_error",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_bridge_event_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve job/owner/Core Run IDs and outcome; archive legacy history if slot not reconstructible, never synthesize a trigger."
+    },
+    {
+      "source": "automations",
+      "domain": "automation",
+      "classification": "pilot_contract_only",
+      "target": "pg_schedule_definitions",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "enabled",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "health",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "blocked_reason",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "activation_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "condition_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "action_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "delivery_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "policies_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_successful_match",
+          "type": "INTEGER",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_evaluation_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_triggered_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "consecutive_evaluation_failures",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "next_check_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "origin_kind",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "legacy_metadata_json",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "PG v3 supports immutable once/interval/cron, always, same-thread, local only; unsupported condition/action/external route remains blocked; preserve owner ID/cursor and avoid double scheduling legacy alias."
+    },
+    {
+      "source": "automation_runs",
+      "domain": "automation",
+      "classification": "pilot_contract_only",
+      "target": "pg_schedule_slots + run history mapping (TBD)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "automation_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "evaluation_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "run_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve evaluation/owner/Core IDs and terminal/delivery status; derive from authoritative facts, do not recreate delivered work."
+    },
+    {
+      "source": "automation_evaluations",
+      "domain": "automation",
+      "classification": "pilot_contract_only",
+      "target": "pg_schedule_slots + evaluation history mapping (TBD)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "automation_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "activation_kind",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "script_version_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "started_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "finished_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "evaluation_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve evaluation IDs, decisions, payloads and timestamps; v3 slot projection is narrower, retain non-time/script evaluation history as inactive records."
+    },
+    {
+      "source": "automation_monitors",
+      "domain": "automation",
+      "classification": "pilot_contract_only",
+      "target": "automation_monitors",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "source_type",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "source_config_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "condition_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "prompt_template",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "platform",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "route_type",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "route_config",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "execution_mode",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "enabled",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "cooldown_ms",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "concurrency_policy",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_state_json",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_triggered_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_status",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_error",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Map existing provider/source config/conditions and disabled states; scripts/event support absent in pilot. No activation on import."
+    },
+    {
+      "source": "automation_monitor_runs",
+      "domain": "automation",
+      "classification": "pilot_contract_only",
+      "target": "automation_monitor_runs",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "monitor_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "triggered_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "started_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "finished_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "error",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "event_snapshot_json",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "delivery_mode",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "delivery_status",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "delivery_error",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "last_bridge_event_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve decision history, timestamps, source freshness and owner links; no task backfill from historical records."
+    },
+    {
+      "source": "automation_scripts",
+      "domain": "automation",
+      "classification": "not_implemented",
+      "target": "automation_scripts (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve artifact IDs and provenance; script content not executed on import."
+    },
+    {
+      "source": "automation_script_versions",
+      "domain": "automation",
+      "classification": "not_implemented",
+      "target": "automation_script_versions (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "script_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "package_sha256",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "package_path",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "shebang",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "interpreter_path",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "interpreter_version",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "version_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve version/hash/approval and artifact reference; historical approval does not automatically permit changed script execution."
+    },
+    {
+      "source": "channel_command_admissions",
+      "domain": "delivery",
+      "classification": "pilot_contract_only",
+      "target": "channel_command_admissions",
+      "sourceColumns": [
+        {
+          "name": "request_key",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "digest",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve platform event/idempotency keys and owner mapping; prevent duplicate command execution after cutover."
+    },
+    {
+      "source": "channel_message_admissions",
+      "domain": "delivery",
+      "classification": "pilot_contract_only",
+      "target": "channel_message_admissions",
+      "sourceColumns": [
+        {
+          "name": "request_key",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "digest",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve message admission ID and stable request linkage, no duplicate replies."
+    },
+    {
+      "source": "execution_delivery_destinations",
+      "domain": "delivery",
+      "classification": "pilot_contract_only",
+      "target": "execution_delivery_destinations",
+      "sourceColumns": [
+        {
+          "name": "owner_run_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "destination_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Map legacy owner_run_id to actual Core run identity, verify workspace/thread/channel/account binding; keep destination immutable."
+    },
+    {
+      "source": "delivery_outbox",
+      "domain": "delivery",
+      "classification": "pilot_contract_only",
+      "target": "delivery_outbox",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "owner_run_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "owner_kind",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "acp_run_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "platform",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "intent_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "attempt",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "receipt_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "error",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve owner IDs, run IDs, intent and receipt; PG pilot one delivery per Core run may conflict with legacy owners, flag collisions; never enqueue old delivered/unknown again."
+    },
+    {
+      "source": "delivery_attempts",
+      "domain": "delivery",
+      "classification": "pilot_contract_only",
+      "target": "delivery_attempts",
+      "sourceColumns": [
+        {
+          "name": "delivery_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "attempt",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 2
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "receipt_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "error",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve attempt number, status, receipt, error and timestamps; sending becomes unknown with evidence; no stale settle."
+    },
+    {
+      "source": "delivery_audit",
+      "domain": "delivery",
+      "classification": "pilot_contract_only",
+      "target": "delivery_audit",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "delivery_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "action",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "actor",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve actor/reason/action/time and historical attempt binding; do not infer acknowledgement or retry authorization."
+    },
+    {
+      "source": "butler_profile",
+      "domain": "butler",
+      "classification": "not_implemented",
+      "target": "butler_profile (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve profile and configured agent relationships; verify ownership."
+    },
+    {
+      "source": "butler_tasks",
+      "domain": "butler",
+      "classification": "not_implemented",
+      "target": "butler_tasks (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "owner_thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "digest",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "owner_principal",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve task IDs, state, parent thread/run links; reconcile active tasks before enabling."
+    },
+    {
+      "source": "butler_task_requests",
+      "domain": "butler",
+      "classification": "not_implemented",
+      "target": "butler_task_requests (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 2
+        },
+        {
+          "name": "digest",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve request identity/idempotency and target binding; no redispatch."
+    },
+    {
+      "source": "butler_delegations",
+      "domain": "butler",
+      "classification": "not_implemented",
+      "target": "butler_delegations (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "next_check_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "state_version",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "check_lease_until",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve parent/child identity, permissions and state; no automatic re-delegation."
+    },
+    {
+      "source": "butler_operations",
+      "domain": "butler",
+      "classification": "not_implemented",
+      "target": "butler_operations (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "delegation_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve operation IDs and external-effect outcomes, quarantine uncertain operations."
+    },
+    {
+      "source": "butler_notifications",
+      "domain": "butler",
+      "classification": "not_implemented",
+      "target": "butler_notifications (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "owner_thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "task_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve dedupe keys and delivery status, never resend historical/unknown notifications."
+    },
+    {
+      "source": "butler_bot_inbox",
+      "domain": "butler",
+      "classification": "not_implemented",
+      "target": "butler_bot_inbox (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "message_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve message IDs, workspace/channel scope and processed markers."
+    },
+    {
+      "source": "mesh_nodes",
+      "domain": "mesh",
+      "classification": "not_implemented",
+      "target": "mesh_nodes (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "token_hash",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "pairing_hash",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve stable node IDs, enrollment, workspace trust and heartbeat state; credentials/private keys separate."
+    },
+    {
+      "source": "mesh_executions",
+      "domain": "mesh",
+      "classification": "not_implemented",
+      "target": "mesh_executions (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "node_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve execution IDs and remote receipt references; reconcile underway; no replay."
+    },
+    {
+      "source": "mesh_operations",
+      "domain": "mesh",
+      "classification": "not_implemented",
+      "target": "mesh_operations (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "operation_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "node_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "execution_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "input_digest",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve immutable remote intent, operation IDs and ack/unknown state; use device-local receipt journal for reconciliation."
+    },
+    {
+      "source": "mesh_recovery_cursors",
+      "domain": "mesh",
+      "classification": "not_implemented",
+      "target": "mesh_recovery_cursors (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "node_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "next_offset",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve bounded per-node cursor and remote receipt progress without skipping unacked records."
+    },
+    {
+      "source": "mesh_onboarding_meta",
+      "domain": "mesh",
+      "classification": "not_implemented",
+      "target": "mesh_onboarding_meta (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "key",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "value",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve enrollment metadata, avoid automatically activating unknown or expired enrollments."
+    },
+    {
+      "source": "mesh_tailscale_connections",
+      "domain": "mesh",
+      "classification": "not_implemented",
+      "target": "mesh_tailscale_connections (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "peer_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve connection IDs and authorization, private auth keys separately; do not modify tailnet during import."
+    },
+    {
+      "source": "mesh_tailscale_operations",
+      "domain": "mesh",
+      "classification": "not_implemented",
+      "target": "mesh_tailscale_operations (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "connection_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "request_key",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve operation outcomes and IDs; never retry unknown network changes."
+    },
+    {
+      "source": "run_spans",
+      "domain": "observability",
+      "classification": "pilot_contract_only",
+      "target": "run_spans",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "parent_span_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "started_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "ended_at",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "duration_ms",
+          "type": "INTEGER",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "input_json",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "output_json",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "usage_json",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve span/run/parent IDs and ordering/timestamps; distinguish trace gap from missing execution."
+    },
+    {
+      "source": "cost_events",
+      "domain": "observability",
+      "classification": "pilot_contract_only",
+      "target": "cost_events",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "thread_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "agent_type",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "provider_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "model_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "source_kind",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "source_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "tokens_in",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "tokens_out",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "tokens_cache",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "tokens_total",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "cost_usd",
+          "type": "REAL",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "recorded_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve event/run IDs, units/currency, idempotency and precision. Check totals by workspace/day."
+    },
+    {
+      "source": "budgets",
+      "domain": "observability",
+      "classification": "pilot_contract_only",
+      "target": "budgets",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "scope_kind",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "scope_id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "period_kind",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "limit_usd",
+          "type": "REAL",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "soft_threshold",
+          "type": "REAL",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "hard_threshold",
+          "type": "REAL",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "action",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "enabled",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve limits, scope and thresholds; validate cost semantics without triggering alerts."
+    },
+    {
+      "source": "workspace_memory_pages",
+      "domain": "memory",
+      "classification": "not_implemented",
+      "target": "workspace_memory_pages (planned logical relation)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "workspace_id",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "category",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "slug",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "relative_path",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "tags_json",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "summary",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "content",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "raw_markdown",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "author",
+          "type": "TEXT",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "mtime_ms",
+          "type": "INTEGER",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Preserve IDs, scope, content and revision. Build PG search with validated Chinese/tokenizer semantics; do not copy FTS shadow state."
+    },
+    {
+      "source": "workspace_memory_fts",
+      "domain": "memory",
+      "classification": "derived_rebuild",
+      "target": "PG search index (TBD)",
+      "sourceColumns": [
+        {
+          "name": "page_id",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "workspace_id",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "title",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "category",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "tags",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "summary",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "content",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Derived FTS virtual/shadow object; rebuild from workspace_memory_pages, never import raw shadow table. Validate search relevance and freshness."
+    },
+    {
+      "source": "workspace_memory_fts_config",
+      "domain": "memory",
+      "classification": "derived_rebuild",
+      "target": "PG search index (TBD)",
+      "sourceColumns": [
+        {
+          "name": "k",
+          "type": "",
+          "notNull": true,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "v",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Derived FTS virtual/shadow object; rebuild from workspace_memory_pages, never import raw shadow table. Validate search relevance and freshness."
+    },
+    {
+      "source": "workspace_memory_fts_content",
+      "domain": "memory",
+      "classification": "derived_rebuild",
+      "target": "PG search index (TBD)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "c0",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "c1",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "c2",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "c3",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "c4",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "c5",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        },
+        {
+          "name": "c6",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Derived FTS virtual/shadow object; rebuild from workspace_memory_pages, never import raw shadow table. Validate search relevance and freshness."
+    },
+    {
+      "source": "workspace_memory_fts_data",
+      "domain": "memory",
+      "classification": "derived_rebuild",
+      "target": "PG search index (TBD)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "block",
+          "type": "BLOB",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Derived FTS virtual/shadow object; rebuild from workspace_memory_pages, never import raw shadow table. Validate search relevance and freshness."
+    },
+    {
+      "source": "workspace_memory_fts_docsize",
+      "domain": "memory",
+      "classification": "derived_rebuild",
+      "target": "PG search index (TBD)",
+      "sourceColumns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": false,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "sz",
+          "type": "BLOB",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Derived FTS virtual/shadow object; rebuild from workspace_memory_pages, never import raw shadow table. Validate search relevance and freshness."
+    },
+    {
+      "source": "workspace_memory_fts_idx",
+      "domain": "memory",
+      "classification": "derived_rebuild",
+      "target": "PG search index (TBD)",
+      "sourceColumns": [
+        {
+          "name": "segid",
+          "type": "",
+          "notNull": true,
+          "pkOrdinal": 1
+        },
+        {
+          "name": "term",
+          "type": "",
+          "notNull": true,
+          "pkOrdinal": 2
+        },
+        {
+          "name": "pgno",
+          "type": "",
+          "notNull": false,
+          "pkOrdinal": 0
+        }
+      ],
+      "rule": "Derived FTS virtual/shadow object; rebuild from workspace_memory_pages, never import raw shadow table. Validate search relevance and freshness."
+    }
+  ],
+  "knownSchemaDrift": [
+    {
+      "table": "runtime_config",
+      "productionOnly": [
+        "migrated_from_path"
+      ],
+      "repositoryOnly": [],
+      "definitionDifferences": [],
+      "productionOrder": [
+        "id",
+        "config_json",
+        "base_dir",
+        "migrated_from_path",
+        "created_at",
+        "updated_at"
+      ],
+      "repositoryOrder": [
+        "id",
+        "config_json",
+        "base_dir",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "table": "model_providers",
+      "productionOnly": [],
+      "repositoryOnly": [],
+      "definitionDifferences": [],
+      "productionOrder": [
+        "id",
+        "name",
+        "api_key",
+        "base_url",
+        "model",
+        "models_json",
+        "thinking",
+        "env_json",
+        "created_at",
+        "updated_at",
+        "unit_price_in",
+        "unit_price_out",
+        "unit_price_cache"
+      ],
+      "repositoryOrder": [
+        "id",
+        "name",
+        "api_key",
+        "base_url",
+        "model",
+        "models_json",
+        "thinking",
+        "env_json",
+        "unit_price_in",
+        "unit_price_out",
+        "unit_price_cache",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "table": "platform_thread_bindings",
+      "productionOnly": [],
+      "repositoryOnly": [],
+      "definitionDifferences": [],
+      "productionOrder": [
+        "workspace_id",
+        "platform",
+        "chat_id",
+        "platform_user_id",
+        "thread_id",
+        "last_platform_message_id",
+        "created_at",
+        "updated_at",
+        "preferred_agent_type",
+        "preferred_provider_id"
+      ],
+      "repositoryOrder": [
+        "workspace_id",
+        "platform",
+        "chat_id",
+        "platform_user_id",
+        "thread_id",
+        "last_platform_message_id",
+        "preferred_agent_type",
+        "preferred_provider_id",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "table": "messages",
+      "productionOnly": [],
+      "repositoryOnly": [],
+      "definitionDifferences": [],
+      "productionOrder": [
+        "id",
+        "thread_id",
+        "role",
+        "content",
+        "timestamp",
+        "kind",
+        "seq",
+        "tool_call_json",
+        "bridge_kind",
+        "bridge_status"
+      ],
+      "repositoryOrder": [
+        "id",
+        "thread_id",
+        "role",
+        "content",
+        "tool_call_json",
+        "bridge_kind",
+        "bridge_status",
+        "timestamp",
+        "kind",
+        "seq"
+      ]
+    }
+  ]
+}
