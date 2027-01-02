@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
@@ -27,96 +27,113 @@ import { admitTrustedLarkText } from '../../apps/daemon/src/runtime/pg-lark-ingr
 
 const coreFile = process.env.AGENTDOCK_TEST_CHANNEL_PG_CONFIG_FILE,
   durableFile = process.env.AGENTDOCK_TEST_CHANNEL_DURABLE_PG_CONFIG_FILE;
-test('PG v5 upgrades transactionally to channel v6, old facts preserved', { skip: !coreFile }, async () => {
-  const db = new Pool((await readCorePgConfig(coreFile!)).pool);
-  const id = randomUUID();
-  try {
-    assert.equal((await db.query("SELECT to_regclass('core_execution_meta') AS m")).rows[0].m, null);
-    for (const ddl of [
-      CORE_EXECUTION_DDL,
-      CORE_EFFECTS_DDL,
-      CORE_SCHEDULE_DDL,
-      CORE_IDENTITY_DDL,
-      CORE_CHANNEL_DDL,
-    ])
-      await db.query(ddl);
-    await db.query('UPDATE core_execution_meta SET version=5');
-    await db.query(
-      "INSERT INTO threads(id,workspace_id,session_id,bridge_session_key,title,agent_type,created_at,updated_at) VALUES($1,'legacy',$1,$1,'old','pi-durable','2027-01-01','2027-01-01')",
-      [id],
-    );
-    const ts = '2027-01-01',
-      legacyId = 'old-channel-' + randomUUID(),
-      run = 'run-' + randomUUID(),
-      task = 'task-' + randomUUID(),
-      msg = 'msg-' + randomUUID(),
-      sub = 'sub-' + randomUUID(),
-      code = 'pair-' + randomUUID();
-    await db.query("INSERT INTO workspace_registry(id,display_name,path) VALUES('legacy','legacy','/tmp')");
-    await db.query(
-      "INSERT INTO platform_pairings(code,workspace_id,instance_id,chat_id,platform_user_id,status,expires_at) VALUES($1,'legacy','legacy-bot','legacy-chat','legacy-user','approved',clock_timestamp())",
-      [code],
-    );
-    await db.query(
-      "INSERT INTO platform_users(workspace_id,instance_id,chat_id,platform_user_id,pairing_code) VALUES('legacy','legacy-bot','legacy-chat','legacy-user',$1)",
-      [code],
-    );
-    await db.query(
-      "INSERT INTO platform_thread_bindings(workspace_id,instance_id,chat_id,platform_user_id,thread_id) VALUES('legacy','legacy-bot','legacy-chat','legacy-user',$1)",
-      [id],
-    );
-    await db.query(
-      "INSERT INTO messages(id,thread_id,role,content,timestamp,kind,seq) VALUES($1,$2,'user','old user',$3,'final',0)",
-      [msg, id, ts],
-    );
-    await db.query("INSERT INTO runs VALUES($1,$2,'queued',$3,$3)", [run, id, ts]);
-    await db.query(
-      "INSERT INTO agent_tasks(id,workspace_id,device_id,runtime_id,thread_id,run_id,title,prompt,status,created_at,updated_at,queued_at) VALUES($1,'legacy','local','pi-durable',$2,$3,'old','old','queued',$4,$4,$4)",
-      [task, id, run, ts],
-    );
-    await db.query(
-      "INSERT INTO thread_submissions(id,thread_id,request_id,operation_kind,runtime_type,run_id,message_id,task_id,digest,payload_json,status,created_at,updated_at) VALUES($1,$2,$3,'message','pi-durable',$4,$5,$6,'digest',$7,'pending',$8,$8)",
-      [
-        sub,
-        id,
-        legacyId,
-        run,
-        msg,
-        task,
-        JSON.stringify({ input: 'old user', boundaryFingerprint: 'a'.repeat(64) }),
-        ts,
-      ],
-    );
-    await db.query(
-      "INSERT INTO channel_message_admissions(request_key,workspace_id,instance_id,chat_id,platform_user_id,message_id,digest,submission_id) VALUES($1,'legacy','legacy-bot','legacy-chat','legacy-user','legacy-event','digest',$2)",
-      [legacyId, sub],
-    );
-    const store = await PgExecutionStore.open(coreFile!);
+test(
+  'PG v5 upgrades transactionally to channel v6, old facts preserved',
+  { skip: !coreFile, timeout: 60000 },
+  async (t) => {
+    // A legacy workspace must represent a dedicated directory, never the OS-wide temp root.
+    // Linux tmpdir() is /tmp; using /tmp here accidentally covers the next fixture's private key.
+    const legacyWorkDir = realpathSync(mkdtempSync(join(tmpdir(), 'pg-channel-legacy-')));
+    t.after(() => rmSync(legacyWorkDir, { recursive: true, force: true }));
+    const db = new Pool((await readCorePgConfig(coreFile!)).pool);
+    const id = randomUUID();
     try {
-      assert.equal((await store.listThreads('legacy'))[0].id, id);
-      assert.equal(
-        (
-          await db.query('SELECT deliver_final FROM channel_message_admissions WHERE request_key=$1', [
-            legacyId,
-          ])
-        ).rows[0].deliver_final,
-        false,
+      assert.equal((await db.query("SELECT to_regclass('core_execution_meta') AS m")).rows[0].m, null);
+      for (const ddl of [
+        CORE_EXECUTION_DDL,
+        CORE_EFFECTS_DDL,
+        CORE_SCHEDULE_DDL,
+        CORE_IDENTITY_DDL,
+        CORE_CHANNEL_DDL,
+      ])
+        await db.query(ddl);
+      await db.query('UPDATE core_execution_meta SET version=5');
+      await db.query(
+        "INSERT INTO threads(id,workspace_id,session_id,bridge_session_key,title,agent_type,created_at,updated_at) VALUES($1,'legacy',$1,$1,'old','pi-durable','2027-01-01','2027-01-01')",
+        [id],
       );
-      const claim = await store.claim(sub);
-      assert.ok(claim);
-      await store.complete(claim, 'legacy final');
-      assert.equal((await store.snapshot(id)).deliveries.length, 0);
-      assert.equal(
-        (await db.query('SELECT version FROM core_execution_meta')).rows[0].version,
-        CORE_EXECUTION_SCHEMA_VERSION,
+      const ts = '2027-01-01',
+        legacyId = 'old-channel-' + randomUUID(),
+        run = 'run-' + randomUUID(),
+        task = 'task-' + randomUUID(),
+        msg = 'msg-' + randomUUID(),
+        sub = 'sub-' + randomUUID(),
+        code = 'pair-' + randomUUID();
+      await db.query("INSERT INTO workspace_registry(id,display_name,path) VALUES('legacy','legacy',$1)", [
+        legacyWorkDir,
+      ]);
+      await db.query(
+        "INSERT INTO platform_pairings(code,workspace_id,instance_id,chat_id,platform_user_id,status,expires_at) VALUES($1,'legacy','legacy-bot','legacy-chat','legacy-user','approved',clock_timestamp())",
+        [code],
       );
+      await db.query(
+        "INSERT INTO platform_users(workspace_id,instance_id,chat_id,platform_user_id,pairing_code) VALUES('legacy','legacy-bot','legacy-chat','legacy-user',$1)",
+        [code],
+      );
+      await db.query(
+        "INSERT INTO platform_thread_bindings(workspace_id,instance_id,chat_id,platform_user_id,thread_id) VALUES('legacy','legacy-bot','legacy-chat','legacy-user',$1)",
+        [id],
+      );
+      await db.query(
+        "INSERT INTO messages(id,thread_id,role,content,timestamp,kind,seq) VALUES($1,$2,'user','old user',$3,'final',0)",
+        [msg, id, ts],
+      );
+      await db.query("INSERT INTO runs VALUES($1,$2,'queued',$3,$3)", [run, id, ts]);
+      await db.query(
+        "INSERT INTO agent_tasks(id,workspace_id,device_id,runtime_id,thread_id,run_id,title,prompt,status,created_at,updated_at,queued_at) VALUES($1,'legacy','local','pi-durable',$2,$3,'old','old','queued',$4,$4,$4)",
+        [task, id, run, ts],
+      );
+      await db.query(
+        "INSERT INTO thread_submissions(id,thread_id,request_id,operation_kind,runtime_type,run_id,message_id,task_id,digest,payload_json,status,created_at,updated_at) VALUES($1,$2,$3,'message','pi-durable',$4,$5,$6,'digest',$7,'pending',$8,$8)",
+        [
+          sub,
+          id,
+          legacyId,
+          run,
+          msg,
+          task,
+          JSON.stringify({ input: 'old user', boundaryFingerprint: 'a'.repeat(64) }),
+          ts,
+        ],
+      );
+      await db.query(
+        "INSERT INTO channel_message_admissions(request_key,workspace_id,instance_id,chat_id,platform_user_id,message_id,digest,submission_id) VALUES($1,'legacy','legacy-bot','legacy-chat','legacy-user','legacy-event','digest',$2)",
+        [legacyId, sub],
+      );
+      const store = await PgExecutionStore.open(coreFile!);
+      try {
+        assert.equal((await store.listThreads('legacy'))[0].id, id);
+        const inside = join(legacyWorkDir, 'inside.key');
+        writeFileSync(inside, randomBytes(32), { mode: 0o600 });
+        await assert.rejects(
+          () => PgIdentityStore.open(store, inside),
+          /Identity key must be outside workspace/,
+        );
+
+        assert.equal(
+          (
+            await db.query('SELECT deliver_final FROM channel_message_admissions WHERE request_key=$1', [
+              legacyId,
+            ])
+          ).rows[0].deliver_final,
+          false,
+        );
+        const claim = await store.claim(sub);
+        assert.ok(claim);
+        await store.complete(claim, 'legacy final');
+        assert.equal((await store.snapshot(id)).deliveries.length, 0);
+        assert.equal(
+          (await db.query('SELECT version FROM core_execution_meta')).rows[0].version,
+          CORE_EXECUTION_SCHEMA_VERSION,
+        );
+      } finally {
+        await store.close();
+      }
     } finally {
-      await store.close();
+      await db.end();
     }
-  } finally {
-    await db.end();
-  }
-});
+  },
+);
 function event(id: string, text: string, chat = 'oc_chat', user = 'ou_user') {
   return {
     event: {
@@ -188,12 +205,15 @@ async function waitFor(check: () => Promise<boolean>) {
 }
 test(
   'trusted Lark text: scoped pairing, atomic concurrent receipt, command quarantine, opt-in native restart',
-  { skip: !coreFile || !durableFile },
-  async () => {
+  { skip: !coreFile || !durableFile, timeout: 60000 },
+  async (t) => {
     const root = mkdtempSync(join(tmpdir(), 'pg-channel-')),
       workDir = join(root, 'workspace'),
       keyFile = join(root, 'key'),
       userDataPath = join(root, 'core');
+    let api: PgCoreHttpPilot | undefined,
+      openedStore: PgExecutionStore | undefined,
+      openedIdentity: PgIdentityStore | undefined;
     mkdirSync(workDir);
     writeFileSync(keyFile, randomBytes(32), { mode: 0o600 });
     let calls = 0;
@@ -213,13 +233,31 @@ test(
           '\n\ndata: [DONE]\n\n',
       );
     });
+    // Register teardown before any fallible setup (including opening the identity store).
+    // Otherwise a setup error can leave the mock HTTP server / PG pool alive indefinitely.
+    t.after(async () => {
+      try {
+        await api?.close();
+      } finally {
+        try {
+          openedIdentity?.close();
+          await openedStore?.close();
+        } finally {
+          try {
+            model.closeAllConnections();
+            if (model.listening) await new Promise<void>((r) => model.close(() => r()));
+          } finally {
+            rmSync(root, { recursive: true, force: true });
+          }
+        }
+      }
+    });
     await new Promise<void>((r) => model.listen(0, '127.0.0.1', r));
-    const store = await PgExecutionStore.open(coreFile!),
+    const store = (openedStore = await PgExecutionStore.open(coreFile!)),
       workspaceId = 'ws-' + randomUUID(),
       otherId = 'other-' + randomUUID(),
       providerId = 'provider-' + randomUUID();
-    const identity = await PgIdentityStore.open(store, keyFile);
-    let api: PgCoreHttpPilot | undefined;
+    const identity = (openedIdentity = await PgIdentityStore.open(store, keyFile));
     const token = randomUUID() + randomUUID(),
       options = {
         coreFile: coreFile!,
@@ -229,7 +267,7 @@ test(
         port: 0,
         identity: { workspaceId, keyFile },
       };
-    try {
+    {
       await identity.putProvider(
         {
           id: providerId,
@@ -597,13 +635,6 @@ test(
       assert.equal((await outbox.get(hung.id))?.status, 'unknown');
       await bounded.poll();
       assert.equal((await outbox.get(hung.id))?.attempt, 1);
-    } finally {
-      await api?.close();
-      identity.close();
-      await store.close();
-      model.closeAllConnections();
-      await new Promise<void>((r) => model.close(() => r()));
-      rmSync(root, { recursive: true, force: true });
     }
   },
 );
