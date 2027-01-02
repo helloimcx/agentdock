@@ -119,6 +119,13 @@ function conflict(): never {
 function now() {
   return new Date().toISOString();
 }
+/** Reserved IDs are executable only with their corresponding committed source receipt.
+ * Legacy orphaned submissions remain intact for explicit reconciliation, but cannot poison dispatch.
+ */
+const RESERVED_RECEIPTS_SQL = `
+ (s.request_id NOT LIKE 'schedule:%' OR EXISTS(SELECT 1 FROM pg_schedule_slots p WHERE p.submission_id=s.id AND p.decision='triggered'))
+ AND (s.request_id NOT LIKE 'channel:%' OR EXISTS(SELECT 1 FROM channel_message_admissions m WHERE m.submission_id=s.id AND m.request_key=s.request_id))
+ AND (s.request_id NOT LIKE 'monitor:%' OR EXISTS(SELECT 1 FROM automation_monitor_runs e WHERE e.submission_id=s.id AND e.request_key=s.request_id AND e.decision='triggered'))`;
 /** Async, transaction-scoped Core authority for the isolated native execution pilot. */
 export class PgExecutionStore {
   private constructor(
@@ -347,6 +354,10 @@ export class PgExecutionStore {
       await this.lockThread(c, initial.thread_id);
       const current = await this.byId(c, id);
       if (current.status !== 'pending') return undefined;
+      if (['schedule:', 'channel:', 'monitor:'].some((prefix) => current.request_id.startsWith(prefix))) {
+        const authorized = await c.query(`SELECT 1 FROM thread_submissions s WHERE s.id=$1 AND ${RESERVED_RECEIPTS_SQL}`, [id]);
+        if (!authorized.rowCount) return undefined;
+      }
       const blocker = await c.query(
         "SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND (status IN ('dispatching','running','unknown') OR (status='pending' AND admission_seq < (SELECT admission_seq FROM thread_submissions WHERE id=$2))) LIMIT 1",
         [current.thread_id, id],
@@ -553,6 +564,7 @@ export class PgExecutionStore {
     const result = await this.pool.query<SubmissionRow>(
       `SELECT s.* FROM thread_submissions s JOIN threads t ON t.id=s.thread_id
        WHERE t.workspace_id=$1 AND s.status='pending' AND s.payload_json::jsonb->>'boundaryFingerprint'=$2
+       AND ${RESERVED_RECEIPTS_SQL}
        AND ($3::boolean OR NOT EXISTS(SELECT 1 FROM pg_schedule_slots p WHERE p.submission_id=s.id))
        AND ($4::boolean OR NOT EXISTS(SELECT 1 FROM channel_message_admissions m WHERE m.submission_id=s.id))
        AND ($5::boolean OR NOT EXISTS(SELECT 1 FROM automation_monitor_runs e WHERE e.submission_id=s.id))

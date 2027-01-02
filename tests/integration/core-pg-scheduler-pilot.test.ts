@@ -478,6 +478,13 @@ test('historical reserved slot collision is quarantined while public schedule ID
   await assert.rejects(store.admit(reserved), /committed receipt/i);
   // Seed a v8-style forged request without going through the public admission guard.
   const prior = await store.transaction((c) => store.admitIn(c, reserved));
+  assert.equal(await store.claim(prior.submission.id), undefined);
+  for (const kind of ['channel', 'monitor']) {
+    const orphanThread = await store.createThread(workspaceId, kind + ' orphan');
+    const orphan = await store.transaction((c) => store.admitIn(c, { ...reserved, threadId: orphanThread.id, requestId: kind + ':orphan' }));
+    assert.equal(await store.claim(orphan.submission.id), undefined);
+  }
+  assert.equal(await store.nextPending(workspaceId, boundary, true, true, true), undefined);
   await schedules.create({ id: nextId, threadId: next.id, ownerKind: 'scheduler', boundary, definition: definition(workspaceId, due()) });
   const worker = new PgScheduleWorker(store, workspaceId, boundary);
   await worker.poll();
@@ -492,4 +499,6 @@ test('historical reserved slot collision is quarantined while public schedule ID
   const replay = await store.admit({ threadId: next.id, requestId: legitimate.requestId, prompt: 'synthetic scheduled prompt', boundaryFingerprint: boundary });
   assert.equal(replay.deduplicated, true);
   assert.equal(replay.submission.id, legitimate.id);
+  assert.equal((await store.nextPending(workspaceId, boundary, true))?.id, legitimate.id);
+  assert.equal(await store.nextPending(workspaceId, boundary, false), undefined);
 });

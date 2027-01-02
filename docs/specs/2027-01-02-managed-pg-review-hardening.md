@@ -9,3 +9,5 @@ Approved scope: resolve the independent cloud review's two P1s and one P2 on #35
 Acceptance: real separate PG clients prove exclusion in both directions and concurrent races, legacy conflict quarantine and healthy dispatch/local receipt, and exact wrong-target no writes; old data files/marker remain unchanged. Full local verify and exact-main CI; independent reviewer re-checks fixes and any remaining blocking findings.
 
 Re-review delta: public Core admission must require a committed slot receipt for reserved `schedule:` request IDs (legitimate exact replays allowed). If a historical conflicting request already occupies a due slot, block that definition durably without touching the existing submission, then allow later healthy definitions to proceed. Unexpected transaction failures still roll back slot, admission and cursor atomically; local outbox recovery runs regardless.
+
+Dispatch invariant: an orphaned reserved namespace submission is not eligible for `nextPending` or `claim`; never execute it as ordinary manual work. Preserve orphan history and thread FIFO pending explicit reconciliation, and allow other threads to dispatch normally.
