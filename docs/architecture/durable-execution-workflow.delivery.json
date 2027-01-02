@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "3d39a007-7f74-4c39-b016-495acd8674d7",
+  "receiptId": "adca2156-4190-40dc-93d2-b3de06ad1f62",
   "status": "current",
   "command": "deliver",
   "type": "workflow",
   "input": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/durable-execution.workflow.json",
   "output": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/durable-execution-workflow.html",
   "specification": {
-    "sha256": "b517128612ae8dc54c5e1d916ead561f628813925ad91acfc4ba881f27b0c8c2",
-    "bytes": 5427
+    "sha256": "55229ee0428b4527e13e4b51fc0c3890f0662cd41a2fe06c7d5bc52229074d3c",
+    "bytes": 5424
   },
   "artifact": {
-    "sha256": "847ce3b11784a114ffcac3371e38b17056c29e29a18eaf927b9752424adc1272",
-    "bytes": 868750
+    "sha256": "b03a0851b7029297e8cbf154a43797d62e251790a6fe8d4c9d98bfd4786ceac8",
+    "bytes": 868759
   }
 }

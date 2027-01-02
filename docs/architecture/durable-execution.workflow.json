@@ -151,8 +151,8 @@
       "col": 3,
       "type": "database",
       "label": "SQLite / PG",
-      "width": 210,
-      "sublabel": "PG 先校验身份再连接",
+      "width": 175,
+      "sublabel": "PG 先验身份再连接",
       "sources": [
         {
           "path": "apps/daemon/src/agents/pi-durable/host.ts",

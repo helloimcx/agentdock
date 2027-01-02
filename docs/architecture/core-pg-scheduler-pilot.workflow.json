@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "5c1257b2547cdf0cc9dfd5ca741aa3b91b1fd6e8"
+      "revision": "2ba9b865b4ac34b1af8014408a95ce8c558a7ec5"
     }
   },
   "lanes": [
@@ -52,8 +52,8 @@
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 223,
-          "end_line": 263
+          "line": 229,
+          "end_line": 271
         }
       ]
     },
@@ -67,8 +67,8 @@
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 265,
-          "end_line": 286
+          "line": 272,
+          "end_line": 295
         },
         {
           "path": "apps/daemon/src/automation/automation-trigger-engine.ts",
@@ -87,8 +87,8 @@
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 286,
-          "end_line": 316
+          "line": 296,
+          "end_line": 326
         }
       ]
     },
@@ -107,8 +107,8 @@
         },
         {
           "path": "apps/daemon/src/storage/postgres/pi-execution-pilot.ts",
-          "line": 147,
-          "end_line": 197
+          "line": 139,
+          "end_line": 191
         }
       ]
     },
@@ -173,17 +173,17 @@
       "col": 2,
       "type": "security",
       "label": "阻塞或跳过",
-      "sublabel": "渠道冲突 / 运行 / 冷却",
+      "sublabel": "渠道 / ID 冲突 / 运行 / 冷却",
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 140,
-          "end_line": 153
+          "line": 146,
+          "end_line": 159
         },
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 265,
-          "end_line": 301
+          "line": 272,
+          "end_line": 311
         }
       ]
     },
@@ -197,8 +197,13 @@
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 265,
-          "end_line": 301
+          "line": 126,
+          "end_line": 132
+        },
+        {
+          "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
+          "line": 272,
+          "end_line": 311
         }
       ]
     },
@@ -293,14 +298,15 @@
       "dot": "emerald",
       "title": "启动与恢复",
       "items": [
-        "v9 新增 blocked_reason；遗留专属渠道冲突原子清空 next_at，保留定义与历史；其他到期任务继续。"
+        "v9 隔离专属渠道/历史 Slot ID 冲突，原子清空 next_at，保留历史；其他到期任务继续。"
       ]
     },
     {
       "dot": "rose",
       "title": "一致性与边界",
       "items": [
-        "Thread 行锁保证渠道与定时互斥。Slot/Owner/Core Run 同事务；已提交本地回执在激活失败后仍处理。"
+        "Thread 行锁保证渠道与定时互斥。Slot/Owner/Core Run 同事务；已提交本地回执在激活失败后仍处理。",
+        "公共准入的 schedule: ID 必须有已提交 Slot 回执；原提交只允许精确重放。"
       ]
     },
     {

@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "bcae0992-284d-472a-98d5-482fc886bec6",
+  "receiptId": "e2ad07b6-4181-4d4f-a84f-32f8cfb6156b",
   "status": "current",
   "command": "deliver",
   "type": "workflow",
   "input": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/core-pg-scheduler-pilot.workflow.json",
   "output": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/core-pg-scheduler-pilot.html",
   "specification": {
-    "sha256": "3ce0925fcd321be5c2e156e22d324402d52c24f058fb68b1243d05132f9a25a0",
-    "bytes": 7305
+    "sha256": "119a5723686883b6aca98f79554766cbd221466e64cc51500fdc422ca8152e5d",
+    "bytes": 7546
   },
   "artifact": {
-    "sha256": "64ee6787799bbf6b5f749c176b49efa427bc0148a1570d0031514d68a0c6b0ae",
-    "bytes": 882836
+    "sha256": "e52bfda6f6a482a06a08cc9e07fc65d8240d9a757ca589c509a1b06e471bb9ab",
+    "bytes": 883203
   }
 }
