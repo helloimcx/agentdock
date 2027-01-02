@@ -129,6 +129,7 @@ jobs:
           CREATE SCHEMA core_event_monitor_pilot AUTHORIZATION fixture_core;
           CREATE SCHEMA durable_event_monitor_pilot AUTHORIZATION fixture_durable;
           SQL
+          docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d postgres < tests/fixtures/postgres/shadow-history.sql
           umask 077
           node --input-type=module <<'JS'
           import { writeFileSync, appendFileSync } from 'node:fs';
@@ -137,6 +138,11 @@ jobs:
             const file=join(process.env.RUNNER_TEMP, schema+'.json');
             writeFileSync(file, JSON.stringify({host:'127.0.0.1',port:Number(process.env.PG_PORT),database:'agentdock_lab',user:schema.startsWith('core_')?'fixture_core':'fixture_durable',password:schema.startsWith('core_')?'fixture-only-core-password':'fixture-only-durable-password',schema}),{mode:0o600,flag:'wx'});
             appendFileSync(process.env.GITHUB_ENV, variable+'='+file+'\n');
+          }
+          for (const [user,password,variable] of [['fixture_shadow_reader','fixture-only-shadow-password','AGENTDOCK_TEST_SHADOW_HISTORY_PG_CONFIG_FILE'],['fixture_shadow_writer','fixture-only-shadow-writer-password','AGENTDOCK_TEST_SHADOW_HISTORY_WRITE_CONFIG_FILE']]) {
+            const file=join(process.env.RUNNER_TEMP,user+'.json');
+            writeFileSync(file,JSON.stringify({host:'127.0.0.1',port:Number(process.env.PG_PORT),database:'agentdock_history_stage',user,password,schema:'shadow_history_fixture'}),{mode:0o600,flag:'wx'});
+            appendFileSync(process.env.GITHUB_ENV,variable+'='+file+'\n');
           }
           JS
 
