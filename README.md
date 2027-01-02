@@ -44,7 +44,7 @@ flowchart LR
   scheduler -->|Persist final report after ACP completion| outbox[(Delivery outbox · fixed destination)]
   outbox -->|Single final send · confirmed receipt| channels
   kernel -->|Typed submissions| durable[Pi Durable worker - optional]
-  durable --> pidb[(One pi-durable.sqlite per Core data directory)]
+  durable --> pidb[(Pi Durable store: SQLite or opt-in local PostgreSQL)]
   durable -->|Per-write approval request| kernel
   kernel -->|Approved atomic write| workspace[(Workspace files)]
   durable -->|OpenAI-compatible HTTPS| provider[Configured model provider]
@@ -64,7 +64,7 @@ flowchart LR
   nodes -.->|Run-owned screen lease| screen[Visible status and target feedback]
 ```
 
-当前架构提供交互式 [HTML 全景图](docs/architecture/system-architecture.html)、[管家 Bot 委托流程](docs/architecture/butler-orchestration.html)、[Android 亮屏流程](docs/architecture/mobile-screen.workflow.html)与 Mermaid 视图。架构视图同时标明管家任务和 Agent run 的归属、Core SQLite 与 Pi Durable 全局 SQLite 的边界，以及 Mesh 设备本地回执库。Mesh 的 [回执恢复时序](docs/architecture/changes/2026-10-25-mesh-operation-recovery.html)记录了按稳定 `operationId` 查询已保存结果的流程。Pi Durable 是可选运行时，一个 worker 为所有 Durable threads 复用一个 `pi-durable.sqlite`；能力探测要求可用的 Node.js 与 SQLite。
+当前架构提供交互式 [HTML 全景图](docs/architecture/system-architecture.html)、[管家 Bot 委托流程](docs/architecture/butler-orchestration.html)、[Android 亮屏流程](docs/architecture/mobile-screen.workflow.html)与 Mermaid 视图。架构视图同时标明管家任务和 Agent run 的归属、Core SQLite 与 Pi Durable 存储（SQLite / 显式本机 PostgreSQL）的边界，以及 Mesh 设备本地回执库。Mesh 的 [回执恢复时序](docs/architecture/changes/2026-10-25-mesh-operation-recovery.html)记录了按稳定 `operationId` 查询已保存结果的流程。Pi Durable 是可选运行时，默认一个 worker 为所有 Durable threads 复用一个 `pi-durable.sqlite`；隔离试验目录可显式选择本机 PostgreSQL 专用 schema，不自动迁移或回退。能力探测要求可用的 Node.js 与 SQLite。
 
 工作区列表由 Daemon 逐项解析路由：某个工作区配置有误时，API 仍返回其他工作区，并在受影响条目中附上不可用原因。
 
@@ -89,6 +89,10 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 - [管家任务协调](docs/architecture/butler-orchestration.md)
 
 ## New
+
+### 2027-01-02
+
+- Pi Durable 新增显式本机 PostgreSQL 存储试验选项（默认 SQLite 不变）。详见 [PG 隔离试运行](docs/operations/pi-durable-postgres-pilot.md)。
 
 ### 2027-01-01
 

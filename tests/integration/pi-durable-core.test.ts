@@ -7,7 +7,10 @@ import { createServer } from 'node:http';
 import { LocalCoreAcpStore } from '../../apps/daemon/src/acp/local-core-acp-store.js';
 import { LocalCoreAcpBackend } from '../../apps/daemon/src/acp/local-core-acp-backend.js';
 
-test('Core Pi Durable runs persist in one global SQLite and publish an exact final result', async () => {
+const pgConfig=process.env.AGENTDOCK_TEST_CORE_PG_CONFIG_FILE;
+for(const backendKind of ['sqlite','postgres'] as const) test(`Core Pi Durable ${backendKind} publishes one exact final after restart`, {skip:backendKind==='postgres'&&!pgConfig}, async () => {
+  const previous=process.env.AGENTDOCK_DURABLE_POSTGRES_CONFIG_FILE;
+  if(backendKind==='postgres') process.env.AGENTDOCK_DURABLE_POSTGRES_CONFIG_FILE=pgConfig!;
   const directory = mkdtempSync(join(tmpdir(), 'agentdock-pi-durable-core-'));
   let providerCalls = 0;
   const server = createServer((req, res) => {
@@ -42,7 +45,7 @@ test('Core Pi Durable runs persist in one global SQLite and publish an exact fin
     store.appendRunFinalMessage(accepted.runId, thread.id, 'Core durable answer');
     assert.equal(store.getThread(thread.id, []).messages.filter((message) => message.kind === 'final' && message.role === 'assistant').length, finalCount);
     assert.ok(events.includes('run.completed'));
-    assert.ok(readdirSync(join(directory, 'runtime')).includes('pi-durable.sqlite'));
+    assert.equal(readdirSync(join(directory,'runtime')).includes('pi-durable.sqlite'),backendKind==='sqlite');
     assert.equal(providerCalls, 1);
     await backend.close();
     store.close();
@@ -60,6 +63,7 @@ test('Core Pi Durable runs persist in one global SQLite and publish an exact fin
     store.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     rmSync(directory, { recursive: true, force: true });
+    if(previous===undefined) delete process.env.AGENTDOCK_DURABLE_POSTGRES_CONFIG_FILE;else process.env.AGENTDOCK_DURABLE_POSTGRES_CONFIG_FILE=previous;
   }
 });
 

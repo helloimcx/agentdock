@@ -3,13 +3,15 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { createServer, type Server } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { checkDurableExecutor, type DurableExecutorCapability } from './capability.js';
 import type { DurableBinding, DurableConfig, DurableRequest, DurableResponse, DurableResult, DurableSubmit, DurableWriteDecision, DurableWriteRequest } from './protocol.js';
 
 type PendingResponse = { resolve(value: unknown): void; reject(error: Error): void };
-type HostOptions = { userDataPath: string; nodeExecutable?: string; log?: (message: string) => void; onView?: (view: import('./protocol.js').DurableView) => void; onWriteRequest?: (request: DurableWriteRequest) => void };
+type HostOptions = { userDataPath: string; nodeExecutable?: string; postgresConfigFile?: string; log?: (message: string) => void; onView?: (view: import('./protocol.js').DurableView) => void; onWriteRequest?: (request: DurableWriteRequest) => void };
 
-/** One child worker, one Harness, and one SQLite file for this Core user-data directory. */
+/** One child worker and Harness per Core; SQLite by default, explicit local PostgreSQL pilot. */
 export class PiDurableHost {
   private child?: ChildProcessWithoutNullStreams;
   private lock?: Server;
@@ -18,11 +20,15 @@ export class PiDurableHost {
   private readonly pending = new Map<number, PendingResponse>();
   private startPromise?: Promise<void>;
   readonly databasePath: string;
+  private readonly postgresConfigFile?: string;
+  private readonly storageMarker: string;
   readonly nodeExecutable: string;
   private activeNodeExecutable: string;
 
   constructor(private readonly options: HostOptions) {
     this.databasePath = join(options.userDataPath, 'runtime', 'pi-durable.sqlite');
+    this.postgresConfigFile = options.postgresConfigFile ?? process.env.AGENTDOCK_DURABLE_POSTGRES_CONFIG_FILE;
+    this.storageMarker = join(options.userDataPath, 'runtime', 'pi-durable-postgres.identity');
     this.nodeExecutable = options.nodeExecutable || process.env.AGENTDOCK_DURABLE_NODE || process.execPath;
     this.activeNodeExecutable = this.nodeExecutable;
   }
@@ -37,8 +43,8 @@ export class PiDurableHost {
   }
 
   async start(): Promise<void> {
-    if (this.child) return;
     if (this.startPromise) return this.startPromise;
+    if (this.child) return;
     this.startPromise = this.startWorker().finally(() => { this.startPromise = undefined; });
     return this.startPromise;
   }
@@ -89,9 +95,11 @@ export class PiDurableHost {
   }
 
   private async startWorker(): Promise<void> {
+    this.assertStorageBoundary();
     const capability = await this.capability();
     if (!capability.available) throw new Error(capability.error || `Pi Durable requires a compatible Node runtime; found ${capability.version || 'unknown'}.`);
     await this.acquireOwnerLock();
+    try {this.assertStorageBoundary();} catch(error) {await this.releaseOwnerLock();throw error;}
     const workerPath = resolve(dirname(__filename), 'worker', 'worker.mjs');
     const child = spawn(this.activeNodeExecutable, [workerPath], {
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -107,8 +115,23 @@ export class PiDurableHost {
       this.failPending(new Error(`Pi Durable worker exited (${code ?? signal ?? 'unknown'}).`));
       void this.releaseOwnerLock();
     });
-    try { await this.request('open', { file: this.databasePath }); }
-    catch (error) { await this.close(); throw error; }
+    try {
+      const opened=await this.request<{storageIdentity?:string}>('open',this.postgresConfigFile===undefined?{file:this.databasePath}:{storage:{type:'postgres',configFile:this.postgresConfigFile}});
+      if(this.postgresConfigFile!==undefined) await this.confirmStorageIdentity(opened.storageIdentity);
+    } catch (error) { await this.close(); throw error; }
+  }
+
+  private assertStorageBoundary(): void {
+    if(this.postgresConfigFile===undefined && existsSync(this.storageMarker)) throw new Error('PostgreSQL Durable storage was selected; configuration is required, refusing SQLite fallback.');
+    if(this.postgresConfigFile!==undefined && ['', '-wal', '-shm', '-journal'].some(suffix=>existsSync(this.databasePath+suffix))) throw new Error('Existing Durable SQLite state requires an explicit migration before PostgreSQL can be selected.');
+  }
+
+  private async confirmStorageIdentity(identity: string|undefined): Promise<void> {
+    if(!identity||!/^[a-f0-9]{64}$/.test(identity)) throw new Error('PostgreSQL storage identity unavailable.');
+    await mkdir(dirname(this.storageMarker),{recursive:true});
+    if(existsSync(this.storageMarker)) {
+      if((await readFile(this.storageMarker,'utf8')).trim()!==identity) throw new Error('PostgreSQL Durable storage identity changed; explicit migration is required.');
+    } else await writeFile(this.storageMarker,identity+'\n',{mode:0o600,flag:'wx'});
   }
 
   /** Release the listening owner lock; a leaked bound port would block every future start with a misleading "live owner" error. */

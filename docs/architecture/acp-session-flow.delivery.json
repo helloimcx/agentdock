@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "14c470c5-eef0-4e4c-8900-df4556137eb4",
+  "receiptId": "1b3ce959-8325-4ca2-936a-f62ff2b96738",
   "status": "current",
   "command": "deliver",
   "type": "sequence",
-  "input": "/Users/momo/code/agentdock-memory-provider/docs/architecture/acp-session-flow.sequence.json",
-  "output": "/Users/momo/code/agentdock-memory-provider/docs/architecture/acp-session-flow.html",
+  "input": "/Users/momo/code/agentdock-pg-native/docs/architecture/acp-session-flow.sequence.json",
+  "output": "/Users/momo/code/agentdock-pg-native/docs/architecture/acp-session-flow.html",
   "specification": {
-    "sha256": "26f62dfd4993d7624326fc051d3de61a32a1e5b63408b27b82bcc5974ac18b33",
-    "bytes": 6901
+    "sha256": "3c5f9c5fd36f6c8ca8504904eb78e7e87cb64b99f83d8ef942f8e779120bb112",
+    "bytes": 6869
   },
   "artifact": {
-    "sha256": "f59eaccd7513505831dc96bfdee6f101193d1f06436c76758df27c636837621e",
-    "bytes": 820572
+    "sha256": "55a720aa7c7a0794479663f887da17b7a9b3a4f25bf73063a726b9cac160150c",
+    "bytes": 857385
   }
 }

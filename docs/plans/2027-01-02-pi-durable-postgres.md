@@ -1,0 +1,19 @@
+# Implementation plan
+
+Base: d1615ebc655bad4252a57610affd0e37985957d4.
+
+1. Deploy PostgreSQL 17 locally on Mac mini with SCRAM over loopback and an owner-only local socket; make `agentdock_lab` with isolated schemas and a non-superuser role. [Complete: PG17.11, service autostart and restart verified; isolated data only.]
+2. Pin exact adapter and upstream packages in independent lab; run every upstream conformance case against real PostgreSQL; test request replay, competing owners and forced-kill recovery with real Pi Harness/RPC worker and deterministic local model server. [Complete: 23/23 storage cases; 3/3 Harness checks, 3/3 copied AgentDock worker checks; database service restart preserves records. A real external model was not used.]
+3. Integrate opt-in PG storage into this feature branch, with strict config and legacy-file migration fence. Write unit and integration RED tests, keep default SQLite. Run worker compilation and focused existing tests; verify PG path using independent `durable` schema or explicitly unique test schema, then run full gates and architecture provider workflow. No deployment until exact-head QA passes. [Local candidate implemented; final local verify 1,348 passed + 1 skipped, 80 BDD scenarios, 13 architecture checks. GitHub CI and independent review pending.]
+4. Verify real isolated Core with approved provider, two independent threads, recovery, no duplicate tool effect. Only then decide production canary. Business migration must be separately designed with row-count and referential validation, stable IDs, persisted outbox reconciliation, backup and rollback; never use dual writers.
+
+## Next phase: centralized business state (design, not implemented)
+
+At the pinned base, 32 daemon source files import `node:sqlite`, including 27 in `acp/store`. A blind `DATABASE_URL` replacement is not safe: `DatabaseSync` and `BEGIN IMMEDIATE` are synchronous and most callers assume one immediate transaction. Introduce async PG repository ports by ownership domain rather than a SQL emulation layer. Migrate in bounded slices behind a new isolated Core, leaving the live SQLite writer unchanged until cutover:
+
+- Identity/config: workspaces, threads, routing, model providers, workspace security, channel bindings. Keep secrets in an encrypted credential store; don't send secrets to a sandbox.
+- Execution authority: runs, thread submissions, terminal finals, messages/versioned snapshots, approvals. Retain exact stable IDs and unique admission keys. Use conditional updates/row locks to enforce fencing and atomic state transitions.
+- Automation/Butler/Delivery: schedules, leased operations, execution receipts, outbox and delivery attempts; row-level ownership, immutable destination and no resend after uncertain acknowledgement. Backfill in dependency order and reconcile unresolved external effects before resuming.
+- Mesh/cost/trace/knowledge: remote device-local execution receipts may remain bounded recoverable local journals (not authoritative business state); centralize Core's correlation, configuration and durable history. Keep large workspace files/artefacts and vector payloads at appropriate backing stores rather than forcing binary data into PG.
+
+Cutover gate: read-only export of consistent old SQLite backup, staging import with schema constraints and count/ID/checksum/referential checks; fence old writers, quiesce/in-flight reconcile, final delta or repeat consistent import, start new single Core, exact-request replay, approval/outbox/automation recovery, compare health and user-visible records. Rollback requires no divergent writes or a verified reverse transfer, never blindly point back to stale SQLite. PG is a single site failure domain: automate encrypted logical backups + restore drill; keep local storage and credentials outside execution sandboxes. No public PG port.
