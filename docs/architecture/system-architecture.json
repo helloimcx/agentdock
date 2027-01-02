@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "69db40ccf435a1a723b466bd2fd5162e4c300c10"
+      "revision": "de11d1ba8e85d5980da61ebd41a6ac1d2099e22e"
     },
     "views": [
       {
@@ -578,7 +578,7 @@
       "dot": "cyan",
       "title": "Core PG 隔离试验",
       "items": [
-        "生产 Core SQLite 未切换；独立 PG 执行权威与 Pi Durable 专用 schema 已验证，不接入现有 HTTP、飞书或调度。"
+        "独立 loopback HTTP pilot 与生产 Core 共用线程 API 契约；准入、FIFO、快照与 Pi Durable 均读写 PG。生产 Core SQLite、飞书与调度未切换。"
       ]
     }
   ]
