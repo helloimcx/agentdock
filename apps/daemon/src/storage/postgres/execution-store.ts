@@ -170,8 +170,7 @@ export class PgExecutionStore {
       }
       const version = (await c.query('SELECT version FROM core_execution_meta WHERE id=1')).rows[0]?.version;
       if (version === CORE_EXECUTION_SCHEMA_VERSION) return;
-      if (version !== 1 && version !== 2 && version !== 3 && version !== 4)
-        throw Error('Unsupported Core PG schema version.');
+      if (![1, 2, 3, 4].includes(version)) throw Error('Unsupported Core PG schema version.');
       if (version === 1) await c.query(CORE_EFFECTS_DDL);
       if (version < 3) await c.query(CORE_SCHEDULE_DDL);
       if (version < 4) await c.query(CORE_IDENTITY_DDL);
@@ -229,7 +228,16 @@ export class PgExecutionStore {
     return r.rows[0];
   }
   async admit(input: PgAdmissionInput) {
-    return this.transaction((c) => this.admitIn(c, input));
+    return this.transaction(async (c) => {
+      if (input.requestId.startsWith('channel:')) {
+        const receipt = await c.query(
+          'SELECT 1 FROM channel_message_admissions m JOIN thread_submissions s ON s.id=m.submission_id WHERE m.request_key=$1 AND s.thread_id=$2',
+          [input.requestId, input.threadId],
+        );
+        if (!receipt.rowCount) throw Error('Channel request requires committed receipt.');
+      }
+      return this.admitIn(c, input);
+    });
   }
   /** Caller supplies an existing Core transaction, allowing scheduler slot + admission atomicity. */
   async admitIn(c: PoolClient, input: PgAdmissionInput) {

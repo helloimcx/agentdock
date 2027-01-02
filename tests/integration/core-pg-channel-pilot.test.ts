@@ -141,10 +141,38 @@ test(
         );
       });
       await assert.rejects(() => channels.approvePairing(expired));
+      assert.equal(
+        await store.transaction(
+          async (c) =>
+            (await c.query('SELECT status FROM platform_pairings WHERE code=$1', [expired])).rows[0].status,
+          'snapshot',
+        ),
+        'expired',
+      );
       await channels.approvePairing(pending);
       await assert.rejects(() => channels.approvePairing(pending));
       await assert.rejects(() => channels.bind(route, outside.id));
+      const otherRoute = { ...route, userId: 'ou_other' };
+      await channels.approvePairing(await channels.requestPairing(otherRoute));
+      const oldThread = await store.createThread(workspaceId, 'history');
+      await store.transaction(async (c) => {
+        await c.query(
+          "INSERT INTO messages(id,thread_id,role,content,timestamp,kind,seq) VALUES($1,$2,'system','prior','2027-01-01','system',0)",
+          [randomUUID(), oldThread.id],
+        );
+      });
+      await assert.rejects(() => channels.bind(otherRoute, oldThread.id));
+      const otherThread = await store.createThread(workspaceId, 'other route');
+      await channels.bind(otherRoute, otherThread.id);
       await channels.bind(route, thread.id);
+      await assert.rejects(() =>
+        store.admit({
+          threadId: thread.id,
+          requestId: 'channel:fake',
+          prompt: 'fake',
+          boundaryFingerprint: 'a'.repeat(64),
+        }),
+      );
       await assert.rejects(() =>
         store.admit({
           threadId: thread.id,
@@ -193,6 +221,9 @@ test(
       assert.equal(all.filter((x) => !x.deduplicated).length, 1);
       assert.equal(new Set(all.map((x) => (x.kind === 'message' ? x.runId : ''))).size, 1);
       await assert.rejects(() => admitTrustedLarkText(channels, 'bot-a', event('om_one', 'changed')));
+      await assert.rejects(() =>
+        admitTrustedLarkText(channels, 'bot-a', event('om_one', 'hello channel', 'oc_chat', 'ou_other')),
+      );
       const blocked = await admitTrustedLarkText(channels, 'bot-a', event('om_cmd', '/new'));
       assert.deepEqual(blocked, { kind: 'blocked-command', deduplicated: false });
       assert.deepEqual(await admitTrustedLarkText(channels, 'bot-a', event('om_cmd', '/new')), {

@@ -46,19 +46,27 @@ export class PgChannelStore {
     });
   }
   /** Local administrative approval, never called from a channel event. */
-  approvePairing(code: string) {
-    return this.store.transaction(async (c) => {
+  async approvePairing(code: string) {
+    const approved = await this.store.transaction(async (c) => {
       const r = await c.query(
         "UPDATE platform_pairings SET status='approved' WHERE code=$1 AND workspace_id=$2 AND status='pending' AND expires_at>clock_timestamp() RETURNING *",
         [code, this.workspaceId],
       );
-      if (!r.rowCount) throw Error('Pairing not eligible.');
+      if (!r.rowCount) {
+        await c.query(
+          "UPDATE platform_pairings SET status='expired' WHERE code=$1 AND workspace_id=$2 AND status='pending' AND expires_at<=clock_timestamp()",
+          [code, this.workspaceId],
+        );
+        return false;
+      }
       const p = r.rows[0];
       await c.query(
         'INSERT INTO platform_users(workspace_id,instance_id,chat_id,platform_user_id,pairing_code) VALUES($1,$2,$3,$4,$5)',
         [this.workspaceId, p.instance_id, p.chat_id, p.platform_user_id, code],
       );
+      return true;
     });
+    if (!approved) throw Error('Pairing not eligible.');
   }
   bind(route: Route, threadId: string) {
     const scope = this.scope(route);
@@ -69,7 +77,14 @@ export class PgChannelStore {
       );
       if (!r.rowCount) throw Error('Channel thread not found.');
       // A dedicated thread cannot already contain unrelated messages.
-      if ((await c.query('SELECT 1 FROM thread_submissions WHERE thread_id=$1 LIMIT 1', [threadId])).rowCount)
+      if (
+        (
+          await c.query(
+            'SELECT 1 FROM messages WHERE thread_id=$1 UNION ALL SELECT 1 FROM runs WHERE thread_id=$1 LIMIT 1',
+            [threadId],
+          )
+        ).rowCount
+      )
         throw Error('Channel requires unused thread.');
       await c.query(
         'INSERT INTO platform_thread_bindings(workspace_id,instance_id,chat_id,platform_user_id,thread_id) VALUES($1,$2,$3,$4,$5)',
