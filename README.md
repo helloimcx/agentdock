@@ -93,6 +93,7 @@ Tailscale 安全接入：[发现与 SSH 预检](docs/architecture/tailscale-onbo
 ### 2027-01-02
 
 - Pi Durable 新增显式本机 PostgreSQL 存储试验选项（默认 SQLite 不变）。详见 [PG 隔离试运行](docs/operations/pi-durable-postgres-pilot.md)。
+- Pi Native 可按工作区显式使用私有记忆 MCP 的 search/list/get/add，其他任意 MCP 与危险工具仍不可用。
 
 ### 2027-01-01
 

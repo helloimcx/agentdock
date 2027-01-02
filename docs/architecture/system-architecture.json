@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "c0aef7c11c46324dbedaa10dd1d90b8e3f9efef0"
+      "revision": "48e081f37ae7dfd4fb78f07d93e5c5f37a6dd9ed"
     },
     "views": [
       {
@@ -237,6 +237,11 @@
           "path": "apps/daemon/src/acp/local-core-acp-transport.ts",
           "line": 77,
           "end_line": 88
+        },
+        {
+          "path": "apps/daemon/src/agents/pi-durable/memory.mts",
+          "line": 12,
+          "end_line": 79
         }
       ]
     },
@@ -532,7 +537,7 @@
       "id": "agent-to-private-memory",
       "from": "local_agents",
       "to": "private_memory_mcp",
-      "label": "选择 MCP 后读写",
+      "label": "ACP / Pi 显式记忆",
       "variant": "security",
       "fromSide": "top",
       "toSide": "bottom"
