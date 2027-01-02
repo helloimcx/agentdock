@@ -11,6 +11,7 @@ import {
 } from '@cc/superai-contracts';
 import { LocalCoreAcpStore, redactSecrets } from './local-core-acp-store.js';
 import { sqliteThreadHistoryReadPort, type ThreadHistoryReadPort } from '../storage/thread-history-port.js';
+import { sqliteThreadMessageAdmissionPort, type ThreadMessageAdmissionPort, type ThreadMessageAdmissionInput } from '../storage/thread-message-admission-port.js';
 import type { SubmissionStatus } from './store/submission-store.js';
 import type { EventBus } from '@cc/plugin-sdk';
 import type {
@@ -87,9 +88,11 @@ export class LocalCoreAcpBackend {
   private readonly actions: LocalCoreAcpActions;
   private readonly runCostRecorder: AcpRunCostRecorder;
   private readonly historyReads: ThreadHistoryReadPort;
+  private readonly messageAdmission: ThreadMessageAdmissionPort;
 
   constructor(private readonly options: LocalCoreAcpBackendOptions) {
     this.historyReads = sqliteThreadHistoryReadPort(options.store);
+    this.messageAdmission = sqliteThreadMessageAdmissionPort(options.store);
     this.runCostRecorder = createAcpRunCostRecorder({
       runThreadMap: options.runThreadMap,
       store: options.store,
@@ -325,51 +328,22 @@ export class LocalCoreAcpBackend {
     const message = normalizeThreadMessageInput(input);
     const content = message.displayText;
     const isCommand = isLocalSubmissionCommand(content);
-    const admitted = this.options.store.submissions.admit({
-      threadId, requestId: options.requestId, operationKind: options.operationKind ?? 'message', runtimeType: row.agent_type,
-      identity: options.submissionIdentity ?? { input, permissionMode: options.permissionMode, runtimeEnv: options.runtimeEnv },
-      payload: { input: message, permissionMode: options.permissionMode, isCommand,
-        resumeOptions: { providerIdOverride: options.providerIdOverride, agentTypeOverride: options.agentTypeOverride, channelRoute: options.channelRoute },
-        requiresRuntimeEnv: Boolean(options.runtimeEnv && Object.keys(options.runtimeEnv).length),
-        boundaryFingerprint: submissionBoundary(config) },
-    }, (submission) => {
-      const runId = submission.runId;
-      const appended = this.options.store.appendMessageInTransaction(threadId, 'user', content, 'final');
-      if (isCommand) return { messageId: appended.id };
-      this.options.store.updateRun(runId, threadId, 'queued');
-      const task = this.options.store.createAgentTask({
-        workspaceId: row.workspace_id,
-        deviceId: 'local',
-        runtimeId: row.agent_type,
-        threadId,
-        runId,
-        title: content.trim().slice(0, 80) || row.title || 'Agent task',
-        prompt: content,
-        status: 'queued',
-        metadata: {
-          execution: config.execution || {
-            mode: config.sandbox?.enabled ? 'sandbox' : 'local',
-            transport: config.sandbox?.enabled ? `sandbox-${config.sandbox.transport}-stdio-proxy` : 'stdio',
-          },
-          ...(config.sandbox?.enabled
-            ? {
-                sandbox: {
-                  provider: config.sandbox.provider,
-                  image: config.sandbox.image,
-                  transport: config.sandbox.transport,
-                  acpPort: config.sandbox.acpPort,
-                  stateScope: config.sandbox.stateScope,
-                  stateMount: config.sandbox.stateMount || null,
-                },
-              }
-            : {}),
-        },
-      });
-      return { messageId: appended.id, taskId: task.taskId };
+    const admitted = await this.messageAdmission.admitMessage({
+      submission: {
+        threadId, requestId: options.requestId, operationKind: options.operationKind ?? 'message', runtimeType: row.agent_type,
+        identity: options.submissionIdentity ?? { input, permissionMode: options.permissionMode, runtimeEnv: options.runtimeEnv },
+        payload: { input: message, permissionMode: options.permissionMode, isCommand,
+          resumeOptions: { providerIdOverride: options.providerIdOverride, agentTypeOverride: options.agentTypeOverride, channelRoute: options.channelRoute },
+          requiresRuntimeEnv: Boolean(options.runtimeEnv && Object.keys(options.runtimeEnv).length),
+          boundaryFingerprint: submissionBoundary(config) },
+      },
+      content,
+      task: admissionTask(config, row, content, isCommand),
+    }, (committed) => {
+      if (!isCommand) options.onRunAdmitted?.(committed.submission.runId);
+      if (committed.submission.status === 'pending') this.submissionDispatcher.remember(committed.submission.id, config, options);
     });
-    if (!isCommand) options.onRunAdmitted?.(admitted.submission.runId);
     let responseStatus = admitted.submission.status;
-    if (admitted.submission.status === 'pending') this.submissionDispatcher.remember(admitted.submission.id, config, options);
     if (!admitted.deduplicated) {
       this.options.eventBus.emit({ type: 'thread.message.accepted', payload: {
         threadId, workspaceId: row.workspace_id, role: 'user', content, kind: 'final', source: 'user',
@@ -978,4 +952,13 @@ export class LocalCoreAcpBackend {
 function isLocalSubmissionCommand(content: string) {
   const name = /^\/([a-z]+)(?:\s|$)/i.exec(content.trim())?.[1]?.toLowerCase();
   return LOCAL_SLASH_COMMANDS.some((command) => command.names.includes(name || ''));
+}
+
+function admissionTask(config:LocalCoreProjectConfig,row:NonNullable<ReturnType<LocalCoreAcpStore['getThreadRow']>>,content:string,isCommand:boolean):ThreadMessageAdmissionInput['task'] {
+  if (isCommand) return undefined;
+  return {
+    workspaceId:row.workspace_id,deviceId:'local',runtimeId:row.agent_type,title:content.trim().slice(0,80)||row.title||'Agent task',prompt:content,
+    metadata:{execution:config.execution || {mode:config.sandbox?.enabled?'sandbox':'local',transport:config.sandbox?.enabled?`sandbox-${config.sandbox.transport}-stdio-proxy`:'stdio'},
+      ...(config.sandbox?.enabled?{sandbox:{provider:config.sandbox.provider,image:config.sandbox.image,transport:config.sandbox.transport,acpPort:config.sandbox.acpPort,stateScope:config.sandbox.stateScope,stateMount:config.sandbox.stateMount||null}}:{})},
+  };
 }

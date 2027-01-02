@@ -210,9 +210,22 @@ export class PgExecutionStore {
     const r = await c.query<{
       workspace_id: string;
       title: string;
-    }>('SELECT workspace_id,title FROM threads WHERE id=$1 FOR UPDATE', [threadId]);
+      agent_type: string;
+    }>('SELECT workspace_id,title,agent_type FROM threads WHERE id=$1 FOR UPDATE', [threadId]);
     if (!r.rows[0]) throw Error('Thread not found.');
     return r.rows[0];
+  }
+  private async lockNativeThread(c: PoolClient, threadId: string) {
+    const thread = await this.lockThread(c, threadId);
+    if (thread.agent_type !== 'pi-durable') throw Error('Thread is not owned by the native Pi execution adapter.');
+    return thread;
+  }
+  private async hasCompatibilityLedger(c: Pool | PoolClient) {
+    return Boolean((await c.query("SELECT to_regclass('compat_submissions') AS relation")).rows[0]?.relation);
+  }
+  private async unresolvedCompatibility(c: PoolClient, threadId:string) {
+    if (!(await this.hasCompatibilityLedger(c))) return false;
+    return Boolean((await c.query("SELECT 1 FROM compat_submissions WHERE thread_id=$1 AND status IN ('pending','dispatching','running','unknown') LIMIT 1",[threadId])).rowCount);
   }
   private async bump(c: PoolClient, threadId: string) {
     await c.query(
@@ -284,7 +297,8 @@ export class PgExecutionStore {
   /** Caller supplies an existing Core transaction, allowing scheduler slot + admission atomicity. */
   async admitIn(c: PoolClient, input: PgAdmissionInput) {
     validateAdmission(input);
-    const th = await this.lockThread(c, input.threadId);
+    const th = await this.lockNativeThread(c, input.threadId);
+    if (await this.unresolvedCompatibility(c,input.threadId)) throw Error('Unresolved compatibility receipt blocks native execution.');
     const digest = createHash('sha256')
       .update(canonicalSubmissionJson({ input: input.prompt }))
       .digest('hex');
@@ -354,7 +368,7 @@ export class PgExecutionStore {
     if (!Number.isInteger(leaseMs) || leaseMs < 1 || leaseMs > 300000) throw Error('Invalid lease duration.');
     return this.transaction(async (c) => {
       const initial = await this.byId(c, id);
-      await this.lockThread(c, initial.thread_id);
+      if ((await this.lockThread(c, initial.thread_id)).agent_type !== 'pi-durable' || await this.unresolvedCompatibility(c,initial.thread_id)) return undefined;
       const current = await this.byId(c, id);
       if (current.status !== 'pending') return undefined;
       if (['schedule:', 'channel:', 'monitor:'].some((prefix) => current.request_id.startsWith(prefix))) {
@@ -401,7 +415,7 @@ export class PgExecutionStore {
   async renew(claim: PgClaim, leaseMs = 30000) {
     if (!Number.isInteger(leaseMs) || leaseMs < 1 || leaseMs > 300000) throw Error('Invalid lease duration.');
     return this.transaction(async (c) => {
-      await this.lockThread(c, claim.submission.threadId);
+      await this.lockNativeThread(c, claim.submission.threadId);
       const row = await this.byId(c, claim.submission.id);
       this.checkClaim(row, claim);
       await c.query(
@@ -413,7 +427,7 @@ export class PgExecutionStore {
   async savePartial(claim: PgClaim, content: string) {
     if (content.length > 65536) throw Error('Partial too large.');
     return this.transaction(async (c) => {
-      await this.lockThread(c, claim.submission.threadId);
+      await this.lockNativeThread(c, claim.submission.threadId);
       const row = await this.byId(c, claim.submission.id);
       this.checkClaim(row, claim);
       await c.query(
@@ -431,7 +445,7 @@ export class PgExecutionStore {
   ): Promise<PgMessage> {
     if (!content.trim()) throw Error('Final result must not be empty.');
     return this.transaction(async (c) => {
-      await this.lockThread(c, claim.submission.threadId);
+      await this.lockNativeThread(c, claim.submission.threadId);
       const row = await this.byId(c, claim.submission.id);
       if (row.thread_id !== claim.submission.threadId || row.run_id !== claim.submission.runId)
         throw Error('Execution fenced.');
@@ -487,7 +501,7 @@ export class PgExecutionStore {
   }
   async markUncertain(claim: PgClaim) {
     return this.transaction(async (c) => {
-      await this.lockThread(c, claim.submission.threadId);
+      await this.lockNativeThread(c, claim.submission.threadId);
       const row = await this.byId(c, claim.submission.id);
       this.checkClaim(row, claim);
       const ts = now();
@@ -513,7 +527,8 @@ export class PgExecutionStore {
   async requeueExpiredDurable(id: string, boundaryFingerprint: string, expectedThreadId?: string) {
     return this.transaction(async (c) => {
       const first = await this.byId(c, id);
-      await this.lockThread(c, first.thread_id);
+      await this.lockNativeThread(c, first.thread_id);
+      if (await this.unresolvedCompatibility(c,first.thread_id)) throw Error('Unresolved compatibility receipt blocks native execution.');
       const row = await this.byId(c, id);
       if (expectedThreadId !== undefined && row.thread_id !== expectedThreadId)
         throw Error('Recovery thread binding mismatch.');
@@ -564,9 +579,11 @@ export class PgExecutionStore {
     includeChannel = false,
     includeMonitor = false,
   ): Promise<PgSubmission | undefined> {
+    const compatFilter=await this.hasCompatibilityLedger(this.pool)?"AND NOT EXISTS (SELECT 1 FROM compat_submissions cp WHERE cp.thread_id=s.thread_id AND cp.status IN ('pending','dispatching','running','unknown'))":'';
     const result = await this.pool.query<SubmissionRow>(
       `SELECT s.* FROM thread_submissions s JOIN threads t ON t.id=s.thread_id
-       WHERE t.workspace_id=$1 AND s.status='pending' AND s.payload_json::jsonb->>'boundaryFingerprint'=$2
+       WHERE t.workspace_id=$1 AND t.agent_type='pi-durable' AND s.status='pending' AND s.payload_json::jsonb->>'boundaryFingerprint'=$2
+       ${compatFilter}
        AND ${RESERVED_RECEIPTS_SQL}
        AND ($3::boolean OR NOT EXISTS(SELECT 1 FROM pg_schedule_slots p WHERE p.submission_id=s.id))
        AND ($4::boolean OR NOT EXISTS(SELECT 1 FROM channel_message_admissions m WHERE m.submission_id=s.id))
