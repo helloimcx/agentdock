@@ -39,21 +39,16 @@ function validUsage(u: DurableModelUsage['usage']) {
     u.totalTokens === u.input + u.output + u.cacheRead + u.cacheWrite
   );
 }
+function boundedId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 256;
+}
 function sanitize(m: DurableMetering | undefined) {
-  if (
-    !m ||
-    typeof m.submissionId !== 'string' ||
-    !m.submissionId ||
-    m.submissionId.length > 256 ||
-    !Array.isArray(m.entries) ||
-    m.entries.length > 1000
-  )
+  if (!m || !boundedId(m.submissionId) || !Array.isArray(m.entries) || m.entries.length > 1000)
     return undefined;
   const seen = new Set<string>(),
     entries: DurableModelUsage[] = [];
   for (const e of m.entries) {
-    if (!e || typeof e.entryId !== 'string' || !e.entryId || e.entryId.length > 256 || seen.has(e.entryId))
-      return undefined;
+    if (!e || !boundedId(e.entryId) || seen.has(e.entryId)) return undefined;
     seen.add(e.entryId);
     entries.push({
       entryId: e.entryId,
@@ -79,28 +74,7 @@ function totals(entries: DurableModelUsage[]) {
     { input: 0, output: 0, read: 0, write: 0, total: 0, known: 0 },
   );
 }
-export async function finalizeMetering(
-  c: PoolClient,
-  runId: string,
-  threadId: string,
-  epoch: string,
-  raw?: DurableMetering,
-) {
-  const m = sanitize(raw),
-    meter = (await c.query('SELECT * FROM pg_run_metering WHERE run_id=$1 FOR UPDATE', [runId])).rows[0];
-  if (!meter) return; // pre-v7 historical running work: no fabricated meter.
-  const entries = m?.entries ?? [],
-    s = totals(entries);
-  const known = m?.complete && s.known === entries.length && entries.length > 0;
-  const status = known ? 'known' : s.known ? 'partial' : 'unknown';
-  const digest = createHash('sha256')
-    .update(canonicalSubmissionJson(m ?? null))
-    .digest('hex');
-  if (meter.status !== 'pending') {
-    if (meter.digest !== digest) throw Error('Metering replay conflicts.');
-    return;
-  }
-  await endAttempt(c, runId, epoch, 'completed');
+async function appendModelSpans(c: PoolClient, runId: string, epoch: string, entries: DurableModelUsage[]) {
   for (const e of entries)
     await c.query(
       `INSERT INTO run_spans(id,run_id,parent_span_id,kind,name,status,started_at,usage_json,output_json)
@@ -125,6 +99,21 @@ export async function finalizeMetering(
         }),
       ],
     );
+}
+interface CostFacts {
+  runId: string;
+  threadId: string;
+  meter: any;
+  m: ReturnType<typeof sanitize>;
+  entries: DurableModelUsage[];
+  s: ReturnType<typeof totals>;
+  known: boolean;
+  status: string;
+}
+async function recordCostIn(
+  c: PoolClient,
+  { runId, threadId, meter, m, entries, s, known, status }: CostFacts,
+) {
   // Only a fully covered, matching-model, explicitly priced transcript may have an estimated monetary cost.
   const price =
     known && meter.model_id && entries.every((e) => e.modelId === meter.model_id) ? meter.tariff_id : null;
@@ -168,6 +157,31 @@ export async function finalizeMetering(
       origin.chat_id,
     ],
   );
+}
+export async function finalizeMetering(
+  c: PoolClient,
+  runId: string,
+  threadId: string,
+  epoch: string,
+  raw?: DurableMetering,
+) {
+  const m = sanitize(raw),
+    meter = (await c.query('SELECT * FROM pg_run_metering WHERE run_id=$1 FOR UPDATE', [runId])).rows[0];
+  if (!meter) return; // pre-v7 historical running work: no fabricated meter.
+  const entries = m?.entries ?? [],
+    s = totals(entries);
+  const known = m?.complete && s.known === entries.length && entries.length > 0;
+  const status = known ? 'known' : s.known ? 'partial' : 'unknown';
+  const digest = createHash('sha256')
+    .update(canonicalSubmissionJson(m ?? null))
+    .digest('hex');
+  if (meter.status !== 'pending') {
+    if (meter.digest !== digest) throw Error('Metering replay conflicts.');
+    return;
+  }
+  await endAttempt(c, runId, epoch, 'completed');
+  await appendModelSpans(c, runId, epoch, entries);
+  await recordCostIn(c, { runId, threadId, meter, m, entries, s, known: !!known, status });
   await c.query('UPDATE pg_run_metering SET durable_submission_id=$2,digest=$3,status=$4 WHERE run_id=$1', [
     runId,
     m?.submissionId ?? null,

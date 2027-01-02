@@ -74,6 +74,22 @@ export async function usageSummaryIn(c: PoolClient, workspaceId: string, threadI
   };
 }
 
+function budgetValues(input: BudgetCreateInput) {
+  if (
+    !['daily', 'weekly', 'monthly'].includes(input.periodKind) ||
+    !input.name.trim() ||
+    input.name.length > 256 ||
+    !Number.isFinite(input.limitUsd) ||
+    input.limitUsd <= 0 ||
+    input.limitUsd > 1e9
+  )
+    throw Error('Invalid budget.');
+  const soft = input.softThreshold ?? 0.8,
+    hard = input.hardThreshold ?? 1;
+  if (!Number.isFinite(soft) || !Number.isFinite(hard) || soft <= 0 || hard < soft || hard > 1)
+    throw Error('Invalid thresholds.');
+  return { soft, hard };
+}
 export class PgObservabilityStore {
   constructor(
     private readonly store: PgEffectsPort,
@@ -101,19 +117,7 @@ export class PgObservabilityStore {
       (input.action && input.action !== 'alert')
     )
       throw Error('Pilot supports monitor-only workspace budgets.');
-    if (
-      !['daily', 'weekly', 'monthly'].includes(input.periodKind) ||
-      !input.name.trim() ||
-      input.name.length > 256 ||
-      !Number.isFinite(input.limitUsd) ||
-      input.limitUsd <= 0 ||
-      input.limitUsd > 1e9
-    )
-      throw Error('Invalid budget.');
-    const soft = input.softThreshold ?? 0.8,
-      hard = input.hardThreshold ?? 1;
-    if (!Number.isFinite(soft) || !Number.isFinite(hard) || soft <= 0 || hard < soft || hard > 1)
-      throw Error('Invalid thresholds.');
+    const { soft, hard } = budgetValues(input);
     return this.store.transaction(async (c) => {
       const id = input.id ?? 'budget:' + randomUUID();
       await c.query(
