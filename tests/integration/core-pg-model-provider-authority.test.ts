@@ -32,6 +32,9 @@ test('normal HTTP provider CRUD and Core route share versioned encrypted Postgre
   });
   await assert.rejects(providers.importHistorical([old],snapshotSha,digest),/refuses user triggers/);
   await store.transaction(async c=>{await c.query('DROP TRIGGER fixture_provider_extra ON model_providers');await c.query('DROP FUNCTION fixture_provider_extra()');});
+  await store.transaction(async c=>{await c.query('CREATE RULE fixture_provider_extra_rule AS ON INSERT TO model_providers DO ALSO SELECT 1');});
+  await assert.rejects(providers.importHistorical([old],snapshotSha,digest),/refuses user rewrite rules/);
+  await store.transaction(async c=>{await c.query('DROP RULE fixture_provider_extra_rule ON model_providers');});
   const copiedKey=join(root,'copied-key');copyFileSync(key,copiedKey);chmodSync(copiedKey,0o600);
   await assert.rejects(PgModelProviderAuthority.open(file!,copiedKey),/canonical path mismatch/);
 

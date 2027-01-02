@@ -90,6 +90,7 @@ export class PgModelProviderAuthority implements ModelProviderAuthority{
   if(relations.some(r=>r.relkind!=='r'||r.relrowsecurity||!/^[_a-z][_a-z0-9]*$/.test(r.relname)))throw Error('Historical provider requires ordinary isolated relations without row-security filtering.');
   await c.query('LOCK TABLE '+relations.map(r=>r.relname).join(',')+' IN ACCESS EXCLUSIVE MODE');
   if((await c.query("SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace=current_schema()::regnamespace AND NOT t.tgisinternal LIMIT 1")).rowCount)throw Error('Historical provider import refuses user triggers.');
+  if((await c.query("SELECT 1 FROM pg_rewrite r JOIN pg_class c ON c.oid=r.ev_class WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' LIMIT 1")).rowCount)throw Error('Historical provider import refuses user rewrite rules.');
   if((await c.query('SELECT 1 FROM model_providers LIMIT 1')).rowCount||(await c.query('SELECT 1 FROM core_provider_heads LIMIT 1')).rowCount)throw Error('Provider stage must be empty.');
   const manifest=(await c.query('SELECT snapshot_sha256 FROM legacy_execution_import_manifest WHERE id=1')).rows[0];
   if(manifest?.snapshot_sha256!==snapshotSha256)throw Error('Provider historical snapshot lineage mismatch.');
@@ -106,6 +107,9 @@ export class PgModelProviderAuthority implements ModelProviderAuthority{
    await c.query('SET CONSTRAINTS ALL IMMEDIATE');
    const target=(await c.query<ProviderRow>('SELECT p.* FROM core_provider_heads h JOIN model_providers p ON p.id=h.id AND p.revision=h.revision WHERE NOT h.deleted')).rows.map(v=>openModelProviderDocument(this.key,v));
    const targetDigest=providerDigest(target);if(targetDigest!==sourceDigest||target.length!==values.length)throw Error('Provider historical final digest mismatch.');
+   const raw=(await c.query('SELECT count(*)::int AS n,count(*) FILTER(WHERE revision<>1)::int AS other FROM model_providers')).rows[0];
+   const heads=(await c.query('SELECT count(*)::int AS n,count(*) FILTER(WHERE deleted OR revision<>1)::int AS other FROM core_provider_heads')).rows[0];
+   if(raw.n!==values.length||raw.other||heads.n!==values.length||heads.other)throw Error('Provider historical version reconciliation mismatch.');
    await c.query('CREATE TABLE legacy_provider_import_manifest(id integer PRIMARY KEY CHECK(id=1),snapshot_sha256 text NOT NULL,provider_digest text NOT NULL,provider_count integer NOT NULL)');
    await c.query('INSERT INTO legacy_provider_import_manifest VALUES(1,$1,$2,$3)',[snapshotSha256,targetDigest,target.length]);
    return {count:target.length,sourceDigest,targetDigest};
