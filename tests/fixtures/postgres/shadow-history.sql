@@ -68,3 +68,14 @@ CREATE TABLE shadow_history_wrong_thread_type.messages (LIKE shadow_history_fixt
 ALTER TABLE shadow_history_wrong_thread_type.messages ALTER COLUMN thread_id TYPE text USING convert_from(thread_id,'UTF8');
 GRANT USAGE ON SCHEMA shadow_history_wrong_thread_type TO fixture_shadow_reader;
 GRANT SELECT ON shadow_history_wrong_thread_type.threads, shadow_history_wrong_thread_type.messages TO fixture_shadow_reader;
+
+CREATE SCHEMA shadow_history_rls;
+REVOKE ALL ON SCHEMA shadow_history_rls FROM PUBLIC;
+CREATE TABLE shadow_history_rls.threads (LIKE shadow_history_fixture.threads INCLUDING ALL);
+CREATE TABLE shadow_history_rls.messages (LIKE shadow_history_fixture.messages INCLUDING ALL);
+INSERT INTO shadow_history_rls.threads SELECT * FROM shadow_history_fixture.threads;
+INSERT INTO shadow_history_rls.messages SELECT * FROM shadow_history_fixture.messages;
+ALTER TABLE shadow_history_rls.threads ENABLE ROW LEVEL SECURITY;
+CREATE POLICY fixture_hide_thread ON shadow_history_rls.threads FOR SELECT TO fixture_shadow_reader USING (id<>convert_to('thread-b','UTF8'));
+GRANT USAGE ON SCHEMA shadow_history_rls TO fixture_shadow_reader;
+GRANT SELECT ON shadow_history_rls.threads,shadow_history_rls.messages TO fixture_shadow_reader;

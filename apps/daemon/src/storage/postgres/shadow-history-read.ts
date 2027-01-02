@@ -69,7 +69,7 @@ function messageProjection(row: ShadowMessageRow): ThreadMessage {
 }
 async function assertReadOnlyRole(pool: Pool, schema: string) {
   const result=await pool.query(`SELECT current_schema() AS schema, current_setting('default_transaction_read_only')='on' AS read_only,
-    NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) AS least_privilege,
+    NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) AND NOT EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=pg_roles.oid) AS least_privilege,
     has_schema_privilege(current_user,$1,'USAGE') AND NOT has_schema_privilege(current_user,$1,'CREATE') AS schema_ro,
     has_table_privilege(current_user,$2,'SELECT') AND NOT has_table_privilege(current_user,$2,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AND NOT has_any_column_privilege(current_user,$2,'INSERT,UPDATE,REFERENCES') AS threads_ro,
     has_table_privilege(current_user,$3,'SELECT') AND NOT has_table_privilege(current_user,$3,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AND NOT has_any_column_privilege(current_user,$3,'INSERT,UPDATE,REFERENCES') AS messages_ro
