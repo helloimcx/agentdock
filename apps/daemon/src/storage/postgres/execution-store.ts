@@ -7,6 +7,7 @@ import { readCorePgConfig } from './core-config.js';
 import { CORE_EXECUTION_DDL, CORE_EXECUTION_SCHEMA_VERSION } from './execution-schema.js';
 import { CORE_EFFECTS_DDL } from './effects-schema.js';
 import { CORE_SCHEDULE_DDL } from './schedule-schema.js';
+import { CORE_IDENTITY_DDL } from './identity-schema.js';
 import { scheduleDeliveryForRun } from './schedule-store.js';
 import { enqueueDelivery, projectDelivery } from './delivery-store.js';
 import { expireRunApprovals, projectApproval } from './approval-store.js';
@@ -168,9 +169,10 @@ export class PgExecutionStore {
       }
       const version = (await c.query('SELECT version FROM core_execution_meta WHERE id=1')).rows[0]?.version;
       if (version === CORE_EXECUTION_SCHEMA_VERSION) return;
-      if (version !== 1 && version !== 2) throw Error('Unsupported Core PG schema version.');
+      if (version !== 1 && version !== 2 && version !== 3) throw Error('Unsupported Core PG schema version.');
       if (version === 1) await c.query(CORE_EFFECTS_DDL);
-      await c.query(CORE_SCHEDULE_DDL);
+      if (version < 3) await c.query(CORE_SCHEDULE_DDL);
+      await c.query(CORE_IDENTITY_DDL);
       await c.query('UPDATE core_execution_meta SET version=$1 WHERE id=1', [CORE_EXECUTION_SCHEMA_VERSION]);
     });
   }
@@ -194,6 +196,9 @@ export class PgExecutionStore {
       id = encodeThreadId(workspaceId, session),
       ts = now();
     return this.transaction(async (c) => {
+      await c.query('SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || $1,1))', [
+        'workspace:' + workspaceId,
+      ]);
       await c.query(
         'INSERT INTO threads(id,workspace_id,session_id,bridge_session_key,title,agent_type,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$7)',
         [id, workspaceId, session, `acp:${workspaceId}:${session}`, title, 'pi-durable', ts],

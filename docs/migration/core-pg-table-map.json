@@ -8,8 +8,8 @@
     {
       "source": "workspace_registry",
       "domain": "identity",
-      "classification": "not_implemented",
-      "target": "workspace_registry (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "workspace_registry",
       "sourceColumns": [
         {
           "name": "id",
@@ -78,13 +78,13 @@
           "pkOrdinal": 0
         }
       ],
-      "rule": "Preserve IDs, device/runtime/paths and routing. Real PG identity repository needed; compare existing workspace list."
+      "rule": "v4 immutable canonical path and stable ID; historical metadata and production routing remain unmigrated."
     },
     {
       "source": "workspace_security_settings",
       "domain": "identity",
-      "classification": "not_implemented",
-      "target": "workspace_security_settings (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "workspace_security_settings",
       "sourceColumns": [
         {
           "name": "workspace_id",
@@ -123,13 +123,13 @@
           "pkOrdinal": 0
         }
       ],
-      "rule": "Preserve policy, allow/deny paths and actor; default deny on missing or unrecognized policy; no wider grants."
+      "rule": "v4 fixed read-only/deny-all policy, no permission escalation; legacy full policy and real enforcement not imported."
     },
     {
       "source": "runtime_config",
       "domain": "identity",
-      "classification": "not_implemented",
-      "target": "runtime_config (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "runtime_config",
       "sourceColumns": [
         {
           "name": "id",
@@ -168,13 +168,13 @@
           "pkOrdinal": 0
         }
       ],
-      "rule": "Separate portable settings from machine paths and credentials; keep secrets private and validate dependency references. Production-only migrated_from_path must be retained as migration provenance (no raw path exposure)."
+      "rule": "v4 pinned workspace provider revision and boundary hash, no inline credentials; preserve migrated_from_path provenance on actual legacy import."
     },
     {
       "source": "model_providers",
       "domain": "identity",
-      "classification": "not_implemented",
-      "target": "model_providers (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "model_providers",
       "sourceColumns": [
         {
           "name": "id",
@@ -255,7 +255,7 @@
           "pkOrdinal": 0
         }
       ],
-      "rule": "Credential migration requires encryption and scoped access; preserve provider IDs, model routing, disabled states; no secret export in current phase."
+      "rule": "v4 immutable revision and AES-GCM credential envelope, external key; legacy credentials require separately approved encryption/import and rotation."
     },
     {
       "source": "skill_sources",

@@ -759,7 +759,7 @@ export interface DesktopConnectConfig {
 }
 
 export interface RuntimeConfigState {
-  storage: 'sqlite';
+  storage: 'sqlite' | 'postgres';
   databasePath: string;
   baseDir: string;
   config: DesktopConnectConfig;

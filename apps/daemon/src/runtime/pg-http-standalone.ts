@@ -17,7 +17,6 @@ async function readOptions(path: string): Promise<PgHttpOptions> {
     enableSchedulePilot: 'boolean',
     config: {
       kind: 'object',
-      required: true,
       fields: {
         workspaceId: { kind: 'string', required: true },
         agentType: { kind: 'string', required: true },
@@ -28,22 +27,35 @@ async function readOptions(path: string): Promise<PgHttpOptions> {
         env: { kind: 'object', required: true },
       },
     },
+    identity: {
+      kind: 'object',
+      fields: {
+        workspaceId: { kind: 'string', required: true },
+        keyFile: { kind: 'string', required: true },
+      },
+    },
     recover: { kind: 'array', elementKind: 'object' },
   });
-  if (
-    ![options.coreFile, options.durableFile, options.userDataPath, options.config.workDir].every(isAbsolute)
-  )
+  await validatePaths(options, path);
+  return { ...options, privateStartupFile: path };
+}
+async function validatePaths(options: PgHttpOptions, path: string) {
+  if (![options.coreFile, options.durableFile, options.userDataPath].every(isAbsolute))
     throw Error('Require absolute paths.');
   if (
     options.port !== undefined &&
     (!Number.isInteger(options.port) || options.port < 0 || options.port > 65535)
   )
     throw Error('Invalid loopback port.');
-  const workspace = await realpath(options.config.workDir);
-  const location = relative(workspace, await realpath(path));
-  if (location !== '..' && !location.startsWith('../') && !isAbsolute(location))
-    throw Error('Private configuration must be outside agent workspace.');
-  return options;
+  if (Boolean(options.config) === Boolean(options.identity))
+    throw Error('Select exactly one config or identity.');
+  if (options.config) {
+    if (!isAbsolute(options.config.workDir)) throw Error('Require absolute workspace.');
+    const workspace = await realpath(options.config.workDir);
+    const location = relative(workspace, await realpath(path));
+    if (location !== '..' && !location.startsWith('../') && !isAbsolute(location))
+      throw Error('Private configuration must be outside agent workspace.');
+  } else if (!isAbsolute(options.identity!.keyFile)) throw Error('Require absolute key file.');
 }
 async function main() {
   const options = await readOptions(process.argv[2] || '');

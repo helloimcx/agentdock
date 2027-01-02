@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "5cd285cee6fe051f44e9cf54a49a1f053533de08"
+      "revision": "793305046dbbdff535007f45dcf0028e0e400120"
     },
     "views": [
       {
@@ -578,7 +578,7 @@
       "dot": "cyan",
       "title": "Core PG 隔离试验",
       "items": [
-        "隔离 HTTP/SSE、PG 原生执行与审批审计、Outbox、显式时间调度及本地投递闭环。生产 SQLite、飞书、真实授权和生产调度未切换。"
+        "隔离 PG v4：加密 Provider / Workspace 固定配置、原生执行、审批审计、Outbox、时间调度与本地回执；生产 SQLite、飞书和生产权限未切换。"
       ]
     }
   ]

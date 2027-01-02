@@ -1,9 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
+import { realpath } from 'node:fs/promises';
+import { relative, isAbsolute } from 'node:path';
 import type { DurableConfig } from '../agents/pi-durable/protocol.js';
 import { PgPiExecutionPilot, pilotBoundary } from '../storage/postgres/pi-execution-pilot.js';
 import { PgScheduleWorker } from './pg-schedule-worker.js';
 import { registerPgScheduleReads } from './pg-schedule-routes.js';
+import { PgIdentityStore, PgIdentityReads } from '../storage/postgres/identity-store.js';
+import { registerPgIdentityReads } from './pg-identity-routes.js';
 import { SubmissionConflictError } from '../acp/store/submission-store.js';
 import { registerThreadMessageHandlers } from './handlers/thread-handler.js';
 import { parseLocalAiCoreRoute } from './server-routes.js';
@@ -12,16 +16,25 @@ import { RequestValidationError } from './request-validation.js';
 import { watchThreadSnapshot } from './thread-snapshot-watch.js';
 import { PgThreadApi, PgPilotNotFound } from './pg-thread-api.js';
 
-export interface PgHttpOptions {
+interface PgHttpBase {
   coreFile: string;
   durableFile: string;
   userDataPath: string;
-  config: DurableConfig;
   token: string;
   port?: number;
   enableSchedulePilot?: boolean;
+  privateStartupFile?: string;
   recover?: Array<{ threadId: string; submissionId: string }>;
 }
+export type PgHttpOptions = PgHttpBase &
+  (
+    | { config: DurableConfig; identity?: never }
+    | { config?: never; identity: { workspaceId: string; keyFile: string } }
+  );
+type ResolvedPgHttpOptions = PgHttpBase & {
+  config: DurableConfig;
+  identity?: { workspaceId: string; keyFile: string };
+};
 function secureToken(actual: string, token: string) {
   const left = Buffer.from(actual),
     right = Buffer.from('Bearer ' + token);
@@ -88,6 +101,31 @@ function watch(api: PgThreadApi, watches: Set<() => void>, threadId: string, res
     onError: close,
   });
 }
+async function assertUnmanaged(pilot: PgPiExecutionPilot, workspaceId: string) {
+  const exists = await pilot.store.transaction(
+    async (c) =>
+      Boolean((await c.query('SELECT 1 FROM workspace_registry WHERE id=$1', [workspaceId])).rowCount),
+    'snapshot',
+  );
+  if (exists) throw new PgPilotNotFound('Managed workspace requires PG identity selection.');
+}
+async function resolveOptions(
+  pilot: PgPiExecutionPilot,
+  options: PgHttpOptions,
+): Promise<ResolvedPgHttpOptions> {
+  if (options.identity) {
+    if (options.config) throw Error('Managed identity cannot include inline runtime config.');
+    const identity = await PgIdentityStore.open(pilot.store, options.identity.keyFile);
+    try {
+      return { ...options, config: await identity.resolve(options.identity.workspaceId) };
+    } finally {
+      identity.close();
+    }
+  }
+  if (!options.config) throw Error('Select managed identity or legacy fixture config.');
+  await assertUnmanaged(pilot, options.config.workspaceId);
+  return options;
+}
 /** Deliberately separate loopback service. Shares existing API routes, never opens production SQLite or channel services. */
 export class PgCoreHttpPilot {
   private readonly handlers = new Map<string, RouteHandler>();
@@ -103,10 +141,16 @@ export class PgCoreHttpPilot {
   private closing = false;
   private constructor(
     private readonly pilot: PgPiExecutionPilot,
-    private readonly options: PgHttpOptions,
+    private readonly options: ResolvedPgHttpOptions,
     private readonly api: PgThreadApi,
   ) {
     registerThreadMessageHandlers(this.handlers, api, 2 * 1024 * 1024);
+    if (options.identity)
+      registerPgIdentityReads(
+        this.handlers,
+        new PgIdentityReads(pilot.store, options.config.workspaceId),
+        options.config.workspaceId,
+      );
     if (options.enableSchedulePilot === true) {
       this.schedule = new PgScheduleWorker(
         pilot.store,
@@ -128,11 +172,21 @@ export class PgCoreHttpPilot {
       if (!res.destroyed) watch(api, this.watches, id, res, url);
     });
   }
+  private async checkAccess() {
+    if (!this.options.identity) await assertUnmanaged(this.pilot, this.options.config.workspaceId);
+  }
+  private async dispatch() {
+    await this.checkAccess();
+    await this.api.dispatchNext();
+  }
+  private async pollSchedule() {
+    await this.checkAccess();
+    await this.schedule!.poll();
+  }
   private startDispatch() {
     this.timer = setInterval(() => {
       if (!this.closing && !this.task)
-        this.task = this.api
-          .dispatchNext()
+        this.task = this.dispatch()
           .catch(() => {})
           .finally(() => {
             this.task = undefined;
@@ -141,7 +195,7 @@ export class PgCoreHttpPilot {
     if (this.schedule)
       this.scheduleTimer = setInterval(() => {
         if (!this.closing && !this.scheduleTask)
-          this.scheduleTask = this.schedule!.poll()
+          this.scheduleTask = this.pollSchedule()
             .catch(() => {})
             .finally(() => {
               this.scheduleTask = undefined;
@@ -151,9 +205,19 @@ export class PgCoreHttpPilot {
   static async start(options: PgHttpOptions) {
     if (options.token.length < 32 || !/^[\x21-\x7e]+$/.test(options.token))
       throw Error('Require a private bearer token of at least 32 characters.');
-    const owned = structuredClone(options);
-    const pilot = await PgPiExecutionPilot.open(owned);
+    const copy = structuredClone(options);
+    const pilot = await PgPiExecutionPilot.open(copy);
+    let owned: ResolvedPgHttpOptions;
     try {
+      owned = await resolveOptions(pilot, copy);
+      if (owned.privateStartupFile) {
+        const location = relative(
+          await realpath(owned.config.workDir),
+          await realpath(owned.privateStartupFile),
+        );
+        if (location !== '..' && !location.startsWith('../') && !isAbsolute(location))
+          throw Error('Private startup file must be outside workspace.');
+      }
       await pilot.validateRuntimeBoundary(owned.config);
       for (const entry of owned.recover ?? []) {
         if (!(await pilot.recoverExpired(entry.submissionId, entry.threadId, owned.config)))
@@ -199,6 +263,7 @@ export class PgCoreHttpPilot {
         jsonError(res, 404, new Error('Unsupported pilot route.'));
         return;
       }
+      await this.checkAccess();
       await handler(route, req, res, url);
     } catch (error) {
       if (res.headersSent) {

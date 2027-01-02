@@ -4,10 +4,10 @@ This is a schema-only inventory and forward plan, not an authorization to migrat
 
 | Domain | SQLite source | PG target / planned | Status | Migration invariant |
 | --- | --- | --- | --- | --- |
-| identity | `workspace_registry` | workspace_registry (planned logical relation) | not_implemented | Preserve IDs, device/runtime/paths and routing. Real PG identity repository needed; compare existing workspace list. |
-| identity | `workspace_security_settings` | workspace_security_settings (planned logical relation) | not_implemented | Preserve policy, allow/deny paths and actor; default deny on missing or unrecognized policy; no wider grants. |
-| identity | `runtime_config` | runtime_config (planned logical relation) | not_implemented | Separate portable settings from machine paths and credentials; keep secrets private and validate dependency references. Preserve production-only migrated_from_path as private migration provenance. |
-| identity | `model_providers` | model_providers (planned logical relation) | not_implemented | Credential migration requires encryption and scoped access; preserve provider IDs, model routing, disabled states; no secret export in current phase. |
+| identity | `workspace_registry` | workspace_registry | pilot_contract_only | v4 immutable canonical path and stable ID; historical metadata and production routing remain unmigrated. |
+| identity | `workspace_security_settings` | workspace_security_settings | pilot_contract_only | v4 fixed read-only/deny-all policy, no permission escalation; legacy full policy and real enforcement not imported. |
+| identity | `runtime_config` | runtime_config | pilot_contract_only | v4 pinned workspace provider revision and boundary hash, no inline credentials; preserve migrated_from_path provenance on actual legacy import. |
+| identity | `model_providers` | model_providers | pilot_contract_only | v4 immutable revision and AES-GCM credential envelope, external key; legacy credentials require separately approved encryption/import and rotation. |
 | identity | `skill_sources` | skill_sources (planned logical relation) | not_implemented | Preserve source IDs and source trust; do not implicitly enable/install skills during import. |
 | identity | `platform_users` | platform_users (planned logical relation) | not_implemented | Preserve paired channel-scoped identity; reviewed authorization mapping, no cross-account merges. |
 | identity | `platform_pairings` | platform_pairings (planned logical relation) | not_implemented | Preserve pairing state, expiry and identity; expired/unknown pairing must not become approved. |
