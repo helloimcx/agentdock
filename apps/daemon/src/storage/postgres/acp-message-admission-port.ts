@@ -87,8 +87,8 @@ async function runtimeBinding(c:PoolClient,threadId:string):Promise<CompatRuntim
   sessionId:row.acp_session_id,supportsLoad:Boolean(row.acp_supports_load),providerKey:row.acp_launch_config_key};
 }
 async function persistedPrompt(c:PoolClient,row:CompatRow):Promise<string> {
- const message=(await c.query<{content:string;role:string}>('SELECT content,role FROM messages WHERE id=$1 AND thread_id=$2',[row.message_id,row.thread_id])).rows[0];
- if(!message||message.role!=='user')throw Error('Compatibility persisted prompt identity is unavailable.');
+ const message=(await c.query<{content:string;role:string;content_bytes:Buffer|null}>('SELECT content,role,content_bytes FROM messages WHERE id=$1 AND thread_id=$2',[row.message_id,row.thread_id])).rows[0];
+ if(!message||message.role!=='user'||message.content_bytes!==null)throw Error('Compatibility persisted prompt identity is unavailable.');
  return message.content;
 }
 async function receipt(c:PoolClient,id:string):Promise<CompatRow> {

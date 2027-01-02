@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PgExecutionStore } from '../../apps/daemon/src/storage/postgres/execution-store.js';
+import { importNormalizedLegacyHistory } from '../../apps/daemon/src/storage/postgres/normalized-legacy-history-import.js';
+const source=process.env.AGENTDOCK_TEST_SHADOW_HISTORY_PG_CONFIG_FILE;
+const writer=process.env.AGENTDOCK_TEST_SHADOW_HISTORY_WRITE_CONFIG_FILE;
+const target=process.env.AGENTDOCK_TEST_LEGACY_HISTORY_IMPORT_PG_CONFIG_FILE;
+test('real PostgreSQL raw history is normalized losslessly, including a NUL message and archived orphan, without creating executable work',{skip:!source||!writer||!target},async()=>{
+ await assert.rejects(importNormalizedLegacyHistory(writer!,target!),/read-only/);
+ const empty=await PgExecutionStore.open(target!);
+ try{
+  await empty.transaction(async c=>{
+   await c.query("CREATE FUNCTION fixture_history_import_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic history import failure'; END $$");
+   await c.query('CREATE TRIGGER fixture_history_import_failure BEFORE INSERT ON messages FOR EACH ROW EXECUTE FUNCTION fixture_history_import_failure()');
+  });
+  await assert.rejects(importNormalizedLegacyHistory(source!,target!),/synthetic history import failure/);
+  await empty.transaction(async c=>{
+   assert.equal((await c.query('SELECT count(*)::int AS n FROM threads')).rows[0].n,0);
+   assert.equal((await c.query('SELECT count(*)::int AS n FROM messages')).rows[0].n,0);
+   await c.query('DROP TRIGGER fixture_history_import_failure ON messages');
+   await c.query('DROP FUNCTION fixture_history_import_failure()');
+  });
+ }finally{await empty.close();}
+ const result=await importNormalizedLegacyHistory(source!,target!);
+ assert.equal(result.threads,2);assert.equal(result.messages,3);assert.equal(result.orphans,1);assert.equal(result.nulMessages,1);
+ assert.equal(result.sourceDigest,result.targetDigest);
+ const store=await PgExecutionStore.open(target!);
+ try {
+  const a=await store.snapshot('thread-a',2);
+  assert.equal(a.thread.history_count,3);assert.equal(a.thread.agent_type,'hermes');assert.equal(a.hasMore,true);
+  assert.deepEqual(a.messages.map(m=>m.content),['binary\0message','permission']);
+  assert.equal(a.messages[0].bridge_kind,'tool');assert.match(a.messages[0].tool_call_json??'',/fixture output/);
+  assert.equal(a.messages[1].bridge_status,'awaiting_input');
+  assert.equal((await store.snapshot('thread-a',2,1)).messages[0].content,'original');
+  assert.equal((await store.snapshot('thread-b')).messages.length,0);
+  assert.equal(await store.ownsThread('thread-a','workspace-b'),false);
+  assert.equal(a.runs.length,0);assert.equal(a.tasks.length,0);assert.equal(a.submissions.length,0);
+  assert.equal(a.finals.length,0);assert.equal(a.approvals.length,0);assert.equal(a.deliveries.length,0);
+  assert.equal(await store.nextPending('workspace-a','boundary'),undefined);
+  await assert.rejects(importNormalizedLegacyHistory(source!,target!),/empty/i);
+  assert.equal((await store.snapshot('thread-a')).messages.length,3);
+ } finally {await store.close();}
+});

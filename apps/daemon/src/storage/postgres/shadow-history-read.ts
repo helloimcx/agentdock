@@ -111,15 +111,20 @@ async function assertStableHistorySchema(pool:Pool,schema:string) {
   const row=result.rows[0];
   if (!row?.ordinary_tables || !row.unique_threads || !row.unique_messages || !row.stable_sequence || !row.no_inheritance || !row.nonnull_keys) throw Error('Shadow history requires unambiguous thread/message identities and stable unique message sequences.');
 }
+/** Shared validated read-only connection for offline normalized import and paged history. */
+export async function openVerifiedShadowHistory(file:string) {
+ const config=await readShadowConfig(file);
+ const pool=new Pool(config.pool);pool.on('error',()=>{});
+ try {await assertReadOnlyRole(pool,config.schema);await assertStableHistorySchema(pool,config.schema);await assertHistoryColumnTypes(pool,config.schema);return {pool,schema:config.schema};}
+ catch {await pool.end();throw Error('Shadow history requires an isolated read-only role and verified shadow tables.');}
+}
 /** Read-only, workspace-scoped historical shadow. It has no run admission, mutation, gateway or replay methods. */
 export class PgShadowHistoryReadPort implements ThreadHistoryReadPort {
   private constructor(private readonly pool:Pool,private readonly schema:string,private readonly workspaceId:string) {}
   static async open(file:string,workspaceId:string):Promise<PgShadowHistoryReadPort> {
     if (!workspaceId.trim() || Buffer.byteLength(workspaceId)>512) throw Error('Shadow history workspace not found.');
-    const config=await readShadowConfig(file);
-    const pool=new Pool(config.pool);pool.on('error',()=>{});
-    try { await assertReadOnlyRole(pool,config.schema); await assertStableHistorySchema(pool,config.schema); await assertHistoryColumnTypes(pool,config.schema); return new PgShadowHistoryReadPort(pool,config.schema,workspaceId); }
-    catch { await pool.end(); throw Error('Shadow history requires an isolated read-only role and verified shadow tables.'); }
+    const {pool,schema}=await openVerifiedShadowHistory(file);
+    return new PgShadowHistoryReadPort(pool,schema,workspaceId);
   }
   close() { return this.pool.end(); }
   async listThreads(workspaceId:string):Promise<ThreadSummary[]> {

@@ -1,5 +1,5 @@
 /** Separate schema; additive pilot only, never alter existing SQLite or an unknown PG schema. */
-export const CORE_EXECUTION_SCHEMA_VERSION = 9;
+export const CORE_EXECUTION_SCHEMA_VERSION = 10;
 export const CORE_EXECUTION_DDL = `
 CREATE TABLE core_execution_meta (id integer PRIMARY KEY CHECK(id=1), version integer NOT NULL);
 CREATE TABLE threads(id text PRIMARY KEY,workspace_id text NOT NULL,session_id text NOT NULL,bridge_session_key text NOT NULL,title text NOT NULL,agent_type text NOT NULL,created_at text NOT NULL,updated_at text NOT NULL,history_count integer NOT NULL DEFAULT 0,excerpt text NOT NULL DEFAULT '',acp_session_id text,acp_supports_load integer NOT NULL DEFAULT 0,agent_mode text NOT NULL DEFAULT 'default',acp_launch_config_key text);
@@ -15,3 +15,8 @@ CREATE TABLE run_final_results(run_id text PRIMARY KEY,thread_id text NOT NULL,c
 CREATE TABLE thread_runtime_revisions(thread_id text PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,revision bigint NOT NULL DEFAULT 0);
 CREATE TABLE thread_runtime_partials(thread_id text PRIMARY KEY,run_id text NOT NULL,message_id text NOT NULL,content text NOT NULL,updated_at text NOT NULL,FOREIGN KEY(run_id,thread_id) REFERENCES runs(id,thread_id) ON DELETE CASCADE);
 INSERT INTO core_execution_meta VALUES(1,1);`;
+
+/** v10: PostgreSQL text cannot hold embedded NUL; preserve exact imported UTF-8 bytes without changing native writes. */
+export const CORE_LEGACY_MESSAGE_BYTES_DDL = `
+ALTER TABLE messages ADD COLUMN content_bytes bytea;
+ALTER TABLE messages ADD CONSTRAINT imported_content_bytes CHECK(content_bytes IS NULL OR (content='' AND position(decode('00','hex') in content_bytes)>0));`;
