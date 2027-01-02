@@ -61,15 +61,16 @@ test('runtime changed and compatibility-fenced due schedules quarantine without 
  const store=await PgExecutionStore.open(file!),port=await PgAcpMessageAdmissionPort.open(file!);
  try{const workspaceId='compat-schedule-'+randomUUID(),boundary='a'.repeat(64),schedules=new PgScheduleStore(store);
   const mk=async(threadId:string,offset:number)=>{const id=randomUUID();await schedules.create({id,threadId,ownerKind:'scheduler',boundary,definition:scheduledDefinition(workspaceId,offset)});return id;};
-  const old=await store.createThread(workspaceId,'old'),pending=await store.createThread(workspaceId,'compatibility'),healthy=await store.createThread(workspaceId,'healthy');
-  const bad1=await mk(old.id,30000),bad2=await mk(pending.id,20000),good=await mk(healthy.id,10000);
+  const old=await store.createThread(workspaceId,'old'),pending=await store.createThread(workspaceId,'compatibility'),collision=await store.createThread(workspaceId,'collision'),healthy=await store.createThread(workspaceId,'healthy');
+  const bad1=await mk(old.id,30000),bad2=await mk(pending.id,20000),bad3=await mk(collision.id,15000),good=await mk(healthy.id,10000);
+  await store.transaction(async c=>{const at=(await c.query('SELECT next_at FROM pg_schedule_definitions WHERE id=$1',[bad3])).rows[0].next_at;await seedHistoricalCompat(c,collision.id,'schedule:'+bad3+':'+at.toISOString());});
   await store.transaction(async c=>{await c.query("UPDATE threads SET agent_type='hermes' WHERE id IN ($1,$2)",[old.id,pending.id]);});
   await assert.rejects(mk(old.id,5000),/native runtime/i);
   await port.admitMessage({submission:{threadId:pending.id,requestId:'compat-schedule-fixture',operationKind:'message',runtimeType:'hermes',payload:{input:'fixture'}},content:'fixture'});
   await store.transaction(async c=>{await c.query("UPDATE threads SET agent_type='pi-durable' WHERE id=$1",[pending.id]);});
   await assert.rejects(mk(pending.id,5000),/compatibility receipt/);
-  assert.equal(await schedules.activateDue(workspaceId,boundary),undefined);assert.equal(await schedules.activateDue(workspaceId,boundary),undefined);
-  const defs=await schedules.list(workspaceId);assert.match(defs.find(d=>d.id===bad1)!.blockedReason!,/native runtime/i);assert.match(defs.find(d=>d.id===bad2)!.blockedReason!,/compatibility receipt/i);
+  assert.equal(await schedules.activateDue(workspaceId,boundary),undefined);assert.equal(await schedules.activateDue(workspaceId,boundary),undefined);assert.equal(await schedules.activateDue(workspaceId,boundary),undefined);
+  const defs=await schedules.list(workspaceId);assert.match(defs.find(d=>d.id===bad1)!.blockedReason!,/native runtime/i);assert.match(defs.find(d=>d.id===bad2)!.blockedReason!,/compatibility receipt/i);assert.match(defs.find(d=>d.id===bad3)!.blockedReason!,/request identity/i);
   const fired=await schedules.activateDue(workspaceId,boundary);assert.equal(fired?.definition_id,good);assert.ok(fired?.submission_id);
  }finally{await port.close();await store.close();}
 });
@@ -78,14 +79,38 @@ test('runtime ownership and compatibility-fenced monitor events defer without st
  const store=await PgExecutionStore.open(file!),port=await PgAcpMessageAdmissionPort.open(file!);let identity:PgIdentityStore|undefined;
  try{identity=await PgIdentityStore.open(store,keyFile);const workspaceId='compat-monitor-'+randomUUID(),providerId='fixture-'+randomUUID();await identity.putProvider({id:providerId,name:'fixture',baseUrl:'http://127.0.0.1:9/v1',model:'mock',apiKey:'fixture'},0);await identity.createWorkspace({workspaceId,displayName:workspaceId,workDir,providerId,providerRevision:1,allowRead:true});
  const boundary=(await store.transaction(async c=>(await c.query('SELECT boundary FROM runtime_config WHERE workspace_id=$1',[workspaceId])).rows[0].boundary,'snapshot')) as string;
- const monitors=new PgEventMonitorStore(store,workspaceId);const old=await store.createThread(workspaceId,'old'),pending=await store.createThread(workspaceId,'compatibility'),healthy=await store.createThread(workspaceId,'healthy');
+ const monitors=new PgEventMonitorStore(store,workspaceId);const old=await store.createThread(workspaceId,'old'),pending=await store.createThread(workspaceId,'compatibility'),collision=await store.createThread(workspaceId,'collision'),healthy=await store.createThread(workspaceId,'healthy');
  const mk=(threadId:string,sourceId:string)=>monitors.create({id:'monitor-'+randomUUID(),threadId,sourceId,expectedKind:'fixture',title:'fixture',prompt:'fixture',enabled:true,maxAgeMs:12000});
- const o=await mk(old.id,'old'),p=await mk(pending.id,'pending'),h=await mk(healthy.id,'healthy');const event=(eventId:string)=>({eventId,kind:'fixture',occurredAt:new Date().toISOString()});
- await monitors.ingest('old',event('old-event'));await monitors.ingest('pending',event('pending-event'));await monitors.ingest('healthy',event('healthy-event'));
+ const o=await mk(old.id,'old'),p=await mk(pending.id,'pending'),x=await mk(collision.id,'collision'),h=await mk(healthy.id,'healthy');const event=(eventId:string)=>({eventId,kind:'fixture',occurredAt:new Date().toISOString()});
+ await monitors.ingest('old',event('old-event'));await monitors.ingest('pending',event('pending-event'));await monitors.ingest('collision',event('collision-event'));await monitors.ingest('healthy',event('healthy-event'));
  await store.transaction(async c=>{await c.query("UPDATE threads SET agent_type='hermes' WHERE id IN ($1,$2)",[old.id,pending.id]);});
  await port.admitMessage({submission:{threadId:pending.id,requestId:'compat-monitor-fixture',operationKind:'message',runtimeType:'hermes',payload:{input:'fixture'}},content:'fixture'});
  await store.transaction(async c=>{await c.query("UPDATE threads SET agent_type='pi-durable' WHERE id=$1",[pending.id]);});await assert.rejects(mk(pending.id,'blocked'),/compatibility receipt/);
- const results=[];for(let i=0;i<3;i++)results.push(await monitors.activateDue(boundary));
- assert.match(results.find(r=>r?.monitorId===o.id)!.deferredReason!,/native-runtime/);assert.match(results.find(r=>r?.monitorId===p.id)!.deferredReason!,/compatibility-receipt/);assert.equal(results.find(r=>r?.monitorId===h.id)?.decision,'triggered');
+ await store.transaction(async c=>{const key=(await c.query('SELECT request_key FROM automation_monitor_runs WHERE monitor_id=$1',[x.id])).rows[0].request_key;await seedHistoricalCompat(c,collision.id,key);});
+ const results=[];for(let i=0;i<4;i++)results.push(await monitors.activateDue(boundary));
+ assert.match(results.find(r=>r?.monitorId===o.id)!.deferredReason!,/native-runtime/);assert.match(results.find(r=>r?.monitorId===p.id)!.deferredReason!,/compatibility-receipt/);assert.match(results.find(r=>r?.monitorId===x.id)!.deferredReason!,/request-identity/);assert.equal(results.find(r=>r?.monitorId===h.id)?.decision,'triggered');
  }finally{identity?.close();await port.close();await store.close();rmSync(root,{recursive:true,force:true});}
 });
+
+test('terminal request keys remain reserved across compatibility/native runtime ownership changes',{skip:!file},async()=>{
+ const store=await PgExecutionStore.open(file!),port=await PgAcpMessageAdmissionPort.open(file!);
+ try{
+  const {input,threadId}=await fixture(store),boundary='a'.repeat(64);
+  const compat=(await port.admitMessage(input)).submission,cc=await port.claimPending(compat.id);assert.ok(cc);
+  await port.finishSuccessful(cc,'old final');
+  assert.equal((await port.admitMessage(input)).deduplicated,true);
+  await store.transaction(async c=>{await c.query("UPDATE threads SET agent_type='pi-durable' WHERE id=$1",[threadId]);});
+  await assert.rejects(store.admit({threadId,requestId:input.submission.requestId,prompt:'fixture',boundaryFingerprint:boundary}),/other runtime receipt|request identity/i);
+  const native=(await store.admit({threadId,requestId:'native-new',prompt:'native',boundaryFingerprint:boundary})).submission,nc=await store.claim(native.id);assert.ok(nc);
+  await store.complete(nc,'new final');
+  assert.equal((await store.admit({threadId,requestId:'native-new',prompt:'native',boundaryFingerprint:boundary})).deduplicated,true);
+  await store.transaction(async c=>{await c.query("UPDATE threads SET agent_type='hermes' WHERE id=$1",[threadId]);});
+  await assert.rejects(port.admitMessage({...input,submission:{...input.submission,requestId:'native-new'}}),/other runtime receipt|request identity/i);
+  assert.equal((await port.admitMessage({...input,submission:{...input.submission,requestId:'compat-new'}})).deduplicated,false);
+ }finally{await port.close();await store.close();}
+});
+async function seedHistoricalCompat(c:import('pg').PoolClient,threadId:string,requestKey:string){
+ const id=randomUUID(),ts=new Date().toISOString();
+ await c.query("INSERT INTO messages(id,thread_id,role,content,timestamp,kind,seq) VALUES($1,$2,'user','fixture',$3,'final',0)",[id,threadId,ts]);
+ await c.query("INSERT INTO compat_submissions(id,thread_id,request_id,operation_kind,runtime_type,run_id,message_id,digest,payload_json,status,created_at,updated_at) VALUES($1,$2,$3,'message','hermes',$4,$5,'fixture','{}','completed',$6,$6)",[randomUUID(),threadId,requestKey,randomUUID(),id,ts]);
+}

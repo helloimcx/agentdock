@@ -64,7 +64,10 @@ async function verifyMessageTask(c:PoolClient,row:Fact,action:boolean){
   const message=(await c.query('SELECT role FROM messages WHERE id=$1 AND thread_id=$2',[row.message_id,row.thread_id])).rows[0];
   if(!message||message.role!=='user')throw new ReceiptError('Historical receipt user message mismatch.');
  }
- if(row.task_id&&!(await c.query('SELECT 1 FROM agent_tasks WHERE id=$1 AND thread_id=$2 AND run_id=$3',[row.task_id,row.thread_id,row.run_id])).rowCount)throw new ReceiptError('Historical receipt Task reference mismatch.');
+ if(row.task_id){
+  const task=(await c.query('SELECT runtime_id FROM agent_tasks WHERE id=$1 AND thread_id=$2 AND run_id=$3',[row.task_id,row.thread_id,row.run_id])).rows[0];
+  if(!task||(!action&&task.runtime_id!==row.runtime_type))throw new ReceiptError('Historical receipt Task reference or runtime mismatch.');
+ }
 }
 async function verifyReference(c:PoolClient,row:Fact){
  if(!inert.has(String(row.status))||!['message','action'].includes(String(row.operation_kind))||row.runtime_type==='pi-durable')throw new ReceiptError('Nonhistorical compatibility receipt cannot be imported.');

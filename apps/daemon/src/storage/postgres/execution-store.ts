@@ -21,7 +21,7 @@ import { scheduleDeliveryForRun } from './schedule-store.js';
 import { enqueueDelivery, projectDelivery } from './delivery-store.js';
 import { expireRunApprovals, projectApproval } from './approval-store.js';
 import type { DeliveryIntent, ThreadMessage } from '@cc/superai-contracts';
-import { compatibilityLedgerExists, hasUnresolvedCompatibility } from './native-admission-boundary.js';
+import { compatibilityLedgerExists, compatibilityRequestExists, hasUnresolvedCompatibility } from './native-admission-boundary.js';
 export interface PgAdmissionInput {
   threadId: string;
   requestId: string;
@@ -306,6 +306,7 @@ export class PgExecutionStore {
     validateAdmission(input);
     const th = await this.lockNativeThread(c, input.threadId);
     if (await hasUnresolvedCompatibility(c,input.threadId)) throw Error('Unresolved compatibility receipt blocks native execution.');
+    if(await compatibilityRequestExists(c,input.threadId,'message',input.requestId))throw Error('Request identity is reserved by other runtime receipt; explicit reconciliation required.');
     const digest = createHash('sha256')
       .update(canonicalSubmissionJson({ input: input.prompt }))
       .digest('hex');

@@ -127,3 +127,10 @@ INSERT INTO shadow_execution_fixture.thread_submissions VALUES
 ('receipt-unknown','thread-a','request-unknown','message','hermes','uncertain','m0','task-uncertain','fixture-unknown','{"input":"original"}','unknown',NULL,'unresolved','2027-01-01','2027-01-02'),
 ('receipt-action','thread-a','request-action','action','claudecode','synthetic-action-run',NULL,NULL,'fixture-action','{"targetRunId":"completed"}','completed','{"ok":true}',NULL,'2027-01-01','2027-01-02');
 GRANT SELECT ON shadow_execution_fixture.thread_submissions TO fixture_shadow_reader;
+CREATE SCHEMA shadow_execution_bad_receipt_fixture;
+REVOKE ALL ON SCHEMA shadow_execution_bad_receipt_fixture FROM PUBLIC;
+CREATE TABLE shadow_execution_bad_receipt_fixture.thread_submissions (LIKE shadow_execution_fixture.thread_submissions INCLUDING ALL);
+INSERT INTO shadow_execution_bad_receipt_fixture.thread_submissions SELECT * FROM shadow_execution_fixture.thread_submissions;
+UPDATE shadow_execution_bad_receipt_fixture.thread_submissions SET runtime_type=convert_to('hermes','UTF8') WHERE id=convert_to('receipt-complete','UTF8');
+GRANT USAGE ON SCHEMA shadow_execution_bad_receipt_fixture TO fixture_shadow_reader;
+GRANT SELECT ON shadow_execution_bad_receipt_fixture.thread_submissions TO fixture_shadow_reader;

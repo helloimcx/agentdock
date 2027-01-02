@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync,readFileSync,writeFileSync,rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { PgExecutionStore } from '../../apps/daemon/src/storage/postgres/execution-store.js';
 import { importNormalizedLegacyHistory } from '../../apps/daemon/src/storage/postgres/normalized-legacy-history-import.js';
 import { importNormalizedLegacyReceipts } from '../../apps/daemon/src/storage/postgres/normalized-legacy-receipts-import.js';
@@ -57,6 +60,13 @@ test('normalized execution imports terminal facts and accounts for unresolved or
   await assert.rejects(importNormalizedLegacyReceipts(execution!,target!,{...receiptLineage,receiptFactsSha256:'b'.repeat(64)}),/digest mismatch/i);
   await assert.rejects(importNormalizedLegacyReceipts(execution!,target!,{...receiptLineage,acceptedExecutionSha256:'b'.repeat(64)}),/lineage mismatch/i);
   await store.transaction(async c=>{assert.equal((await c.query("SELECT to_regclass('compat_submissions') AS ledger")).rows[0].ledger,null);});
+  const scratch=mkdtempSync(join(tmpdir(),'receipt-source-fixture-'));
+  try{
+   const mismatch=join(scratch,'mismatch.json');
+   writeFileSync(mismatch,JSON.stringify({...JSON.parse(readFileSync(execution!,'utf8')),schema:'shadow_execution_bad_receipt_fixture'}),{mode:0o600});
+   await assert.rejects(importNormalizedLegacyReceipts(mismatch,target!,{...receiptLineage,receiptFactsSha256:'d31dfc10daa57a62d5c2c12b496981fe2732de205fbafb9589082be4c1a913ee'}),/Task reference or runtime mismatch/);
+   await store.transaction(async c=>{assert.equal((await c.query("SELECT to_regclass('compat_submissions') AS ledger")).rows[0].ledger,null);});
+  }finally{rmSync(scratch,{recursive:true,force:true});}
   const receipts=await importNormalizedLegacyReceipts(execution!,target!,receiptLineage);
   assert.equal(receipts.count,3);assert.equal(receipts.unknown,1);assert.equal(receipts.actions,1);
   assert.equal(receipts.sourceDigest,receipts.targetDigest);

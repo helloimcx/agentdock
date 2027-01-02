@@ -6,6 +6,7 @@ import { normalizeMessageContent } from '../../thread/workspace-thread-mappers.j
 import type { AdmissionCommitted, ThreadMessageAdmissionInput, ThreadMessageAdmissionPort } from '../thread-message-admission-port.js';
 import { PgExecutionStore } from './execution-store.js';
 import { readCorePgConfig } from './core-config.js';
+import { nativeRequestExists } from './native-admission-boundary.js';
 
 // Separate compatibility receipt ledger shares the execution relations; native Pi dispatch never reads it.
 export const COMPAT_ADMISSION_V1_DDL=`CREATE TABLE compat_admission_meta(id integer PRIMARY KEY CHECK(id=1),version integer NOT NULL);
@@ -155,6 +156,7 @@ export class PgAcpMessageAdmissionPort implements ThreadMessageAdmissionPort {
   const {requestId,payload,digest}=intent(input),d=input.submission;
   const committed=await this.store.transaction(async c=>{
    await lockCompatibleThread(c,input);
+   if(await nativeRequestExists(c,d.threadId,d.operationKind,requestId))throw Error('Request identity is reserved by other runtime receipt; explicit reconciliation required.');
    const prior=await c.query<CompatRow>('SELECT * FROM compat_submissions WHERE thread_id=$1 AND operation_kind=$2 AND request_id=$3',[d.threadId,d.operationKind,requestId]);
    if(prior.rows[0]) {if(prior.rows[0].digest!==digest)throw new SubmissionConflictError();return {submission:project(prior.rows[0]),deduplicated:true};}
    const ts=new Date().toISOString(),runId=`run:${d.threadId}:${randomUUID()}:${Date.now()}`,id=`submission:${randomUUID()}`;
