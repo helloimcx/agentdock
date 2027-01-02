@@ -3,16 +3,19 @@ import { json, readJsonBody } from '../server-helpers.js';
 import type { WorkspaceRouter } from '../../router/workspace-router.js';
 import { validateBody } from '../request-validation.js';
 
-export function registerThreadHandlers(
+type ThreadMessageRoutes = Pick<WorkspaceRouter, 'listThreads' | 'createThread' | 'getThread' | 'sendThreadMessage'>;
+
+export function registerThreadMessageHandlers(
   map: Map<string, RouteHandler>,
-  workspaceRouter: WorkspaceRouter,
+  workspaceRouter: ThreadMessageRoutes,
+  maxBodyBytes?: number,
 ) {
   map.set('threads.list', async (_route, _req, res, url) => {
     const workspaceId = String(url.searchParams.get('workspace_id') || '');
     json(res, 200, { threads: workspaceId ? await workspaceRouter.listThreads(workspaceId) : [] });
   });
   map.set('threads.create', async (_route, req, res) => {
-    const body = validateBody<{ workspaceId: string; title?: string }>(await readJsonBody(req), {
+    const body = validateBody<{ workspaceId: string; title?: string }>(await readJsonBody(req, maxBodyBytes), {
       workspaceId: { kind: 'string', required: true },
       title: 'string',
     });
@@ -28,6 +31,14 @@ export function registerThreadHandlers(
     const beforeSeq = Number.isFinite(parsedBeforeSeq) && (parsedBeforeSeq as number) >= 0 ? parsedBeforeSeq : undefined;
     json(res, 200, await workspaceRouter.getThread(threadId, { limit, beforeSeq }), true, undefined, req);
   });
+  map.set('thread.messages.send', async (route, req, res) => {
+    const body = validateBody<{ content: string; requestId?: string }>(await readJsonBody(req, maxBodyBytes), { content: { kind: 'string', required: true }, requestId: 'string' });
+    json(res, 200, await workspaceRouter.sendThreadMessage((route as { threadId: string }).threadId, body.content, { requestId: body.requestId }));
+  });
+}
+
+export function registerThreadHandlers(map: Map<string, RouteHandler>, workspaceRouter: WorkspaceRouter) {
+  registerThreadMessageHandlers(map, workspaceRouter);
   map.set('thread.update-knowledge-bases', async (route, req, res) => {
     const body = validateBody<{ knowledgeBaseIds: string[] }>(await readJsonBody(req), {
       knowledgeBaseIds: { kind: 'array', required: true, elementKind: 'string' },
@@ -44,10 +55,6 @@ export function registerThreadHandlers(
   });
   map.set('thread.delete', async (route, _req, res) => {
     json(res, 200, await workspaceRouter.deleteThread((route as { threadId: string }).threadId));
-  });
-  map.set('thread.messages.send', async (route, req, res) => {
-    const body = validateBody<{ content: string; requestId?: string }>(await readJsonBody(req), { content: { kind: 'string', required: true }, requestId: 'string' });
-    json(res, 200, await workspaceRouter.sendThreadMessage((route as { threadId: string }).threadId, body.content, { requestId: body.requestId }));
   });
   map.set('thread.actions.send', async (route, req, res) => {
     const body = validateBody<{ content: string; requestId?: string; expectedRunId?: string; expectedApprovalId?: string }>(await readJsonBody(req), {

@@ -21,11 +21,25 @@ export interface PgSubmission {
   status: string;
   prompt: string;
   boundaryFingerprint: string;
+  error?: string;
 }
 export interface PgClaim {
   submission: PgSubmission;
   token: string;
   epoch: string;
+}
+export interface PgThreadRow {
+  id: string;
+  workspace_id: string;
+  title: string;
+  bridge_session_key: string;
+  agent_type: string;
+  agent_mode: string;
+  created_at: string;
+  updated_at: string;
+  history_count: number;
+  excerpt: string;
+  run_id?: string;
 }
 export interface PgMessage {
   id: string;
@@ -33,6 +47,7 @@ export interface PgMessage {
   role: string;
   content: string;
   kind: string;
+  timestamp: string;
   seq: string;
 }
 interface SubmissionRow {
@@ -47,6 +62,7 @@ interface SubmissionRow {
   payload_json: string;
   claim_epoch: string;
   claim_token: string | null;
+  error: string | null;
   valid?: boolean;
   expired?: boolean;
 }
@@ -65,6 +81,7 @@ function submission(row: SubmissionRow): PgSubmission {
     status: row.status,
     prompt: p.input,
     boundaryFingerprint: p.boundaryFingerprint,
+    error: row.error ?? undefined,
   };
 }
 function fingerprintValid(x: string) {
@@ -239,7 +256,10 @@ export class PgExecutionStore {
           msg.id,
           taskId,
           digest,
-          JSON.stringify({ input: input.prompt, boundaryFingerprint: input.boundaryFingerprint }),
+          JSON.stringify({
+            input: input.prompt,
+            boundaryFingerprint: input.boundaryFingerprint,
+          }),
           ts,
         ],
       );
@@ -263,7 +283,7 @@ export class PgExecutionStore {
       const current = await this.byId(c, id);
       if (current.status !== 'pending') return undefined;
       const blocker = await c.query(
-        "SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND (status IN ('dispatching','running') OR (status='pending' AND admission_seq < (SELECT admission_seq FROM thread_submissions WHERE id=$2))) LIMIT 1",
+        "SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND (status IN ('dispatching','running','unknown') OR (status='pending' AND admission_seq < (SELECT admission_seq FROM thread_submissions WHERE id=$2))) LIMIT 1",
         [current.thread_id, id],
       );
       if (blocker.rowCount) return undefined;
@@ -280,7 +300,11 @@ export class PgExecutionStore {
         [current.task_id, ts],
       );
       await this.bump(c, current.thread_id);
-      return { submission: submission(r.rows[0]), token, epoch: r.rows[0].claim_epoch };
+      return {
+        submission: submission(r.rows[0]),
+        token,
+        epoch: r.rows[0].claim_epoch,
+      };
     });
   }
   private checkClaim(row: SubmissionRow, claim: PgClaim) {
@@ -413,6 +437,37 @@ export class PgExecutionStore {
       return true;
     });
   }
+  async listThreads(workspaceId: string) {
+    return (
+      await this.pool.query<PgThreadRow>(
+        `SELECT t.*, (SELECT r.id FROM runs r WHERE r.thread_id=t.id AND r.status IN ('queued','running','awaiting_input') ORDER BY r.updated_at DESC,r.id DESC LIMIT 1) AS run_id
+       FROM threads t WHERE workspace_id=$1 ORDER BY updated_at DESC,id DESC`,
+        [workspaceId],
+      )
+    ).rows;
+  }
+  async ownsThread(threadId: string, workspaceId: string) {
+    return Boolean(
+      (
+        await this.pool.query('SELECT 1 FROM threads WHERE id=$1 AND workspace_id=$2', [
+          threadId,
+          workspaceId,
+        ])
+      ).rowCount,
+    );
+  }
+  /** PG is the queue; never dispatch an intent behind an active, unknown or earlier queued predecessor. */
+  async nextPending(workspaceId: string, boundaryFingerprint: string): Promise<PgSubmission | undefined> {
+    const result = await this.pool.query<SubmissionRow>(
+      `SELECT s.* FROM thread_submissions s JOIN threads t ON t.id=s.thread_id
+       WHERE t.workspace_id=$1 AND s.status='pending' AND s.payload_json::jsonb->>'boundaryFingerprint'=$2
+       AND NOT EXISTS (SELECT 1 FROM thread_submissions p WHERE p.thread_id=s.thread_id
+        AND (p.status IN ('running','dispatching','unknown') OR (p.status='pending' AND p.admission_seq<s.admission_seq)))
+       ORDER BY s.admission_seq LIMIT 1`,
+      [workspaceId, boundaryFingerprint],
+    );
+    return result.rows[0] ? submission(result.rows[0]) : undefined;
+  }
   async finalByRun(runId: string) {
     return (
       await this.pool.query<{
@@ -430,7 +485,7 @@ export class PgExecutionStore {
     )
       throw Error('Invalid history window.');
     return this.transaction(async (c) => {
-      const t = await c.query('SELECT * FROM threads WHERE id=$1', [threadId]);
+      const t = await c.query<PgThreadRow>('SELECT * FROM threads WHERE id=$1', [threadId]);
       if (!t.rows[0]) throw Error('Thread not found.');
       const messages = (
         await c.query<PgMessage>(

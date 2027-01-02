@@ -82,7 +82,10 @@ export class PgPiExecutionPilot {
       postgresConfigFile: options.durableFile,
       onWriteRequest: (request) => {
         void host
-          .resolveWrite(request.requestId, { ok: false, error: 'File writes are not enabled in this pilot.' })
+          .resolveWrite(request.requestId, {
+            ok: false,
+            error: 'File writes are not enabled in this pilot.',
+          })
           .catch(() => {});
       },
       onView: (view) => {
@@ -108,7 +111,7 @@ export class PgPiExecutionPilot {
   async createThread(workspaceId: string, title: string) {
     return this.store.createThread(workspaceId, title);
   }
-  private async validateConfig(threadId: string, config: DurableConfig) {
+  async validateRuntimeBoundary(config: DurableConfig) {
     if (
       config.agentType !== 'pi-durable' ||
       config.sandbox?.enabled ||
@@ -116,12 +119,15 @@ export class PgPiExecutionPilot {
       config.mcpServers?.some((s) => s.enabled !== false)
     )
       throw Error('Business PG pilot permits text/read only native execution.');
-    const snapshot = await this.store.snapshot(threadId, 1);
-    if (snapshot.thread.workspace_id !== config.workspaceId) throw Error('Workspace binding mismatch.');
     const workspace = await realpath(config.workDir);
     for (const file of [this.options.coreFile, this.options.durableFile])
       if (contains(workspace, await realpath(file)))
         throw Error('Database configuration must be outside the workspace.');
+  }
+  private async validateConfig(threadId: string, config: DurableConfig) {
+    await this.validateRuntimeBoundary(config);
+    const snapshot = await this.store.snapshot(threadId, 1);
+    if (snapshot.thread.workspace_id !== config.workspaceId) throw Error('Workspace binding mismatch.');
   }
   /** Explicit only after open() has acquired the original durable schema owner lock, before this instance starts execution. */
   async recoverExpired(submissionId: string, threadId: string, config: DurableConfig) {
@@ -129,14 +135,17 @@ export class PgPiExecutionPilot {
     await this.validateConfig(threadId, config);
     return this.store.requeueExpiredDurable(submissionId, pilotBoundary(config), threadId);
   }
-  async run(threadId: string, requestId: string, prompt: string, config: DurableConfig) {
+  async admit(threadId: string, requestId: string, prompt: string, config: DurableConfig) {
     await this.validateConfig(threadId, config);
-    const admitted = await this.store.admit({
+    return this.store.admit({
       threadId,
       requestId,
       prompt,
       boundaryFingerprint: pilotBoundary(config),
     });
+  }
+  async run(threadId: string, requestId: string, prompt: string, config: DurableConfig) {
+    const admitted = await this.admit(threadId, requestId, prompt, config);
     if (admitted.submission.status === 'completed')
       return {
         submissionId: admitted.submission.id,
