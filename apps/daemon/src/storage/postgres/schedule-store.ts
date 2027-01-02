@@ -100,6 +100,9 @@ function validateBehavior(d: AutomationCreateInput) {
     d.action.retrospectiveDelayHours
   )
     throw Error('Unsupported automation workflow.');
+  validateDeliveryPolicy(d);
+}
+function validateDeliveryPolicy(d: AutomationCreateInput) {
   if (
     d.delivery.platform !== 'local' ||
     !d.delivery.route.channelId ||
