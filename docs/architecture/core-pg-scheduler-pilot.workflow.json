@@ -1,0 +1,314 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Core PG 定时任务：触发、执行与本地回执闭环",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/architecture/core-pg-scheduler-pilot.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "5cd285cee6fe051f44e9cf54a49a1f053533de08"
+    }
+  },
+  "lanes": [
+    {
+      "id": "scheduler",
+      "label": "Core PG 调度事务（显式启用）"
+    },
+    {
+      "id": "execution",
+      "label": "Core / Pi Durable 原生执行"
+    },
+    {
+      "id": "delivery",
+      "label": "本地投递与只读 HTTP 视图"
+    },
+    {
+      "id": "skip",
+      "label": "跳过 / 不确定（不自动重放）",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "definition",
+    "lock",
+    "slot",
+    "claim",
+    "final",
+    "deliver",
+    "receipt"
+  ],
+  "nodes": [
+    {
+      "id": "definition",
+      "lane": "scheduler",
+      "col": 0,
+      "type": "database",
+      "label": "定时定义",
+      "sublabel": "once / interval / cron",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
+          "line": 218,
+          "end_line": 259
+        }
+      ]
+    },
+    {
+      "id": "lock",
+      "lane": "scheduler",
+      "col": 1,
+      "type": "security",
+      "label": "到期锁 / 合并补跑",
+      "sublabel": "PG clock · SKIP LOCKED",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
+          "line": 260,
+          "end_line": 273
+        },
+        {
+          "path": "apps/daemon/src/automation/automation-trigger-engine.ts",
+          "line": 16,
+          "end_line": 97
+        }
+      ]
+    },
+    {
+      "id": "slot",
+      "lane": "scheduler",
+      "col": 2,
+      "type": "database",
+      "label": "Slot + Owner",
+      "sublabel": "游标和 Core 准入同事务",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
+          "line": 274,
+          "end_line": 307
+        }
+      ]
+    },
+    {
+      "id": "claim",
+      "lane": "execution",
+      "col": 3,
+      "type": "security",
+      "label": "FIFO Claim",
+      "sublabel": "原生 Pi 执行",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/execution-store.ts",
+          "line": 478,
+          "end_line": 498
+        },
+        {
+          "path": "apps/daemon/src/storage/postgres/pi-execution-pilot.ts",
+          "line": 147,
+          "end_line": 197
+        }
+      ]
+    },
+    {
+      "id": "final",
+      "lane": "execution",
+      "col": 4,
+      "type": "database",
+      "label": "Final + Outbox",
+      "sublabel": "Owner 绑定 · 原子提交",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/execution-store.ts",
+          "line": 357,
+          "end_line": 407
+        },
+        {
+          "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
+          "line": 149,
+          "end_line": 169
+        }
+      ]
+    },
+    {
+      "id": "deliver",
+      "lane": "delivery",
+      "col": 4,
+      "type": "backend",
+      "label": "本地投递",
+      "sublabel": "无真实 Channel",
+      "sources": [
+        {
+          "path": "apps/daemon/src/runtime/pg-schedule-worker.ts",
+          "line": 23,
+          "end_line": 28
+        }
+      ]
+    },
+    {
+      "id": "receipt",
+      "lane": "delivery",
+      "col": 5,
+      "type": "database",
+      "label": "执行 / 投递视图",
+      "sublabel": "独立各域 ID",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
+          "line": 170,
+          "end_line": 217
+        },
+        {
+          "path": "apps/daemon/src/runtime/pg-schedule-routes.ts",
+          "line": 5,
+          "end_line": 39
+        }
+      ]
+    },
+    {
+      "id": "skip",
+      "lane": "skip",
+      "col": 2,
+      "type": "security",
+      "label": "跳过触发",
+      "sublabel": "运行中 / 冷却 / unknown",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
+          "line": 135,
+          "end_line": 148
+        },
+        {
+          "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
+          "line": 260,
+          "end_line": 289
+        }
+      ]
+    },
+    {
+      "id": "audit",
+      "lane": "skip",
+      "col": 3,
+      "type": "database",
+      "label": "跳过记录",
+      "sublabel": "游标推进 · 不创建 Run",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
+          "line": 274,
+          "end_line": 289
+        }
+      ]
+    },
+    {
+      "id": "unknown",
+      "lane": "skip",
+      "col": 5,
+      "type": "security",
+      "label": "未知执行或回执",
+      "sublabel": "显式核对才恢复",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/execution-store.ts",
+          "line": 412,
+          "end_line": 448
+        },
+        {
+          "path": "apps/daemon/src/storage/postgres/delivery-store.ts",
+          "line": 219,
+          "end_line": 246
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "definition",
+      "to": "lock",
+      "label": "到期",
+      "role": "main"
+    },
+    {
+      "from": "lock",
+      "to": "slot",
+      "label": "可触发",
+      "role": "main"
+    },
+    {
+      "from": "slot",
+      "to": "claim",
+      "label": "持久队列",
+      "role": "main"
+    },
+    {
+      "from": "claim",
+      "to": "final",
+      "label": "持久结果",
+      "role": "main"
+    },
+    {
+      "from": "final",
+      "to": "deliver",
+      "label": "待投递",
+      "role": "main"
+    },
+    {
+      "from": "deliver",
+      "to": "receipt",
+      "label": "本地确认",
+      "role": "main"
+    },
+    {
+      "from": "lock",
+      "to": "skip",
+      "label": "并发 / 冷却",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "from": "skip",
+      "to": "audit",
+      "label": "只留评估",
+      "role": "branch"
+    },
+    {
+      "from": "claim",
+      "to": "unknown",
+      "label": "未知结果",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "from": "deliver",
+      "to": "unknown",
+      "label": "回执失效",
+      "role": "error",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "启动与恢复",
+      "items": [
+        "PG v2→v3 事务升级。重启读取持久游标，漏过的周期只合并到最近一次；一次性任务不重跑。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "一致性与边界",
+      "items": [
+        "Slot、独立 Owner、Core Run 与目的地同事务；运行中/unknown 跳过，最终结果及 Outbox 原子提交。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "生产未切换",
+      "items": [
+        "试验仅支持 always + same-thread + local；HTTP 仅查询，默认关闭调度。实际飞书、脚本、外部事件尚未启用。"
+      ]
+    }
+  ]
+}
