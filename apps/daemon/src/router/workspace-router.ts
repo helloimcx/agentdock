@@ -22,6 +22,7 @@ import type {
   WorkspaceSecuritySettings,
   WorkspaceSecuritySettingsUpdateInput,
   DesktopProjectConfig,
+  DesktopConnectConfig,
   DesktopMemoryProvider,
   DesktopStandardsOptions,
   ThreadDetail,
@@ -43,7 +44,7 @@ import { decodeThreadId } from '../thread/workspace-thread-id.js';
 import { classifyCommandRisk } from '../security/command-risk.js';
 import type { ProbeCollector, WorkspaceRoute, WorkspaceRouterOptions, WorkspaceThreadMessageOptions } from './workspace-router-types.js';
 import { isLocalCoreNativeAcpProject, normalizePlatformTypes, toLocalCoreProjectConfig } from './workspace-route-config.js';
-import { projectWorkspaceId } from '../runtime/workspace-project-registry.js';
+import { projectWorkspaceId,withWorkspaceStandards } from '../runtime/workspace-project-registry.js';
 import { composeAgentMessage } from '../thread/agent-message-policy.js';
 import { composeButlerMessage } from '../thread/butler-message-policy.js';
 import { ManagedSkillCatalog } from '../runtime/managed-skill-catalog.js';
@@ -122,6 +123,7 @@ export class WorkspaceRouter {
         },
       },
       getAgentTypes: () => this.options.getCapabilities().snapshot.agents.map((agent) => agent.agentType),
+      getWorkspaceDefaultProviderId: (workspaceId)=>this.getWorkspaceDefaultProviderId(workspaceId),
       log: options.log,
     });
     setImmediate(() => {
@@ -182,12 +184,22 @@ export class WorkspaceRouter {
     return [...workspaceMap.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  private readRuntimeConfiguration() {
+    return this.options.configurationAuthority?.read()??this.options.readRuntimeConfig();
+  }
+
   async listWorkspaceRegistry(): Promise<WorkspaceRegistryEntry[]> {
-    return this.store.listWorkspaceRegistry();
+    return this.options.configurationAuthority?.listRegistry()??this.store.listWorkspaceRegistry();
+  }
+
+  private async findWorkspaceRegistryEntry(workspaceId:string){
+    return this.options.configurationAuthority
+      ? (await this.options.configurationAuthority.listRegistry()).find(w=>w.workspaceId===workspaceId)
+      : this.store.getWorkspaceRegistryEntry(workspaceId);
   }
 
   async getWorkspaceRegistryEntry(workspaceId: string): Promise<WorkspaceRegistryEntry> {
-    const workspace = this.store.getWorkspaceRegistryEntry(workspaceId);
+    const workspace = await this.findWorkspaceRegistryEntry(workspaceId);
     if (!workspace) {
       throw new Error(`Workspace not found: ${workspaceId}`);
     }
@@ -229,7 +241,7 @@ export class WorkspaceRouter {
       return buildArtifactMetadataContent(task, artifact);
     }
 
-    const workspace = this.store.getWorkspaceRegistryEntry(task.workspaceId);
+    const workspace = await this.findWorkspaceRegistryEntry(task.workspaceId);
     const userDataPath = (this.store as { userDataPath?: string }).userDataPath;
     const { realPath: realTargetPath, sizeBytes } = resolveArtifactContentPath(
       workspace?.path,
@@ -741,7 +753,7 @@ export class WorkspaceRouter {
   }
 
   private async getWorkspaceRoute(workspaceId: string, agentTypeOverride = '', providerIdOverride = ''): Promise<WorkspaceRoute> {
-    const configState = await this.options.readRuntimeConfig();
+    const configState = await this.readRuntimeConfiguration();
     const projects = this.withWorkspaceIds(
       Array.isArray(configState.config?.projects) ? configState.config.projects : [],
     );
@@ -770,7 +782,7 @@ export class WorkspaceRouter {
   }
 
   async getWorkspaceDefaultProviderId(workspaceId: string): Promise<string> {
-    const configState = await this.options.readRuntimeConfig();
+    const configState = await this.readRuntimeConfiguration();
     const projects = this.withWorkspaceIds(
       Array.isArray(configState.config?.projects) ? configState.config.projects : [],
     );
@@ -779,7 +791,7 @@ export class WorkspaceRouter {
   }
 
   async getWorkspaceProject(workspaceId: string): Promise<DesktopProjectConfig | undefined> {
-    const configState = await this.options.readRuntimeConfig();
+    const configState = await this.readRuntimeConfiguration();
     const projects = this.withWorkspaceIds(
       Array.isArray(configState.config?.projects) ? configState.config.projects : [],
     );
@@ -787,7 +799,7 @@ export class WorkspaceRouter {
   }
 
   async resolveWorkspacePath(workspaceId: string, knownProject?: DesktopProjectConfig): Promise<string | undefined> {
-    const reg = this.store.getWorkspaceRegistryEntry(workspaceId);
+    const reg = await this.findWorkspaceRegistryEntry(workspaceId);
     if (reg?.path) return reg.path;
     const project = knownProject ?? (await this.getWorkspaceProject(workspaceId));
     const workDir = project?.agent?.options?.work_dir;
@@ -795,53 +807,15 @@ export class WorkspaceRouter {
   }
 
   async updateWorkspaceStandards(workspaceId: string, standards: DesktopStandardsOptions): Promise<DesktopStandardsOptions> {
-    const configState = await this.options.readRuntimeConfig();
-    const currentProjects = Array.isArray(configState.config?.projects) ? configState.config.projects : [];
-    const existing = currentProjects.find((project) => (projectWorkspaceId(project) || project.name) === workspaceId);
-    let projects: DesktopProjectConfig[];
-    if (existing) {
-      projects = currentProjects.map((project) => {
-        const pId = projectWorkspaceId(project) || project.name;
-        if (pId === workspaceId) {
-          return {
-            ...project,
-            agent: {
-              ...project.agent,
-              options: {
-                ...project.agent?.options,
-                standards,
-              },
-            },
-          };
-        }
-        return project;
-      });
-    } else {
-      const reg = this.store.getWorkspaceRegistryEntry(workspaceId);
-      if (reg) {
-        const newProject: DesktopProjectConfig = {
-          workspace_id: workspaceId,
-          name: reg.displayName || workspaceId,
-          agent: {
-            type: 'localcore-acp',
-            options: { standards },
-          },
-          platforms: [],
-        };
-        projects = [...currentProjects, newProject];
-      } else {
-        projects = currentProjects;
-      }
-    }
-    this.store.saveRuntimeConfig({
-      ...configState.config,
-      projects,
-    });
+    const registryEntry=await this.findWorkspaceRegistryEntry(workspaceId);
+    const change=(config:DesktopConnectConfig)=>withWorkspaceStandards(config,workspaceId,standards,registryEntry);
+    if(this.options.configurationAuthority)await this.options.configurationAuthority.update(change);
+    else this.store.saveRuntimeConfig(change((await this.readRuntimeConfiguration()).config));
     return standards;
   }
 
   private async listLocalCoreProjects() {
-    const configState = await this.options.readRuntimeConfig();
+    const configState = await this.readRuntimeConfiguration();
     const projects = this.withWorkspaceIds(
       Array.isArray(configState.config?.projects) ? configState.config.projects : [],
     );

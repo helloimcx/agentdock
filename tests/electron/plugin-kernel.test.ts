@@ -883,6 +883,12 @@ test('LocalCoreController accepts injected bootstrap dependencies', async () => 
       },
       listWorkspaceRegistry: () => [],
     } as any,
+    configurationAuthority:{
+      listRegistry:async()=>[],
+      read:async()=>runtimeConfig,
+      save:async(config)=>{runtimeConfig={...runtimeConfig,config,updatedAt:new Date().toISOString()};return runtimeConfig;},
+      update:async(change)=>{runtimeConfig={...runtimeConfig,config:change(runtimeConfig.config),updatedAt:new Date().toISOString()};return runtimeConfig;},
+    },
     agentRuntimes: [],
     channelRuntimes: [channelRuntime, weixinChannelRuntime],
     channelRuntime,

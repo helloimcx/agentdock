@@ -1,5 +1,11 @@
-import type { DesktopProjectConfig } from '@cc/superai-contracts';
-import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
+import { isAbsolute,resolve } from 'node:path';
+import type { DesktopProjectConfig,DesktopConnectConfig,RuntimeConfigState,DesktopStandardsOptions,WorkspaceRegistryEntry,WorkspaceRegistryCreateInput,WorkspaceGitSummary,WorkspaceHealthSummary } from '@cc/superai-contracts';
+
+interface ProjectRegistry {
+  listWorkspaceRegistry(): WorkspaceRegistryEntry[];
+  upsertWorkspaceRegistryEntry(input:WorkspaceRegistryCreateInput & {workspaceId?:string;deviceId:string;git?:WorkspaceGitSummary;health?:WorkspaceHealthSummary}): WorkspaceRegistryEntry;
+  deleteWorkspaceRegistryEntry(workspaceId:string): unknown;
+}
 
 const PROJECT_SOURCE = 'runtime-project';
 
@@ -11,6 +17,11 @@ type ProjectMetadata = {
 
 export function projectWorkspaceId(project: DesktopProjectConfig) {
   return String(project.workspace_id || '').trim();
+}
+
+export function effectiveWorkspaceWorkDir(baseDir:string,project:DesktopProjectConfig){
+  const raw=String(project.agent?.options?.work_dir||'.').trim()||'.';
+  return isAbsolute(raw)?raw:resolve(baseDir,raw);
 }
 
 export function workspacePathFromProject(project: DesktopProjectConfig) {
@@ -26,8 +37,8 @@ export function workspacePathFromProject(project: DesktopProjectConfig) {
  * Assign a stable `workspace_id` to every project, reusing the id previously
  * registered under the same display name when the project does not carry one.
  */
-export function normalizeWorkspaceIds(
-  store: Pick<LocalCoreAcpStore, 'listWorkspaceRegistry'>,
+function normalizeWorkspaceIds(
+  store: Pick<ProjectRegistry, 'listWorkspaceRegistry'>,
   projects: DesktopProjectConfig[],
 ): DesktopProjectConfig[] {
   const existing = store.listWorkspaceRegistry();
@@ -49,8 +60,8 @@ export function normalizeWorkspaceIds(
  * serves the desktop workspace list and workspace path lookups. Projects that
  * are no longer in the config are removed from the registry.
  */
-export function syncWorkspaceRegistry(
-  store: Pick<LocalCoreAcpStore, 'listWorkspaceRegistry' | 'upsertWorkspaceRegistryEntry' | 'deleteWorkspaceRegistryEntry'>,
+function syncWorkspaceRegistry(
+  store: ProjectRegistry,
   projects: DesktopProjectConfig[],
 ): DesktopProjectConfig[] {
   const existing = store.listWorkspaceRegistry();
@@ -84,4 +95,22 @@ export function syncWorkspaceRegistry(
     if (!retainedIds.has(entry.workspaceId)) store.deleteWorkspaceRegistryEntry(entry.workspaceId);
   }
   return normalized;
+}
+
+
+export function persistRuntimeProjects(store:ProjectRegistry,config:DesktopConnectConfig,save:(value:DesktopConnectConfig)=>RuntimeConfigState){
+  const projects=normalizeWorkspaceIds(store,Array.isArray(config.projects)?config.projects:[]);
+  const next=save({...config,projects});
+  syncWorkspaceRegistry(store,next.config.projects||[]);
+  return next;
+}
+
+export function withWorkspaceStandards(config:DesktopConnectConfig,workspaceId:string,standards:DesktopStandardsOptions,registryEntry?:WorkspaceRegistryEntry):DesktopConnectConfig{
+  const current=Array.isArray(config.projects)?config.projects:[];
+  const matches=(project:DesktopProjectConfig)=>(projectWorkspaceId(project)||project.name)===workspaceId;
+  if(current.some(matches)){
+    return {...config,projects:current.map(project=>matches(project)?{...project,agent:{...project.agent,options:{...project.agent?.options,standards}}}:project)};
+  }
+  if(!registryEntry)return {...config,projects:current};
+  return {...config,projects:[...current,{workspace_id:workspaceId,name:registryEntry.displayName||workspaceId,device_id:registryEntry.deviceId,agent:{type:registryEntry.defaultRuntimeId||'localcore-acp',options:{standards,...(registryEntry.path?{work_dir:registryEntry.path}:{})}},platforms:[]}]};
 }

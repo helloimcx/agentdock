@@ -23,6 +23,7 @@ import type {
 import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
 import type { AgentAcpProgressRecord } from '../agents/shared/acp-behavior.js';
 import type { CostService } from '../cost/cost-service.js';
+import type { RuntimeConfigAuthority } from '../storage/runtime-config-authority.js';
 export * from '../acp/store/acp-store-types.js';
 
 export type WorkspaceRouterOptions = {
@@ -31,6 +32,7 @@ export type WorkspaceRouterOptions = {
   cliBinDir?: string;
   localCoreBase?: string;
   readRuntimeConfig: () => Promise<RuntimeConfigState>;
+  configurationAuthority?:RuntimeConfigAuthority;
   getCapabilities: () => LocalCoreCapabilities;
   getAgentRuntimes?: () => AgentRuntime[];
   eventBus: EventBus;

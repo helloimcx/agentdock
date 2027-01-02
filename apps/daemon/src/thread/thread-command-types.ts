@@ -31,7 +31,7 @@ export type ThreadCommandServiceOptions = {
   }) => void;
   listModelProviders?: () => DesktopModelProvider[];
   getModelProvider?: (providerId: string) => DesktopModelProvider | undefined;
-  getWorkspaceDefaultProviderId?: (workspaceId: string) => string;
+  getWorkspaceDefaultProviderId?: (workspaceId: string) => string | Promise<string>;
   getChannelBinding?: (workspaceId: string, chatId: string, platformUserId: string, platform?: string) => { preferred_provider_id?: string | null; preferred_agent_type?: string | null } | undefined;
   setChannelPreferredProvider?: (input: {
     workspaceId: string;
