@@ -21,6 +21,7 @@ import { scheduleDeliveryForRun } from './schedule-store.js';
 import { enqueueDelivery, projectDelivery } from './delivery-store.js';
 import { expireRunApprovals, projectApproval } from './approval-store.js';
 import type { DeliveryIntent, ThreadMessage } from '@cc/superai-contracts';
+import { compatibilityLedgerExists, hasUnresolvedCompatibility } from './native-admission-boundary.js';
 export interface PgAdmissionInput {
   threadId: string;
   requestId: string;
@@ -220,13 +221,6 @@ export class PgExecutionStore {
     if (thread.agent_type !== 'pi-durable') throw Error('Thread is not owned by the native Pi execution adapter.');
     return thread;
   }
-  private async hasCompatibilityLedger(c: Pool | PoolClient) {
-    return Boolean((await c.query("SELECT to_regclass('compat_submissions') AS relation")).rows[0]?.relation);
-  }
-  private async unresolvedCompatibility(c: PoolClient, threadId:string) {
-    if (!(await this.hasCompatibilityLedger(c))) return false;
-    return Boolean((await c.query("SELECT 1 FROM compat_submissions WHERE thread_id=$1 AND status IN ('pending','dispatching','running','unknown') LIMIT 1",[threadId])).rowCount);
-  }
   private async bump(c: PoolClient, threadId: string) {
     await c.query(
       'INSERT INTO thread_runtime_revisions(thread_id,revision) VALUES($1,1) ON CONFLICT(thread_id) DO UPDATE SET revision=thread_runtime_revisions.revision+1',
@@ -298,7 +292,7 @@ export class PgExecutionStore {
   async admitIn(c: PoolClient, input: PgAdmissionInput) {
     validateAdmission(input);
     const th = await this.lockNativeThread(c, input.threadId);
-    if (await this.unresolvedCompatibility(c,input.threadId)) throw Error('Unresolved compatibility receipt blocks native execution.');
+    if (await hasUnresolvedCompatibility(c,input.threadId)) throw Error('Unresolved compatibility receipt blocks native execution.');
     const digest = createHash('sha256')
       .update(canonicalSubmissionJson({ input: input.prompt }))
       .digest('hex');
@@ -368,7 +362,7 @@ export class PgExecutionStore {
     if (!Number.isInteger(leaseMs) || leaseMs < 1 || leaseMs > 300000) throw Error('Invalid lease duration.');
     return this.transaction(async (c) => {
       const initial = await this.byId(c, id);
-      if ((await this.lockThread(c, initial.thread_id)).agent_type !== 'pi-durable' || await this.unresolvedCompatibility(c,initial.thread_id)) return undefined;
+      if ((await this.lockThread(c, initial.thread_id)).agent_type !== 'pi-durable' || await hasUnresolvedCompatibility(c,initial.thread_id)) return undefined;
       const current = await this.byId(c, id);
       if (current.status !== 'pending') return undefined;
       if (['schedule:', 'channel:', 'monitor:'].some((prefix) => current.request_id.startsWith(prefix))) {
@@ -528,7 +522,7 @@ export class PgExecutionStore {
     return this.transaction(async (c) => {
       const first = await this.byId(c, id);
       await this.lockNativeThread(c, first.thread_id);
-      if (await this.unresolvedCompatibility(c,first.thread_id)) throw Error('Unresolved compatibility receipt blocks native execution.');
+      if (await hasUnresolvedCompatibility(c,first.thread_id)) throw Error('Unresolved compatibility receipt blocks native execution.');
       const row = await this.byId(c, id);
       if (expectedThreadId !== undefined && row.thread_id !== expectedThreadId)
         throw Error('Recovery thread binding mismatch.');
@@ -579,7 +573,7 @@ export class PgExecutionStore {
     includeChannel = false,
     includeMonitor = false,
   ): Promise<PgSubmission | undefined> {
-    const compatFilter=await this.hasCompatibilityLedger(this.pool)?"AND NOT EXISTS (SELECT 1 FROM compat_submissions cp WHERE cp.thread_id=s.thread_id AND cp.status IN ('pending','dispatching','running','unknown'))":'';
+    const compatFilter=await compatibilityLedgerExists(this.pool)?"AND NOT EXISTS (SELECT 1 FROM compat_submissions cp WHERE cp.thread_id=s.thread_id AND cp.status IN ('pending','dispatching','running','unknown'))":'';
     const result = await this.pool.query<SubmissionRow>(
       `SELECT s.* FROM thread_submissions s JOIN threads t ON t.id=s.thread_id
        WHERE t.workspace_id=$1 AND t.agent_type='pi-durable' AND s.status='pending' AND s.payload_json::jsonb->>'boundaryFingerprint'=$2

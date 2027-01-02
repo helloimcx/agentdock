@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { canonicalSubmissionJson, SubmissionConflictError } from '../../acp/store/submission-store.js';
 import { channelDestination } from './channel-delivery-intent.js';
 import type { PgExecutionStore } from './execution-store.js';
+import { nativeBoundaryBlock, nativeBoundaryMessage } from './native-admission-boundary.js';
 
 interface Route {
   instanceId: string;
@@ -89,6 +90,8 @@ export class PgChannelStore {
         [threadId, this.workspaceId],
       );
       if (!r.rowCount) throw Error('Channel thread not found.');
+      const nativeBlock=await nativeBoundaryBlock(c,threadId);
+      if(nativeBlock)throw Error(nativeBoundaryMessage(nativeBlock));
       if (
         (await c.query('SELECT 1 FROM automation_monitors WHERE thread_id=$1 LIMIT 1', [threadId])).rowCount
       )
