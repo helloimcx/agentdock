@@ -115,6 +115,7 @@ jobs:
           CREATE SCHEMA core_execution_pilot AUTHORIZATION fixture_core;
           CREATE SCHEMA core_legacy_admission_fixture AUTHORIZATION fixture_core;
           CREATE SCHEMA core_legacy_admission_lifecycle_fixture AUTHORIZATION fixture_core;
+          CREATE SCHEMA core_legacy_admission_transport_fixture AUTHORIZATION fixture_core;
           CREATE SCHEMA core_import_pilot AUTHORIZATION fixture_core;
           CREATE SCHEMA durable_business_pilot AUTHORIZATION fixture_durable;
           CREATE SCHEMA core_http_pilot AUTHORIZATION fixture_core;
@@ -136,14 +137,30 @@ jobs:
           node --input-type=module <<'JS'
           import { writeFileSync, appendFileSync } from 'node:fs';
           import { join } from 'node:path';
+          import pg from 'pg';
+          async function verifyFixture(config) {
+            const {schema,...connection}=config;
+            const client=new pg.Client({...connection,options:'-c search_path='+schema});
+            await client.connect();
+            try {
+              const {rows:[row]}=await client.query('SELECT current_schema() AS schema, current_user AS role');
+              if (row.schema!==schema || row.role!==connection.user) throw Error('Isolated fixture schema mismatch: '+schema);
+            } finally {
+              await client.end();
+            }
+          }
           for (const [schema, variable] of [['durable_host','AGENTDOCK_TEST_PG_CONFIG_FILE'],['durable_core','AGENTDOCK_TEST_CORE_PG_CONFIG_FILE'],['core_execution_pilot','AGENTDOCK_TEST_BUSINESS_PG_CONFIG_FILE'],['core_legacy_admission_fixture','AGENTDOCK_TEST_ACP_ADMISSION_PG_CONFIG_FILE'],['core_legacy_admission_lifecycle_fixture','AGENTDOCK_TEST_ACP_LIFECYCLE_PG_CONFIG_FILE'],['core_legacy_admission_transport_fixture','AGENTDOCK_TEST_ACP_TRANSPORT_PG_CONFIG_FILE'],['core_import_pilot','AGENTDOCK_TEST_BUSINESS_IMPORT_PG_CONFIG_FILE'],['durable_business_pilot','AGENTDOCK_TEST_BUSINESS_DURABLE_PG_CONFIG_FILE'],['core_http_pilot','AGENTDOCK_TEST_HTTP_PG_CONFIG_FILE'],['durable_http_pilot','AGENTDOCK_TEST_HTTP_DURABLE_PG_CONFIG_FILE'],['core_effects_pilot','AGENTDOCK_TEST_EFFECTS_PG_CONFIG_FILE'],['core_schedule_pilot','AGENTDOCK_TEST_SCHEDULE_PG_CONFIG_FILE'],['durable_schedule_pilot','AGENTDOCK_TEST_SCHEDULE_DURABLE_PG_CONFIG_FILE'],['core_identity_pilot','AGENTDOCK_TEST_IDENTITY_PG_CONFIG_FILE'],['durable_identity_pilot','AGENTDOCK_TEST_IDENTITY_DURABLE_PG_CONFIG_FILE'],['core_channel_pilot','AGENTDOCK_TEST_CHANNEL_PG_CONFIG_FILE'],['durable_channel_pilot','AGENTDOCK_TEST_CHANNEL_DURABLE_PG_CONFIG_FILE'],['core_observability_pilot','AGENTDOCK_TEST_OBSERVABILITY_PG_CONFIG_FILE'],['durable_observability_pilot','AGENTDOCK_TEST_OBSERVABILITY_DURABLE_PG_CONFIG_FILE'],['core_event_monitor_pilot','AGENTDOCK_TEST_EVENT_MONITOR_PG_CONFIG_FILE'],['durable_event_monitor_pilot','AGENTDOCK_TEST_EVENT_MONITOR_DURABLE_PG_CONFIG_FILE']]) {
             const file=join(process.env.RUNNER_TEMP, schema+'.json');
-            writeFileSync(file, JSON.stringify({host:'127.0.0.1',port:Number(process.env.PG_PORT),database:'agentdock_lab',user:schema.startsWith('core_')?'fixture_core':'fixture_durable',password:schema.startsWith('core_')?'fixture-only-core-password':'fixture-only-durable-password',schema}),{mode:0o600,flag:'wx'});
+            const config={host:'127.0.0.1',port:Number(process.env.PG_PORT),database:'agentdock_lab',user:schema.startsWith('core_')?'fixture_core':'fixture_durable',password:schema.startsWith('core_')?'fixture-only-core-password':'fixture-only-durable-password',schema};
+            await verifyFixture(config);
+            writeFileSync(file,JSON.stringify(config),{mode:0o600,flag:'wx'});
             appendFileSync(process.env.GITHUB_ENV, variable+'='+file+'\n');
           }
           for (const [user,password,variable] of [['fixture_shadow_reader','fixture-only-shadow-password','AGENTDOCK_TEST_SHADOW_HISTORY_PG_CONFIG_FILE'],['fixture_shadow_writer','fixture-only-shadow-writer-password','AGENTDOCK_TEST_SHADOW_HISTORY_WRITE_CONFIG_FILE']]) {
             const file=join(process.env.RUNNER_TEMP,user+'.json');
-            writeFileSync(file,JSON.stringify({host:'127.0.0.1',port:Number(process.env.PG_PORT),database:'agentdock_history_stage',user,password,schema:'shadow_history_fixture'}),{mode:0o600,flag:'wx'});
+            const config={host:'127.0.0.1',port:Number(process.env.PG_PORT),database:'agentdock_history_stage',user,password,schema:'shadow_history_fixture'};
+            await verifyFixture(config);
+            writeFileSync(file,JSON.stringify(config),{mode:0o600,flag:'wx'});
             appendFileSync(process.env.GITHUB_ENV,variable+'='+file+'\n');
           }
           JS
