@@ -12,7 +12,7 @@ import { canonicalSubmissionJson } from '../../acp/store/submission-store.js';
 import { nextActivationAt, missedActivationAt } from '../../automation/automation-trigger-engine.js';
 import type { PgEffectsPort } from './effects-port.js';
 import { projectDelivery } from './delivery-store.js';
-import { nativeBoundaryBlock, nativeBoundaryMessage } from './native-admission-boundary.js';
+import { compatibilityRequestExists, nativeBoundaryBlock, nativeBoundaryMessage } from './native-admission-boundary.js';
 interface SchedulePort extends PgEffectsPort {
   admitIn(
     c: PoolClient,
@@ -294,7 +294,7 @@ export class PgScheduleStore {
       const slot =
         missedActivationAt(activation, new Date(row.next_at.getTime() - 1).toISOString(), at) ?? row.next_at;
       const existing = await c.query('SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND request_id=$2', [row.thread_id, slotId(row, slot)]);
-      if (existing.rowCount) {
+      if (existing.rowCount||await compatibilityRequestExists(c,row.thread_id,'message',slotId(row,slot))) {
         await blockSchedule(c, row, at, 'Schedule request identity already exists; explicit reconciliation required.');
         return undefined;
       }

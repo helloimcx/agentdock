@@ -18,3 +18,13 @@ export async function nativeBoundaryBlock(c:PoolClient,threadId:string):Promise<
 export function nativeBoundaryMessage(block:NativeBoundaryBlock) {
   return block==='native-runtime-unavailable'?'Native runtime ownership is required.':'Unresolved compatibility receipt blocks native execution.';
 }
+
+/** All receipt statuses reserve their original request identity across runtime ownership changes.
+ * Call while holding the same thread lock as admission. */
+export async function compatibilityRequestExists(c:PoolClient,threadId:string,operationKind:string,requestId:string){
+ if(!await compatibilityLedgerExists(c))return false;
+ return Boolean((await c.query('SELECT 1 FROM compat_submissions WHERE thread_id=$1 AND operation_kind=$2 AND request_id=$3',[threadId,operationKind,requestId])).rowCount);
+}
+export async function nativeRequestExists(c:PoolClient,threadId:string,operationKind:string,requestId:string){
+ return Boolean((await c.query('SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND operation_kind=$2 AND request_id=$3',[threadId,operationKind,requestId])).rowCount);
+}
