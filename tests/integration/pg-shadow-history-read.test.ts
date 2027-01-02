@@ -30,12 +30,27 @@ test('real PG isolated shadow reads legacy ACP thread IDs, NUL bytes, tool field
 });
 
 const writerConfig=process.env.AGENTDOCK_TEST_SHADOW_HISTORY_WRITE_CONFIG_FILE;
-test('shadow history refuses a role with table write privileges even though transactions default read-only',{skip:!writerConfig},async()=>{
+test('shadow history refuses a role with column write privileges even though transactions default read-only',{skip:!writerConfig},async()=>{
   await assert.rejects(PgShadowHistoryReadPort.open(writerConfig!,'workspace-a'),/read-only role/);
 });
 
 test('shadow history refuses an archive without a stable unique (thread,seq) constraint',{skip:!config},async(t)=>{
   const dir=mkdtempSync(join(tmpdir(),'shadow-unstable-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const path=join(dir,'config.json'); const cfg=JSON.parse(readFileSync(config!,'utf8'));writeFileSync(path,JSON.stringify({...cfg,schema:'shadow_history_unstable'}),{mode:0o600});
-  await assert.rejects(PgShadowHistoryReadPort.open(path,'workspace-a'),/verified shadow tables/);
+  await assert.rejects(async()=>{const opened=await PgShadowHistoryReadPort.open(path,'workspace-a');await opened.close();},/verified shadow tables/);
+});
+
+test('shadow history refuses ambiguous thread identities shared across workspaces even with stable message sequence',{skip:!config},async(t)=>{
+  const dir=mkdtempSync(join(tmpdir(),'shadow-ambiguous-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path=join(dir,'config.json'); const cfg=JSON.parse(readFileSync(config!,'utf8'));writeFileSync(path,JSON.stringify({...cfg,schema:'shadow_history_ambiguous'}),{mode:0o600});
+  await assert.rejects(async()=>{const opened=await PgShadowHistoryReadPort.open(path,'workspace-a');await opened.close();},/verified shadow tables/);
+});
+
+test('shadow read refuses inherited relations and a wrong message sequence type',{skip:!config},async(t)=>{
+  const dir=mkdtempSync(join(tmpdir(),'shadow-inherited-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path=join(dir,'config.json'); const cfg=JSON.parse(readFileSync(config!,'utf8'));
+  for(const schema of ['shadow_history_inherited','shadow_history_wrong_type']) {
+    writeFileSync(path,JSON.stringify({...cfg,schema}),{mode:0o600});
+    await assert.rejects(async()=>{const opened=await PgShadowHistoryReadPort.open(path,'workspace-a');await opened.close();},/verified shadow tables/);
+  }
 });

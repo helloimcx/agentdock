@@ -23,7 +23,8 @@ GRANT SELECT ON shadow_history_fixture.threads, shadow_history_fixture.messages 
 CREATE ROLE fixture_shadow_writer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD 'fixture-only-shadow-writer-password';
 GRANT CONNECT ON DATABASE agentdock_history_stage TO fixture_shadow_writer;
 GRANT USAGE ON SCHEMA shadow_history_fixture TO fixture_shadow_writer;
-GRANT SELECT, INSERT ON shadow_history_fixture.threads, shadow_history_fixture.messages TO fixture_shadow_writer;
+GRANT SELECT ON shadow_history_fixture.threads, shadow_history_fixture.messages TO fixture_shadow_writer;
+GRANT UPDATE(content) ON shadow_history_fixture.messages TO fixture_shadow_writer;
 
 CREATE SCHEMA shadow_history_unstable;
 REVOKE ALL ON SCHEMA shadow_history_unstable FROM PUBLIC;
@@ -31,3 +32,31 @@ CREATE TABLE shadow_history_unstable.threads (LIKE shadow_history_fixture.thread
 CREATE TABLE shadow_history_unstable.messages (LIKE shadow_history_fixture.messages INCLUDING DEFAULTS);
 GRANT USAGE ON SCHEMA shadow_history_unstable TO fixture_shadow_reader;
 GRANT SELECT ON shadow_history_unstable.threads, shadow_history_unstable.messages TO fixture_shadow_reader;
+
+CREATE SCHEMA shadow_history_ambiguous;
+REVOKE ALL ON SCHEMA shadow_history_ambiguous FROM PUBLIC;
+CREATE TABLE shadow_history_ambiguous.threads (LIKE shadow_history_fixture.threads INCLUDING DEFAULTS);
+CREATE TABLE shadow_history_ambiguous.messages (LIKE shadow_history_fixture.messages INCLUDING ALL);
+INSERT INTO shadow_history_ambiguous.threads SELECT * FROM shadow_history_fixture.threads WHERE id=convert_to('thread-a','UTF8');
+INSERT INTO shadow_history_ambiguous.threads SELECT * FROM shadow_history_fixture.threads WHERE id=convert_to('thread-a','UTF8');
+UPDATE shadow_history_ambiguous.threads SET workspace_id=convert_to('workspace-b','UTF8') WHERE ctid=(SELECT min(ctid) FROM shadow_history_ambiguous.threads);
+INSERT INTO shadow_history_ambiguous.messages SELECT * FROM shadow_history_fixture.messages WHERE thread_id=convert_to('thread-a','UTF8');
+GRANT USAGE ON SCHEMA shadow_history_ambiguous TO fixture_shadow_reader;
+GRANT SELECT ON shadow_history_ambiguous.threads, shadow_history_ambiguous.messages TO fixture_shadow_reader;
+
+CREATE SCHEMA shadow_history_inherited;
+REVOKE ALL ON SCHEMA shadow_history_inherited FROM PUBLIC;
+CREATE TABLE shadow_history_inherited.threads (LIKE shadow_history_fixture.threads INCLUDING ALL);
+CREATE TABLE shadow_history_inherited.messages (LIKE shadow_history_fixture.messages INCLUDING ALL);
+CREATE TABLE shadow_history_inherited.invisible_child () INHERITS (shadow_history_inherited.threads);
+INSERT INTO shadow_history_inherited.invisible_child SELECT * FROM shadow_history_fixture.threads WHERE id=convert_to('thread-b','UTF8');
+GRANT USAGE ON SCHEMA shadow_history_inherited TO fixture_shadow_reader;
+GRANT SELECT ON shadow_history_inherited.threads, shadow_history_inherited.messages TO fixture_shadow_reader;
+
+CREATE SCHEMA shadow_history_wrong_type;
+REVOKE ALL ON SCHEMA shadow_history_wrong_type FROM PUBLIC;
+CREATE TABLE shadow_history_wrong_type.threads (LIKE shadow_history_fixture.threads INCLUDING ALL);
+CREATE TABLE shadow_history_wrong_type.messages (LIKE shadow_history_fixture.messages INCLUDING ALL);
+ALTER TABLE shadow_history_wrong_type.messages ALTER COLUMN seq TYPE text USING seq::text;
+GRANT USAGE ON SCHEMA shadow_history_wrong_type TO fixture_shadow_reader;
+GRANT SELECT ON shadow_history_wrong_type.threads, shadow_history_wrong_type.messages TO fixture_shadow_reader;
