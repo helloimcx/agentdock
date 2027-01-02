@@ -1,0 +1,139 @@
+import { randomUUID } from 'node:crypto';
+import type { LocalCoreProjectConfig, AcpSessionState } from '../../router/workspace-router-types.js';
+import { LocalCoreAcpTransport } from '../../acp/local-core-acp-transport.js';
+import { buildSessionProviderKey } from '../../acp/local-core-acp-session-coordinator.js';
+import { submissionBoundary } from '../../acp/thread-submission-dispatcher.js';
+import { normalizeThreadMessageInput, type ThreadMessageInput } from '../../acp/local-core-acp-content.js';
+import type { ThreadSubmission } from '../../acp/store/submission-store.js';
+import { PgAcpMessageAdmissionPort, type CompatClaim, type CompatRuntimeBinding } from './acp-message-admission-port.js';
+
+const MAX_REPLY_CHARS=1_000_000;
+type PromptPayload={input?:ThreadMessageInput;boundaryFingerprint?:string;requiresRuntimeEnv?:boolean;isCommand?:boolean};
+function assertLaunchBoundary(payload:PromptPayload,submission:ThreadSubmission,binding:CompatRuntimeBinding,config:LocalCoreProjectConfig) {
+ if(!payload||typeof payload!=='object'||payload.boundaryFingerprint!==submissionBoundary(config)||payload.requiresRuntimeEnv
+  ||submission.runtimeType!==config.agentType||binding.runtimeType!==config.agentType||binding.workspaceId!==config.workspaceId)
+  throw Error('Compatibility launch boundary changed or is unavailable.');
+}
+function assertSupportedEffects(payload:PromptPayload,submission:ThreadSubmission,config:LocalCoreProjectConfig) {
+ if(payload.isCommand||submission.operationKind!=='message'||!submission.taskId|| (config.execution&&config.execution.mode!=='local')
+  ||config.sandbox?.enabled||config.mcpServers?.some(s=>s.enabled!==false)||config.memoryProvider?.type==='mcp')
+  throw Error('Compatibility transport does not yet support command, permission, mesh, sandbox or MCP effects.');
+}
+function validateBoundary(submission:ThreadSubmission,binding:CompatRuntimeBinding,config:LocalCoreProjectConfig) {
+ const payload=submission.payload as PromptPayload;
+ assertLaunchBoundary(payload,submission,binding,config);
+ assertSupportedEffects(payload,submission,config);
+ if(binding.sessionId&&(!binding.supportsLoad||binding.providerKey!==buildSessionProviderKey(config)))
+  throw Error('Compatibility stored session boundary requires explicit reconciliation.');
+ if(typeof payload.input!=='string'&&(!payload.input||typeof payload.input!=='object'))throw Error('Compatibility prompt boundary is unavailable.');
+ const message=normalizeThreadMessageInput(payload.input);
+ if(!message.contentParts.length||message.contentParts.some(p=>p.type!=='text'||!p.text))throw Error('Compatibility transport currently supports only text prompts.');
+ return message;
+}
+function isTextChunk(update:any):update is {content:{text:string}} {
+ return update?.sessionUpdate==='agent_message_chunk'&&update.content?.type==='text'&&typeof update.content.text==='string';
+}
+function isToolUpdate(update:any) {return update?.sessionUpdate==='tool_call'||update?.sessionUpdate==='tool_call_update';}
+class CompatibilityResponseBuffer {
+ prompting=false;
+ answer='';
+ notification(transport:LocalCoreAcpTransport,active:AcpSessionState,packet:any) {
+  if(!this.prompting||packet?.method!=='session/update')return;
+  if(packet.params?.sessionId!==active.sessionId)return transport.closeSessionWithError(active,Error('Compatibility session notification identity mismatch.'));
+  const update=packet.params?.update;
+  if(isTextChunk(update)) {
+   if(this.answer.length+update.content.text.length>MAX_REPLY_CHARS)return transport.closeSessionWithError(active,Error('Compatibility response size exceeded.'));
+   this.answer+=update.content.text;
+  }else if(isToolUpdate(update))transport.closeSessionWithError(active,Error('Compatibility tool execution requires its authoritative adapter.'));
+ }
+ createTransport():LocalCoreAcpTransport {
+  const transport=new LocalCoreAcpTransport({
+   onAgentRequest:active=>transport.closeSessionWithError(active,Error('Compatibility permission and external requests require their authoritative adapter.')),
+   onAgentNotification:(active,packet)=>this.notification(transport,active,packet),
+   onSessionClosed:(active,error)=>transport.closeSessionWithError(active,error),
+  });
+  return transport;
+ }
+}
+class ClaimHeartbeat {
+ private timer:ReturnType<typeof setInterval>|undefined;
+ private renewal:Promise<void>|undefined;
+ private error:Error|undefined;
+ constructor(private readonly port:PgAcpMessageAdmissionPort,private readonly claim:CompatClaim,private readonly leaseMs:number){}
+ start(transport:LocalCoreAcpTransport,session:AcpSessionState) {
+  this.timer=setInterval(()=>{
+   if(this.renewal||this.error)return;
+   this.renewal=this.port.renewClaim(this.claim,this.leaseMs).catch(()=>{
+    this.error=Error('Compatibility execution lease lost.');
+    transport.closeSessionWithError(session,this.error);
+   }).finally(()=>{this.renewal=undefined;});
+  },Math.max(25,Math.floor(this.leaseMs/4)));
+ }
+ async stop(){if(this.timer){clearInterval(this.timer);this.timer=undefined;}await this.renewal;}
+ assertValid(){if(this.error)throw this.error;}
+}
+async function bindOrLoadSession(port:PgAcpMessageAdmissionPort,claim:CompatClaim,binding:CompatRuntimeBinding,config:LocalCoreProjectConfig,transport:LocalCoreAcpTransport,session:AcpSessionState) {
+ await transport.initializeSession(session);
+ if(binding.sessionId) {
+  if(!session.supportsLoad)throw Error('Runtime cannot load its stored compatibility session.');
+  await transport.request(session,'session/load',{sessionId:binding.sessionId,cwd:config.workDir,mcpServers:[]});
+  session.sessionId=binding.sessionId;
+  return;
+ }
+ const created=await transport.request(session,'session/new',{cwd:config.workDir,mcpServers:[]}) as {sessionId?:string};
+ if(typeof created?.sessionId!=='string'||!created.sessionId.trim())throw Error('Compatibility runtime did not return a session identity.');
+ await port.bindNewRuntimeSession(claim,created.sessionId,session.supportsLoad,buildSessionProviderKey(config));
+ session.sessionId=created.sessionId;
+}
+/**
+ * Actual ACP stdio transport + PG claim/final lifecycle for an isolated local,
+ * text-only compatibility slice. The config must come from a trusted resolver,
+ * not from a submission payload. This is NOT a sandbox or production selector.
+ * Unhandled external effects stop the transport; uncertain outcomes are not resent.
+ */
+export class PgCompatibilityTransportDispatcher {
+ private readonly leaseMs:number;
+ constructor(private readonly port:PgAcpMessageAdmissionPort,options:{leaseMs?:number}={}) {
+  this.leaseMs=options.leaseMs??30000;
+  if(!Number.isInteger(this.leaseMs)||this.leaseMs<100||this.leaseMs>300000)throw Error('Invalid compatibility dispatch lease.');
+ }
+ async dispatch(id:string,resolvedConfig:LocalCoreProjectConfig) {
+  // Bind to the resolved launch snapshot; caller-side mutations cannot alter this run.
+  const config=structuredClone(resolvedConfig);
+  const first=await this.port.inspectDispatch(id);
+  if(first.submission.status!=='pending')return undefined;
+  const message=validateBoundary(first.submission,first.binding,config);
+  if(message.displayText!==first.content||message.displayText.trimStart().startsWith('/'))throw Error('Compatibility persisted text prompt boundary changed or requires a command adapter.');
+  const claim=await this.port.claimPending(id,this.leaseMs);
+  if(!claim)return undefined;
+  const response=new CompatibilityResponseBuffer();
+  const transport=response.createTransport();
+  const heartbeat=new ClaimHeartbeat(this.port,claim,this.leaseMs);
+  let session:AcpSessionState|undefined;
+  try {
+   const binding=await this.port.claimedRuntimeBinding(claim);
+   validateBoundary(claim.submission,binding,config);
+   session=transport.spawnSession({threadId:binding.threadId,bridgeSessionKey:binding.bridgeSessionKey,config,runtimeEnv:{}});
+   heartbeat.start(transport,session);
+   await bindOrLoadSession(this.port,claim,binding,config,transport,session);
+   await this.port.renewClaim(claim,this.leaseMs);
+   heartbeat.assertValid();
+   if(session.closed)throw Error('Compatibility runtime no longer owns the claim.');
+   response.prompting=true;
+   const result=await transport.request(session,'session/prompt',{sessionId:session.sessionId,messageId:randomUUID(),prompt:message.contentParts},300000) as {stopReason?:string};
+   response.prompting=false;
+   if(result?.stopReason!=='end_turn'||!response.answer.trim())throw Error('Compatibility runtime did not produce a confirmed final answer.');
+   await heartbeat.stop();
+   heartbeat.assertValid();
+   return await this.port.finishSuccessful(claim,response.answer);
+  }catch{
+   // Once claimed, a child may already have performed an external effect.
+   // Explicit expiry reconciliation is the only outcome transition on uncertainty.
+   throw Error('Compatibility transport outcome unconfirmed; do not automatically resend.');
+  }finally{
+   response.prompting=false;
+   await heartbeat.stop();
+   if(session)transport.closeSession(session);
+  }
+ }
+}
