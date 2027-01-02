@@ -23,7 +23,8 @@ import type {
   ThreadKnowledgeAttachmentStore,
 } from '@cc/plugin-sdk';
 import type { LocalCoreAcpStore } from '../acp/local-core-acp-store.js';
-import { openProductionCoreStore, selectProductionCoreStorage } from '../storage/production-core-storage.js';
+import { openProductionCoreStore } from '../storage/production-core-storage.js';
+import { assertProductionCoreDirectory, selectProductionCoreStorage } from '../storage/production-core-mode.js';
 import { LocalCoreCapabilityRegistry } from './capability-registry.js';
 
 import { LocalCoreDiagnostics } from './diagnostics.js';
@@ -209,6 +210,7 @@ export function bootstrapLocalCoreRuntime(options: {
   log?: (message: string) => void;
 }): LocalCoreRuntimeBootstrap {
   const storage = selectProductionCoreStorage();
+  assertProductionCoreDirectory(options.userDataPath);
   const state = createLocalCoreRuntimeState({
     userDataPath: options.userDataPath,
     onLog: options.log,

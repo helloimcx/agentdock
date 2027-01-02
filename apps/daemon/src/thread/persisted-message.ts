@@ -5,12 +5,24 @@ import { parseJsonSafe } from '../kernel/parse-json-safe.js';
 const THREAD_TOOL_OUTPUT_MAX_CHARS = 65536;
 export const TRUNCATION_MARKER = '\n... [output truncated for performance]';
 export function capToolCallOutput(toolCall: DesktopBridgeToolCall, maxChars: number): DesktopBridgeToolCall {
-  if (toolCall.output === undefined || toolCall.output.length <= maxChars) return toolCall;
+  if (typeof toolCall.output !== 'string') return { ...toolCall, output: '' };
+  if (toolCall.output.length <= maxChars) return toolCall;
   return { ...toolCall, output: `${toolCall.output.slice(0, maxChars)}${TRUNCATION_MARKER}` };
 }
 export function parseToolCallColumn(toolCallJson: string | null | undefined): DesktopBridgeToolCall | undefined {
-  const toolCall = parseJsonSafe<DesktopBridgeToolCall | null>(toolCallJson || 'null', null) || undefined;
-  if (!toolCall) return undefined;
+  const value = parseJsonSafe<unknown>(toolCallJson || 'null', null);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.name !== 'string' || typeof raw.status !== 'string') return undefined;
+  const toolCall: DesktopBridgeToolCall = {
+    name: raw.name,
+    status: raw.status,
+    output: typeof raw.output === 'string' ? raw.output : '',
+    ...(typeof raw.id === 'string' ? { id: raw.id } : {}),
+    ...(raw.input !== undefined ? { input: raw.input } : {}),
+    ...(typeof raw.label === 'string' ? { label: raw.label } : {}),
+    ...(typeof raw.detail === 'string' ? { detail: raw.detail } : {}),
+  };
   return capToolCallOutput(toolCall, THREAD_TOOL_OUTPUT_MAX_CHARS);
 }
 export function normalizeBridgeKind(value: string | null | undefined): DesktopBridgeEventKind | undefined {

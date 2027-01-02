@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, linkSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -24,7 +24,7 @@ function fixture(t) {
 }
 function addRow(db, table, values) {
   const cols = map.tables.find((t) => t.source === table).sourceColumns;
-  const args = cols.map((c) => values[c.name] ?? (c.type === 'INTEGER' ? 0 : 'fixture-secret-do-not-emit'));
+  const args = cols.map((c) => Object.hasOwn(values, c.name) ? values[c.name] : (c.type === 'INTEGER' ? 0 : 'fixture-secret-do-not-emit'));
   db.prepare(`INSERT INTO ${quoted(table)} (${cols.map((c) => quoted(c.name)).join(',')}) VALUES (${cols.map(() => '?').join(',')})`).run(...args);
 }
 test('preflight counts all mapped relations and blocks pilot-only production migration without exposing values', (t) => {
@@ -34,6 +34,7 @@ test('preflight counts all mapped relations and blocks pilot-only production mig
   addRow(db, 'runs', { id: 'run-1', thread_id: 'thread-1', status: 'running' });
   addRow(db, 'messages', { id: 'message-orphan', thread_id: 'missing-thread', content: 'fixture-secret\0-do-not-emit', seq: 0 });
   addRow(db, 'thread_submissions', { id: 's1', runtime_type: 'hermes', status: 'unknown' });
+  addRow(db, 'thread_submissions', { id: 's2', thread_id: 'thread-1', run_id: 'run-1', message_id: null, task_id: null, runtime_type: 'pi-durable', status: 'completed' });
   db.close();
   const before = readFileSync(path);
   const result = inspectProductionSnapshot(path);
@@ -46,6 +47,7 @@ test('preflight counts all mapped relations and blocks pilot-only production mig
   assert.equal(result.recovery.nonNativeSubmissions, 1);
   assert.equal(result.integrity.messagesWithoutThread, 1);
   assert.equal(result.integrity.submissionsWithoutRun, 1);
+  assert.equal(result.absentReferences.submissionsWithoutMessage, 1);
   assert.ok(result.blockers.includes('unmatched_legacy_references'));
   assert.equal(result.textEncoding.nulRows.messages, 1);
   assert.ok(result.blockers.includes('postgres_text_encoding_required'));
@@ -80,4 +82,15 @@ test('preflight refuses live names, symlinks, SQLite sidecars and non-private sn
   rmSync(sidecar);
   chmodSync(path, 0o644);
   assert.throws(() => inspectProductionSnapshot(path), /private offline snapshot/);
+});
+
+test('preflight refuses hardlink aliases to an active WAL database even when the alias has no sidecar', (t) => {
+  const { dir, path, db } = fixture(t);
+  try {
+    db.exec('PRAGMA journal_mode=WAL');
+    addRow(db, 'mesh_nodes', { id: 'fixture-node' });
+    const alias = join(dir, 'alias.snapshot.sqlite');
+    linkSync(path, alias);
+    assert.throws(() => inspectProductionSnapshot(alias), /private offline snapshot/);
+  } finally { db.close(); }
 });

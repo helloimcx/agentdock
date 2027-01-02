@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const mapping = JSON.parse(readFileSync(new URL('../docs/migration/core-pg-table-map.json', import.meta.url), 'utf8'));
 const classifications = ['terminal_fixture_import', 'pilot_contract_only', 'not_implemented', 'derived_rebuild'];
-const snapshotError = 'Use a private offline snapshot (.snapshot.sqlite), without SQLite sidecars.';
+const snapshotError = 'Use a private offline snapshot (.snapshot.sqlite), without SQLite sidecars or links.';
 const knownTables = new Set(mapping.tables.map((t) => t.source));
 const identifier = (name) => {
   if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw Error('Invalid migration matrix identifier.');
@@ -14,7 +14,7 @@ const identifier = (name) => {
 function snapshotStat(file) {
   if (!isAbsolute(file) || !file.endsWith('.snapshot.sqlite') || process.platform === 'win32') throw Error(snapshotError);
   const stat = lstatSync(file, { bigint: true, throwIfNoEntry: false });
-  if (!stat?.isFile() || stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o077n) !== 0n ||
+  if (!stat?.isFile() || stat.nlink !== 1n || stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o077n) !== 0n ||
       ['-wal', '-shm', '-journal'].some((suffix) => lstatSync(file + suffix, { throwIfNoEntry: false }))) throw Error(snapshotError);
   return stat;
 }
@@ -57,24 +57,28 @@ function recoveryOf(db, tables) {
   };
 }
 const referenceChecks = [
-  ['messagesWithoutThread', 'messages', 'threads', 'ref.id=src.thread_id'],
-  ['runsWithoutThread', 'runs', 'threads', 'ref.id=src.thread_id'],
-  ['tasksWithoutRun', 'agent_tasks', 'runs', 'ref.id=src.run_id AND ref.thread_id=src.thread_id'],
-  ['submissionsWithoutRun', 'thread_submissions', 'runs', 'ref.id=src.run_id AND ref.thread_id=src.thread_id'],
-  ['submissionsWithoutMessage', 'thread_submissions', 'messages', 'ref.id=src.message_id AND ref.thread_id=src.thread_id'],
-  ['submissionsWithoutTask', 'thread_submissions', 'agent_tasks', 'ref.id=src.task_id AND ref.thread_id=src.thread_id AND ref.run_id=src.run_id'],
-  ['finalsWithoutMessage', 'run_final_results', 'messages', 'ref.id=src.message_id AND ref.thread_id=src.thread_id'],
-  ['finalsWithoutRun', 'run_final_results', 'runs', 'ref.id=src.run_id AND ref.thread_id=src.thread_id'],
-  ['revisionsWithoutThread', 'thread_runtime_revisions', 'threads', 'ref.id=src.thread_id'],
-  ['partialsWithoutRun', 'thread_runtime_partials', 'runs', 'ref.id=src.run_id AND ref.thread_id=src.thread_id'],
+  ['messagesWithoutThread', 'messages', 'threads', ['thread_id'], 'ref.id=src.thread_id'],
+  ['runsWithoutThread', 'runs', 'threads', ['thread_id'], 'ref.id=src.thread_id'],
+  ['tasksWithoutRun', 'agent_tasks', 'runs', ['run_id', 'thread_id'], 'ref.id=src.run_id AND ref.thread_id=src.thread_id'],
+  ['submissionsWithoutRun', 'thread_submissions', 'runs', ['run_id', 'thread_id'], 'ref.id=src.run_id AND ref.thread_id=src.thread_id'],
+  ['submissionsWithoutMessage', 'thread_submissions', 'messages', ['message_id', 'thread_id'], 'ref.id=src.message_id AND ref.thread_id=src.thread_id'],
+  ['submissionsWithoutTask', 'thread_submissions', 'agent_tasks', ['task_id', 'thread_id', 'run_id'], 'ref.id=src.task_id AND ref.thread_id=src.thread_id AND ref.run_id=src.run_id'],
+  ['finalsWithoutMessage', 'run_final_results', 'messages', ['message_id', 'thread_id'], 'ref.id=src.message_id AND ref.thread_id=src.thread_id'],
+  ['finalsWithoutRun', 'run_final_results', 'runs', ['run_id', 'thread_id'], 'ref.id=src.run_id AND ref.thread_id=src.thread_id'],
+  ['revisionsWithoutThread', 'thread_runtime_revisions', 'threads', ['thread_id'], 'ref.id=src.thread_id'],
+  ['partialsWithoutRun', 'thread_runtime_partials', 'runs', ['run_id', 'thread_id'], 'ref.id=src.run_id AND ref.thread_id=src.thread_id'],
 ];
 function integrityOf(db, tables) {
   const available = (name) => tables.some((t) => t.table === name && t.rows !== null);
-  return Object.fromEntries(referenceChecks.map(([key, child, parent, condition]) => [key,
-    available(child) && available(parent) ? Number(db.prepare(
-      `SELECT COUNT(*) AS n FROM ${identifier(child)} src WHERE NOT EXISTS (SELECT 1 FROM ${identifier(parent)} ref WHERE ${condition})`
-    ).get().n) : null,
-  ]));
+  const unmatched = {}, absent = {};
+  for (const [key, child, parent, keys, condition] of referenceChecks) {
+    if (!available(child) || !available(parent)) { unmatched[key] = absent[key] = null; continue; }
+    const nullCondition = keys.map((column) => `src.${identifier(column)} IS NULL`).join(' OR ');
+    const source = `SELECT COUNT(*) AS n FROM ${identifier(child)} src WHERE`;
+    absent[key] = Number(db.prepare(`${source} ${nullCondition}`).get().n);
+    unmatched[key] = Number(db.prepare(`${source} NOT (${nullCondition}) AND NOT EXISTS (SELECT 1 FROM ${identifier(parent)} ref WHERE ${condition})`).get().n);
+  }
+  return { unmatched, absent };
 }
 function textEncodingOf(db, tables) {
   // PostgreSQL text rejects NUL. Count only; a future migration must preserve the exact bytes explicitly.
@@ -94,7 +98,7 @@ export function inspectProductionSnapshot(file) {
     db.exec('PRAGMA query_only=ON; BEGIN');
     const { tables, schema } = inspectTables(db);
     const recovery = recoveryOf(db, tables);
-    const integrity = integrityOf(db, tables);
+    const { unmatched: integrity, absent: absentReferences } = integrityOf(db, tables);
     const textEncoding = textEncodingOf(db, tables);
     // The normal server has no production PG Core repository yet, even if the source is empty.
     const blockers = ['production_repository_unavailable'];
@@ -103,11 +107,12 @@ export function inspectProductionSnapshot(file) {
     if ([recovery.activeRuns, recovery.unknownSubmissions, recovery.activeSubmissions, recovery.unresolvedDeliveries, recovery.partials].some((n) => n === null || n > 0)) blockers.push('unreconciled_execution');
     if (recovery.nonNativeSubmissions !== 0) blockers.push('legacy_runtime_migration_required');
     if (Object.values(integrity).some((n) => n === null || n > 0)) blockers.push('unmatched_legacy_references');
+    if (Object.values(absentReferences).some((n) => n === null || n > 0)) blockers.push('nullable_legacy_references_require_mapping');
     if (Object.values(textEncoding.nulRows).some((n) => n === null || n > 0)) blockers.push('postgres_text_encoding_required');
     db.exec('COMMIT');
     const after = snapshotStat(file);
     if (before.dev !== after.dev || before.ino !== after.ino || before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs || before.size !== after.size) throw Error(snapshotError);
-    return { ready: false, sourceBytes: Number(before.size), schema, tables, coverage: coverageOf(tables), recovery, integrity, textEncoding, blockers };
+    return { ready: false, sourceBytes: Number(before.size), schema, tables, coverage: coverageOf(tables), recovery, integrity, absentReferences, textEncoding, blockers };
   } finally { db.close(); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -4,6 +4,10 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { dirname, join } from 'node:path';
 import { withDaemonHeapOptions } from '../../daemon/src/kernel/daemon-heap.js';
+import { assertProductionCoreDirectory, selectProductionCoreStorage } from '../../daemon/src/storage/production-core-mode.js';
+
+// Refuse an unsupported explicit mode before the user-data override or daemon reuse.
+selectProductionCoreStorage();
 
 let mainWindow: BrowserWindow | null = null;
 let daemonProcess: ChildProcess | null = null;
@@ -16,6 +20,7 @@ function appResourcePath(...segments: string[]) {
 }
 
 if (userDataOverride) {
+  assertProductionCoreDirectory(userDataOverride);
   mkdirSync(userDataOverride, { recursive: true });
   app.setPath('userData', userDataOverride);
 }
@@ -85,6 +90,8 @@ async function fetchSmokeJson(path: string) {
 }
 
 async function ensureDaemonProcess() {
+  selectProductionCoreStorage();
+  assertProductionCoreDirectory(app.getPath('userData'));
   if (await isDaemonHealthy()) {
     return;
   }
