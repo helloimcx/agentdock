@@ -4,6 +4,8 @@ import { realpath } from 'node:fs/promises';
 import { relative, isAbsolute } from 'node:path';
 import type { DurableConfig } from '../agents/pi-durable/protocol.js';
 import { PgPiExecutionPilot, pilotBoundary } from '../storage/postgres/pi-execution-pilot.js';
+import { PgChannelStore } from '../storage/postgres/channel-store.js';
+import { admitTrustedLarkText } from './pg-lark-ingress.js';
 import { PgScheduleWorker } from './pg-schedule-worker.js';
 import { registerPgScheduleReads } from './pg-schedule-routes.js';
 import { PgIdentityStore, PgIdentityReads } from '../storage/postgres/identity-store.js';
@@ -23,6 +25,7 @@ interface PgHttpBase {
   token: string;
   port?: number;
   enableSchedulePilot?: boolean;
+  enableChannelPilot?: boolean;
   privateStartupFile?: string;
   recover?: Array<{ threadId: string; submissionId: string }>;
 }
@@ -137,6 +140,7 @@ export class PgCoreHttpPilot {
   private scheduleTask?: Promise<void>;
   private scheduleTimer?: NodeJS.Timeout;
   private readonly schedule?: PgScheduleWorker;
+  private readonly channels?: PgChannelStore;
   private timer?: NodeJS.Timeout;
   private closing = false;
   private constructor(
@@ -151,6 +155,10 @@ export class PgCoreHttpPilot {
         new PgIdentityReads(pilot.store, options.config.workspaceId),
         options.config.workspaceId,
       );
+    if (options.enableChannelPilot === true) {
+      if (!options.identity) throw Error('Channel pilot requires managed identity.');
+      this.channels = new PgChannelStore(pilot.store, options.config.workspaceId);
+    }
     if (options.enableSchedulePilot === true) {
       this.schedule = new PgScheduleWorker(
         pilot.store,
@@ -218,6 +226,8 @@ export class PgCoreHttpPilot {
         if (location !== '..' && !location.startsWith('../') && !isAbsolute(location))
           throw Error('Private startup file must be outside workspace.');
       }
+      if (owned.enableChannelPilot && !owned.identity)
+        throw Error('Channel pilot requires managed identity.');
       await pilot.validateRuntimeBoundary(owned.config);
       for (const entry of owned.recover ?? []) {
         if (!(await pilot.recoverExpired(entry.submissionId, entry.threadId, owned.config)))
@@ -230,7 +240,12 @@ export class PgCoreHttpPilot {
     const server = new PgCoreHttpPilot(
       pilot,
       owned,
-      new PgThreadApi(pilot, owned.config, owned.enableSchedulePilot === true),
+      new PgThreadApi(
+        pilot,
+        owned.config,
+        owned.enableSchedulePilot === true,
+        owned.enableChannelPilot === true,
+      ),
     );
     try {
       await new Promise<void>((resolve, reject) => {
@@ -246,6 +261,12 @@ export class PgCoreHttpPilot {
       await server.close();
       throw error;
     }
+  }
+  /** Internal trusted transport only; no public route and no live outbound. */
+  async admitLarkText(instanceId: string, event: Record<string, unknown>) {
+    if (this.closing || !this.channels) throw Error('Channel pilot disabled.');
+    await this.checkAccess();
+    return admitTrustedLarkText(this.channels, instanceId, event);
   }
   get baseUrl() {
     return `http://127.0.0.1:${(this.server.address() as { port: number }).port}/api/local/v1`;

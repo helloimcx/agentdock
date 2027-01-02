@@ -323,8 +323,8 @@
     {
       "source": "platform_users",
       "domain": "identity",
-      "classification": "not_implemented",
-      "target": "platform_users (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "platform_users",
       "sourceColumns": [
         {
           "name": "id",
@@ -380,8 +380,8 @@
     {
       "source": "platform_pairings",
       "domain": "identity",
-      "classification": "not_implemented",
-      "target": "platform_pairings (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "platform_pairings",
       "sourceColumns": [
         {
           "name": "code",
@@ -443,8 +443,8 @@
     {
       "source": "platform_thread_bindings",
       "domain": "identity",
-      "classification": "not_implemented",
-      "target": "platform_thread_bindings (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "platform_thread_bindings",
       "sourceColumns": [
         {
           "name": "workspace_id",
@@ -2282,8 +2282,8 @@
     {
       "source": "channel_command_admissions",
       "domain": "delivery",
-      "classification": "not_implemented",
-      "target": "channel_command_admissions (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "channel_command_admissions",
       "sourceColumns": [
         {
           "name": "request_key",
@@ -2321,8 +2321,8 @@
     {
       "source": "channel_message_admissions",
       "domain": "delivery",
-      "classification": "not_implemented",
-      "target": "channel_message_admissions (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "channel_message_admissions",
       "sourceColumns": [
         {
           "name": "request_key",

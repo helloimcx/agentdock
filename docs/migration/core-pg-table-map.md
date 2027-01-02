@@ -9,9 +9,9 @@ This is a schema-only inventory and forward plan, not an authorization to migrat
 | identity | `runtime_config` | runtime_config | pilot_contract_only | v4 pinned workspace provider revision and boundary hash, no inline credentials; preserve migrated_from_path provenance on actual legacy import. |
 | identity | `model_providers` | model_providers | pilot_contract_only | v4 immutable revision and AES-GCM credential envelope, external key; legacy credentials require separately approved encryption/import and rotation. |
 | identity | `skill_sources` | skill_sources (planned logical relation) | not_implemented | Preserve source IDs and source trust; do not implicitly enable/install skills during import. |
-| identity | `platform_users` | platform_users (planned logical relation) | not_implemented | Preserve paired channel-scoped identity; reviewed authorization mapping, no cross-account merges. |
-| identity | `platform_pairings` | platform_pairings (planned logical relation) | not_implemented | Preserve pairing state, expiry and identity; expired/unknown pairing must not become approved. |
-| identity | `platform_thread_bindings` | platform_thread_bindings (planned logical relation) | not_implemented | Preserve instance/channel/thread IDs, verify real routing without sending a message. |
+| identity | `platform_users` | platform_users | pilot_contract_only | Preserve paired channel-scoped identity; reviewed authorization mapping, no cross-account merges. |
+| identity | `platform_pairings` | platform_pairings | pilot_contract_only | Preserve pairing state, expiry and identity; expired/unknown pairing must not become approved. |
+| identity | `platform_thread_bindings` | platform_thread_bindings | pilot_contract_only | Preserve instance/channel/thread IDs, verify real routing without sending a message. |
 | identity | `external_projects` | external_projects (planned logical relation) | not_implemented | Preserve project IDs, names and scoped ownership; cross-check member/route permissions. |
 | identity | `external_threads` | external_threads (planned logical relation) | not_implemented | Preserve external thread/Core links; validate ownership and no duplicate bindings. |
 | execution | `threads` | threads | terminal_fixture_import | Preserve IDs, workspace/session binding and metadata; only supported native terminal fixture; unmatched ACP/session history needs explicit conversion. |
@@ -34,8 +34,8 @@ This is a schema-only inventory and forward plan, not an authorization to migrat
 | automation | `automation_monitor_runs` | automation_monitor_runs (planned logical relation) | not_implemented | Preserve decision history, timestamps, source freshness and owner links; no task backfill from historical records. |
 | automation | `automation_scripts` | automation_scripts (planned logical relation) | not_implemented | Preserve artifact IDs and provenance; script content not executed on import. |
 | automation | `automation_script_versions` | automation_script_versions (planned logical relation) | not_implemented | Preserve version/hash/approval and artifact reference; historical approval does not automatically permit changed script execution. |
-| delivery | `channel_command_admissions` | channel_command_admissions (planned logical relation) | not_implemented | Preserve platform event/idempotency keys and owner mapping; prevent duplicate command execution after cutover. |
-| delivery | `channel_message_admissions` | channel_message_admissions (planned logical relation) | not_implemented | Preserve message admission ID and stable request linkage, no duplicate replies. |
+| delivery | `channel_command_admissions` | channel_command_admissions | pilot_contract_only | Preserve platform event/idempotency keys and owner mapping; prevent duplicate command execution after cutover. |
+| delivery | `channel_message_admissions` | channel_message_admissions | pilot_contract_only | Preserve message admission ID and stable request linkage, no duplicate replies. |
 | delivery | `execution_delivery_destinations` | execution_delivery_destinations | pilot_contract_only | Map legacy owner_run_id to actual Core run identity, verify workspace/thread/channel/account binding; keep destination immutable. |
 | delivery | `delivery_outbox` | delivery_outbox | pilot_contract_only | Preserve owner IDs, run IDs, intent and receipt; PG pilot one delivery per Core run may conflict with legacy owners, flag collisions; never enqueue old delivered/unknown again. |
 | delivery | `delivery_attempts` | delivery_attempts | pilot_contract_only | Preserve attempt number, status, receipt, error and timestamps; sending becomes unknown with evidence; no stale settle. |
