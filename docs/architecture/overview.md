@@ -55,7 +55,7 @@ flowchart LR
   nodes -.->|Run-owned screen lease| screen[Visible status and target feedback]
 ```
 
-Pi Durable 通过 Local AI Core 的单一 worker 接入；所有 Durable threads 共用一个 Harness，默认 `runtime/pi-durable.sqlite`；新隔离 Core 可显式选择本机 PostgreSQL 专用 schema，单写者与拒绝回退保持不变。每个 thread 保持独立 Conversation。工作区写入经 Core 的逐次审批、路径与基线校验后由 Core 原子落盘；shell、删除、MCP、sandbox 仍不可用。详细边界见[架构事实](../architecture.md)、[持久执行记录](changes/2026-10-03-durable-execution.md)和[写入审批变更](changes/2026-10-04-pi-durable-write-approval.md)。
+Pi Durable 通过 Local AI Core 的单一 worker 接入；所有 Durable threads 共用一个 Harness，默认 `runtime/pi-durable.sqlite`；新隔离 Core 可显式选择本机 PostgreSQL 专用 schema，单写者与拒绝回退保持不变。每个 thread 保持独立 Conversation。工作区写入经 Core 的逐次审批、路径与基线校验后由 Core 原子落盘；shell、文件删除、任意 MCP、sandbox 仍不可用；显式选择私有记忆 HTTP MCP 时，Pi Native 试验开放 search/list/get/add。详细边界见[架构事实](../architecture.md)、[持久执行记录](changes/2026-10-03-durable-execution.md)和[写入审批变更](changes/2026-10-04-pi-durable-write-approval.md)。
 
 工作区列表由 Daemon 逐项解析路由。某工作区引用缺失的模型服务商时，列表仍返回其他工作区，并在受影响条目的 API 响应中附上不可用原因。管家页面独立加载已保存配置和 Bot 列表。见 [#236 架构变更](changes/2026-11-06-workspace-list-degradation.md)。
 
