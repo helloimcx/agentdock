@@ -12,6 +12,7 @@ import { canonicalSubmissionJson } from '../../acp/store/submission-store.js';
 import { nextActivationAt, missedActivationAt } from '../../automation/automation-trigger-engine.js';
 import type { PgEffectsPort } from './effects-port.js';
 import { projectDelivery } from './delivery-store.js';
+import { nativeBoundaryBlock, nativeBoundaryMessage } from './native-admission-boundary.js';
 interface SchedulePort extends PgEffectsPort {
   admitIn(
     c: PoolClient,
@@ -246,6 +247,8 @@ export class PgScheduleStore {
         ).rowCount
       )
         throw Error('Schedule workspace/thread mismatch.');
+      const nativeBlock=await nativeBoundaryBlock(c,input.threadId);
+      if(nativeBlock)throw Error(nativeBoundaryMessage(nativeBlock));
       if (await hasChannelBinding(c, input.threadId)) throw Error('Dedicated channel thread cannot be scheduled.');
       const at = await databaseNow(c),
         next = initial(input.definition, at);
@@ -281,6 +284,8 @@ export class PgScheduleStore {
       const at = await databaseNow(c);
       // Serialize with channel provisioning, including legacy v8 conflicts.
       await c.query('SELECT 1 FROM threads WHERE id=$1 FOR UPDATE', [row.thread_id]);
+      const nativeBlock=await nativeBoundaryBlock(c,row.thread_id);
+      if(nativeBlock){await blockSchedule(c,row,at,nativeBoundaryMessage(nativeBlock));return undefined;}
       if (await hasChannelBinding(c, row.thread_id)) {
         await blockSchedule(c, row, at, 'Dedicated channel thread cannot be scheduled.');
         return undefined;

@@ -4,6 +4,7 @@ import { canonicalSubmissionJson, SubmissionConflictError } from '../../acp/stor
 import type { PgEffectsPort } from './effects-port.js';
 import { projectDelivery } from './delivery-store.js';
 import { monitorDestination } from './event-monitor-intent.js';
+import { nativeBoundaryBlock, nativeBoundaryMessage } from './native-admission-boundary.js';
 interface MonitorPort extends PgEffectsPort {
   admitIn(
     c: PoolClient,
@@ -176,6 +177,8 @@ export class PgEventMonitorStore {
         )
       ).rows[0];
       if (!th) throw Error('Managed native thread required.');
+      const nativeBlock=await nativeBoundaryBlock(c,m.threadId);
+      if(nativeBlock)throw Error(nativeBoundaryMessage(nativeBlock));
       if ((await c.query('SELECT 1 FROM platform_thread_bindings WHERE thread_id=$1', [m.threadId])).rowCount)
         throw Error('Dedicated channel thread cannot be a monitor target.');
       const row = (
@@ -334,6 +337,9 @@ export class PgEventMonitorStore {
     if (!thread) throw Error('Monitor thread missing.');
     const at = await now(c);
     if (e.expires_at <= at) return this.finish(c, e.id, 'stale');
+    const nativeBlock=await nativeBoundaryBlock(c,m.thread_id);
+    if(nativeBlock)return this.defer(c,e,at,nativeBlock,at.getTime()+500);
+    if((await c.query('SELECT 1 FROM platform_thread_bindings WHERE thread_id=$1',[m.thread_id])).rowCount)return this.defer(c,e,at,'channel-bound',at.getTime()+500);
     const busy = await c.query(
       "SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND status IN ('pending','dispatching','running','unknown') LIMIT 1",
       [m.thread_id],

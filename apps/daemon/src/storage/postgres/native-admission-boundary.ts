@@ -1,0 +1,20 @@
+import type { Pool, PoolClient } from 'pg';
+
+export async function compatibilityLedgerExists(c:Pool|PoolClient) {
+  return Boolean((await c.query("SELECT to_regclass('compat_submissions') AS relation")).rows[0]?.relation);
+}
+/** Call under the common thread lock for any mutating admission decision. */
+export async function hasUnresolvedCompatibility(c:PoolClient,threadId:string) {
+  if (!(await compatibilityLedgerExists(c))) return false;
+  return Boolean((await c.query("SELECT 1 FROM compat_submissions WHERE thread_id=$1 AND status IN ('pending','dispatching','running','unknown') LIMIT 1",[threadId])).rowCount);
+}
+export type NativeBoundaryBlock='native-runtime-unavailable'|'compatibility-receipt-unresolved';
+/** A runtime ownership change is a durable fence, not an exceptional transaction retry. */
+export async function nativeBoundaryBlock(c:PoolClient,threadId:string):Promise<NativeBoundaryBlock|undefined> {
+  const row=(await c.query('SELECT agent_type FROM threads WHERE id=$1',[threadId])).rows[0];
+  if(row?.agent_type!=='pi-durable')return 'native-runtime-unavailable';
+  if(await hasUnresolvedCompatibility(c,threadId))return 'compatibility-receipt-unresolved';
+}
+export function nativeBoundaryMessage(block:NativeBoundaryBlock) {
+  return block==='native-runtime-unavailable'?'Native runtime ownership is required.':'Unresolved compatibility receipt blocks native execution.';
+}
