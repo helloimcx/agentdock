@@ -585,6 +585,18 @@ test(
         runtime: badRuntime,
       }).poll();
       assert.equal((await outbox.get(mismatch.id))?.status, 'unknown');
+      await worker.reconcile(mismatch.id, 1, { action: 'cancel', reason: 'fixture mismatch' }, 'operator');
+      const hung = await terminal('om_hung');
+      const hungRuntime = { ...lostRuntime, sendOutboundMessage: () => new Promise<never>(() => {}) };
+      const bounded = new PgChannelDeliveryWorker(store, workspaceId, {
+        instanceId: 'bot-a',
+        runtime: hungRuntime,
+        effectTimeoutMs: 100,
+      });
+      await bounded.poll();
+      assert.equal((await outbox.get(hung.id))?.status, 'unknown');
+      await bounded.poll();
+      assert.equal((await outbox.get(hung.id))?.attempt, 1);
     } finally {
       await api?.close();
       identity.close();

@@ -139,6 +139,9 @@ function validateChannelDeliveryOptions(options: PgHttpOptions, delivery?: PgCha
     !/^[a-zA-Z0-9:_-]{1,256}$/.test(delivery.instanceId)
   )
     throw Error('Invalid channel runtime.');
+  const timeout = delivery.effectTimeoutMs;
+  if (timeout !== undefined && (!Number.isInteger(timeout) || timeout < 50 || timeout > 20000))
+    throw Error('Invalid channel transport deadline.');
 }
 /** Deliberately separate loopback service. Shares existing API routes, never opens production SQLite or channel services. */
 export class PgCoreHttpPilot {

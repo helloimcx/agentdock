@@ -7,6 +7,31 @@ import { DeliveryOutboxService, type DeliveryRuntime } from '../automation/deliv
 export interface PgChannelDeliveryOptions {
   instanceId: string;
   runtime: DeliveryRuntime;
+  /** Bound trusted transport I/O below the 30s attempt lease. A timed-out send is uncertain. */
+  effectTimeoutMs?: number;
+}
+async function deadline<T>(operation: () => T | Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(operation),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(Error('Channel transport deadline exceeded.')), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function boundedRuntime(options: PgChannelDeliveryOptions): DeliveryRuntime {
+  const ms = options.effectTimeoutMs ?? 20000;
+  if (!Number.isInteger(ms) || ms < 50 || ms > 20000) throw Error('Invalid channel transport deadline.');
+  const r = options.runtime;
+  return {
+    platform: r.platform,
+    getStatus: (ws, instance) => deadline(() => r.getStatus(ws, instance), Math.min(5000, ms)),
+    sendOutboundMessage: (ws, input) => deadline(() => r.sendOutboundMessage!(ws, input), ms),
+  };
 }
 export class PgChannelDeliveryWorker {
   private readonly outbox: PgDeliveryOutboxStore;
@@ -25,7 +50,7 @@ export class PgChannelDeliveryWorker {
       throw Error('Require explicitly scoped Lark runtime.');
     this.instanceId = options.instanceId;
     this.outbox = new PgDeliveryOutboxStore(store);
-    const runtime = options.runtime;
+    const runtime = boundedRuntime(options);
     this.service = new DeliveryOutboxService(
       this.outbox,
       (p) => (p === 'lark' ? runtime : undefined),
