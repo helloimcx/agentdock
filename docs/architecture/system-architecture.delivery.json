@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "3006932b-2689-4747-8df0-c61fc8a71533",
+  "receiptId": "d96d218c-93de-4d9a-a6aa-f097a0313a84",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
-  "input": "/Users/momo/code/agentdock-core-pg-scheduler-pilot/docs/architecture/system-architecture.json",
-  "output": "/Users/momo/code/agentdock-core-pg-scheduler-pilot/docs/architecture/system-architecture.html",
+  "input": "/Users/momo/code/agentdock-core-pg-identity-pilot/docs/architecture/system-architecture.json",
+  "output": "/Users/momo/code/agentdock-core-pg-identity-pilot/docs/architecture/system-architecture.html",
   "specification": {
-    "sha256": "687a9bb01b30a0b27bbf43e09d2d720333d79a0b3176ccff7a79c36341e3b762",
-    "bytes": 13702
+    "sha256": "5e890d5505344241c58cb3a1446339e60835f0980c2b0c7bfb7b8595663a080f",
+    "bytes": 13712
   },
   "artifact": {
-    "sha256": "8828766d37f79216c78f77287ff1eb32301c595a6fbf6e47088c24a1627496f4",
-    "bytes": 903859
+    "sha256": "7c4050e7e80324f02e39a41cde59a4e46908591df9775793e323216f3dfac51e",
+    "bytes": 903869
   }
 }

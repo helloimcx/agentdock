@@ -1,0 +1,363 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Core PG Workspace 与 Provider：凭据隔离及固定执行边界",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/architecture/core-pg-identity-pilot.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "793305046dbbdff535007f45dcf0028e0e400120"
+    }
+  },
+  "lanes": [
+    {
+      "id": "provision",
+      "label": "可信本机配置（未开放写入 API）"
+    },
+    {
+      "id": "runtime",
+      "label": "受管 Core / Pi 原生执行"
+    },
+    {
+      "id": "view",
+      "label": "原有 REST 元数据投影"
+    },
+    {
+      "id": "deny",
+      "label": "错误密钥 / 越权 / 改绑",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "start",
+    "resolve",
+    "verify",
+    "worker"
+  ],
+  "nodes": [
+    {
+      "id": "operator",
+      "lane": "provision",
+      "col": 0,
+      "type": "frontend",
+      "label": "本机配置",
+      "sublabel": "显式 Provider / Workspace",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 210,
+          "end_line": 279
+        }
+      ]
+    },
+    {
+      "id": "key",
+      "lane": "provision",
+      "col": 1,
+      "type": "security",
+      "label": "私有主密钥",
+      "sublabel": "32B · 0600 · PG 外",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 66,
+          "end_line": 86
+        },
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 188,
+          "end_line": 209
+        }
+      ]
+    },
+    {
+      "id": "encrypt",
+      "lane": "provision",
+      "col": 2,
+      "type": "security",
+      "label": "AES-GCM",
+      "sublabel": "ID/版本/元数据 AAD",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 89,
+          "end_line": 121
+        }
+      ]
+    },
+    {
+      "id": "provider",
+      "lane": "provision",
+      "col": 3,
+      "type": "database",
+      "label": "Provider 版本",
+      "sublabel": "CAS · 密文",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 210,
+          "end_line": 242
+        }
+      ]
+    },
+    {
+      "id": "binding",
+      "lane": "provision",
+      "col": 4,
+      "type": "database",
+      "label": "Workspace / Policy",
+      "sublabel": "固定 Provider revision",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 243,
+          "end_line": 284
+        }
+      ]
+    },
+    {
+      "id": "start",
+      "lane": "runtime",
+      "col": 0,
+      "type": "frontend",
+      "label": "受管启动",
+      "sublabel": "workspaceId + keyFile",
+      "sources": [
+        {
+          "path": "apps/daemon/src/runtime/pg-core-http-pilot.ts",
+          "line": 112,
+          "end_line": 128
+        }
+      ]
+    },
+    {
+      "id": "resolve",
+      "lane": "runtime",
+      "col": 3,
+      "type": "backend",
+      "label": "解析 / 解密",
+      "sublabel": "内存中构造配置",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 285,
+          "end_line": 299
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "lane": "runtime",
+      "col": 4,
+      "type": "security",
+      "label": "边界校验",
+      "sublabel": "读权限 · 指纹",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 164,
+          "end_line": 177
+        },
+        {
+          "path": "apps/daemon/src/storage/postgres/pi-execution-pilot.ts",
+          "line": 115,
+          "end_line": 133
+        }
+      ]
+    },
+    {
+      "id": "worker",
+      "lane": "runtime",
+      "col": 5,
+      "type": "backend",
+      "label": "Pi Durable",
+      "sublabel": "固定模型 / 只读工具",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/pi-execution-pilot.ts",
+          "line": 147,
+          "end_line": 197
+        }
+      ]
+    },
+    {
+      "id": "metadata",
+      "lane": "view",
+      "col": 3,
+      "type": "database",
+      "label": "公开元数据",
+      "sublabel": "不含密钥或密文",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 300,
+          "end_line": 388
+        }
+      ]
+    },
+    {
+      "id": "rest",
+      "lane": "view",
+      "col": 4,
+      "type": "frontend",
+      "label": "受限 GET",
+      "sublabel": "Workspace / Provider",
+      "sources": [
+        {
+          "path": "apps/daemon/src/runtime/pg-identity-routes.ts",
+          "line": 4,
+          "end_line": 26
+        }
+      ]
+    },
+    {
+      "id": "keyfail",
+      "lane": "deny",
+      "col": 3,
+      "type": "security",
+      "label": "拒绝启动",
+      "sublabel": "错误 key / tag / AAD",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 110,
+          "end_line": 121
+        },
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 188,
+          "end_line": 209
+        }
+      ]
+    },
+    {
+      "id": "policyfail",
+      "lane": "deny",
+      "col": 4,
+      "type": "security",
+      "label": "拒绝执行",
+      "sublabel": "权限 / 改绑 / 旧历史",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 164,
+          "end_line": 177
+        },
+        {
+          "path": "apps/daemon/src/storage/postgres/identity-store.ts",
+          "line": 243,
+          "end_line": 284
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "operator",
+      "to": "key",
+      "label": "私有路径",
+      "role": "main"
+    },
+    {
+      "from": "key",
+      "to": "encrypt",
+      "label": "主密钥",
+      "role": "main"
+    },
+    {
+      "from": "encrypt",
+      "to": "provider",
+      "label": "只存密文",
+      "role": "main"
+    },
+    {
+      "from": "provider",
+      "to": "binding",
+      "label": "固定版本",
+      "role": "main"
+    },
+    {
+      "from": "start",
+      "to": "resolve",
+      "label": "受管模式",
+      "role": "main"
+    },
+    {
+      "from": "resolve",
+      "to": "verify",
+      "label": "配置指纹",
+      "role": "main"
+    },
+    {
+      "from": "verify",
+      "to": "worker",
+      "label": "合法",
+      "role": "main"
+    },
+    {
+      "from": "provider",
+      "to": "resolve",
+      "label": "读取版本",
+      "role": "branch"
+    },
+    {
+      "from": "binding",
+      "to": "verify",
+      "label": "权限 / 指纹",
+      "role": "branch"
+    },
+    {
+      "from": "provider",
+      "to": "metadata",
+      "label": "安全投影",
+      "role": "branch"
+    },
+    {
+      "from": "metadata",
+      "to": "rest",
+      "label": "只读",
+      "role": "main"
+    },
+    {
+      "from": "resolve",
+      "to": "keyfail",
+      "label": "认证失败",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "from": "verify",
+      "to": "policyfail",
+      "label": "不一致",
+      "role": "error",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "密钥不随 PG 备份",
+      "items": [
+        "Provider token 以 AES-GCM 加密；主密钥在工作区外的私有文件，需独立安全备份；备份和 HTTP 不包含明文 token。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "版本和权限不可偷换",
+      "items": [
+        "Provider CAS 新版本不改变现有绑定；原生运行必须匹配工作区、固定配置指纹和只读政策。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "生产未切换",
+      "items": [
+        "隔离 PG v4；已有工作区历史需显式迁移。无实际权限提升、渠道写入或生产数据导入。"
+      ]
+    }
+  ]
+}

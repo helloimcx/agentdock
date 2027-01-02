@@ -4,6 +4,8 @@ This service is **not the default AgentDock daemon**. It reuses the public threa
 
 1. Follow [Core PG execution pilot](core-pg-execution-pilot.md) for dedicated roles/schemas, and retain owner-only PG JSON files.
 2. Build with `pnpm build:electron`. Write a separate absolute JSON path, outside the agent workspace, mode 0600. Set `coreFile`, `durableFile`, `userDataPath` to private absolute paths, `port` to 0 (ephemeral) or a free local port, and `token` to a random private bearer token of at least 32 printable characters. Set `config` to a single fixed native Pi Durable workspace: `workspaceId`, `agentType: "pi-durable"`, `command: "unused"`, `args: []`, absolute `workDir`, `model`, provider `env`. Use a synthetic workspace and private provider key; no sandbox, arbitrary MCP or write side effects.
+Managed identity mode is also available via [PG identity pilot](core-pg-identity-pilot.md): replace inline config with a workspaceId/keyFile selection.
+
 3. Run `node dist-electron/apps/daemon/src/runtime/pg-http-standalone.js /absolute/private/pilot.json`. Startup prints only the loopback API URL; keep the config and token private.
 4. Use `Authorization: Bearer <token>` on all calls. Under `/api/local/v1`, the isolated routes are:
 

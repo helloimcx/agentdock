@@ -171,5 +171,8 @@ ScreenController owns one non-focusable, non-touchable TYPE_ACCESSIBILITY_OVERLA
 
 Evidence: `tools/agentdock-a11y/src/main/java/com/agentdock/a11y/`, `apps/daemon/src/mesh/mobile-ui/`, ACP backend lifecycle hooks and remote device instructions. See [screen flow](architecture/mobile-screen.workflow.html) and [session change record](architecture/changes/2026-10-04-android-a11y-mesh-client.md).
 
+## Core PG identity pilot
+V4 additive identity tables use owner-only key file with authenticated AES-GCM provider credentials, immutable provider revisions, fixed workspace route and read-only/deny policy. Managed HTTP startup resolves PG identity only; boundary hash and policy gate every native execution. Scoped read-only workspace/provider/security/runtime config projections never contain token or encrypted envelope. Legacy isolated inline config remains available only for unregistered workspaces; existing workspaces with history require explicit migration. No production route, real permission or channel activation.
+
 ## Core PG migration acceptance evidence
-The current isolated PG v3 contracts do not constitute production-data migration. See [60-table schema map](migration/core-pg-table-map.md) and [joint recovery and cutover gates](operations/core-pg-migration-readiness.md).
+The current isolated PG v4 contracts do not constitute production-data migration. See [60-table schema map](migration/core-pg-table-map.md) and [joint recovery and cutover gates](operations/core-pg-migration-readiness.md).

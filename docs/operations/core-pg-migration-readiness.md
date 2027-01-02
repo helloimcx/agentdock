@@ -1,10 +1,10 @@
 # Core / Pi PostgreSQL migration readiness and recovery
 
-This runbook is a **pilot acceptance and cutover plan**, not authorization to migrate production. Production SQLite remains authoritative. Current PG Core v3 pilot has execution, approval/outbox, and simple local scheduling; Pi Durable uses a dedicated separate PG schema in the same Mini database.
+This runbook is a **pilot acceptance and cutover plan**, not authorization to migrate production. Production SQLite remains authoritative. Current PG Core v4 pilot has execution, approval/outbox, simple local scheduling and fixed workspace/provider identity; Pi Durable uses a dedicated separate PG schema in the same Mini database.
 
 ## Coverage and drift
 
-The [60-table matrix](../migration/core-pg-table-map.md) and [column metadata](../migration/core-pg-table-map.json) classify all audited source tables across eight domains, 500 columns, 127 indexes: seven relational tables have a terminal-only synthetic importer; twelve have narrower PG pilot contracts; 35 relational tables still need actual async repository and import implementation; six FTS virtual/shadow objects must be recreated. This is not 19 migrated production tables. Fresh repository SQLite contains the same 60 names; observed production column-order drift for messages, model_providers, platform_thread_bindings and one production-only runtime_config.migrated_from_path. The integration gate verifies these named-column differences; never use positional SELECT * for import.
+The [60-table matrix](../migration/core-pg-table-map.md) and [column metadata](../migration/core-pg-table-map.json) classify all audited source tables across eight domains, 500 columns, 127 indexes: seven relational tables have a terminal-only synthetic importer; sixteen have narrower PG pilot contracts; 31 relational tables still need actual async repository and import implementation; six FTS virtual/shadow objects must be recreated. This is not 19 migrated production tables. Fresh repository SQLite contains the same 60 names; observed production column-order drift for messages, model_providers, platform_thread_bindings and one production-only runtime_config.migrated_from_path. The integration gate verifies these named-column differences; never use positional SELECT * for import.
 
 ## Joint recovery drill (synthetic only)
 
