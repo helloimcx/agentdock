@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { LocalCoreAcpStore } from '../../apps/daemon/src/acp/local-core-acp-store.js';
 import { LocalCoreAcpBackend } from '../../apps/daemon/src/acp/local-core-acp-backend.js';
+import { redactSecrets } from '../../apps/daemon/src/acp/store/utils.js';
 
 const pgConfig=process.env.AGENTDOCK_TEST_CORE_PG_CONFIG_FILE;
 for(const backendKind of ['sqlite','postgres'] as const) test(`Core Pi Durable ${backendKind} publishes one exact final after restart`, {skip:backendKind==='postgres'&&!pgConfig}, async () => {
@@ -37,7 +38,7 @@ for(const backendKind of ['sqlite','postgres'] as const) test(`Core Pi Durable $
       await new Promise((resolve) => setTimeout(resolve, 20));
       run = store.getRun(accepted.runId);
     }
-    assert.equal(run?.status, 'completed');
+    assert.equal(run?.status, 'completed', 'Native completion failed (provider calls '+providerCalls+'): '+redactSecrets(store.submissions.get(accepted.submissionId!)?.error || 'no submission error').slice(0,500));
     assert.equal(store.submissions.get(accepted.submissionId!)?.status, 'completed');
     assert.equal(store.submissions.getFinal(accepted.runId)?.content, 'Core durable answer');
     assert.equal(store.getThread(thread.id, []).messages.filter((message) => message.kind === 'final' && message.role === 'assistant').length, 1);
