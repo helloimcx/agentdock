@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "11428d83-160a-4776-b651-6fbb32d03aed",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/Users/momo/code/agentdock-core-pg-pilot/docs/architecture/core-pg-execution-pilot.workflow.json",
+  "output": "/Users/momo/code/agentdock-core-pg-pilot/docs/architecture/core-pg-execution-pilot.html",
+  "specification": {
+    "sha256": "084d6017f3980ccb9d5bd6091649591fbb6fa90a754027a249e58ef17b482c12",
+    "bytes": 5134
+  },
+  "artifact": {
+    "sha256": "e33e4675a13533308bf0f4f50337c059cf5e3c05a220d82f7e1d9b85cea6db2e",
+    "bytes": 888196
+  }
+}
