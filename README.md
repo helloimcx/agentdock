@@ -69,7 +69,7 @@ flowchart LR
 工作区列表由 Daemon 逐项解析路由：某个工作区配置有误时，API 仍返回其他工作区，并在受影响条目中附上不可用原因。
 
 [架构事实](docs/architecture.md) · [架构全景矩阵](docs/architecture/overview.md) · [聊天会话切换变更](docs/architecture/changes/2026-10-31-chat-detail-flicker.md) · [Mesh 设计与使用](docs/architecture/mesh.md) · [Mesh 回执恢复变更记录](docs/architecture/changes/2026-10-25-mesh-operation-recovery.md) · [Android 手机接入指南](docs/operations/android-termux-mesh-guide.md) · [架构变更历史](docs/architecture/changes/)
-Core PG Event Monitor：[事件监控、可靠唤醒与续聊](docs/architecture/core-pg-event-monitor-pilot.html)（隔离 PG v8，可信内部事件）。
+Core PG Event Monitor：[事件监控、可靠唤醒与续聊](docs/architecture/core-pg-event-monitor-pilot.html)（隔离 PG v8 事件能力，v9 调度归属硬化，可信内部事件）。
 
 Core PG Observability：[Run Trace、Token 与预算估算](docs/architecture/core-pg-observability-pilot.html)（隔离 PG v7，预算仅监测）。
 
@@ -79,7 +79,7 @@ Core PG Channel：[飞书私聊准入与原子去重](docs/architecture/core-pg-
 
 Core PG Workspace / Provider：[凭据隔离与固定边界](docs/architecture/core-pg-identity-pilot.html)（隔离 PG v4，生产未切换）。
 Core PG 生产迁移准备：[60 表映射](docs/migration/core-pg-table-map.md) · [联合备份恢复与切换门禁](docs/operations/core-pg-migration-readiness.md)。
-Core PG 调度隔离试验：[触发、Owner 与本地投递](docs/architecture/core-pg-scheduler-pilot.html)（默认关闭，生产未切换）。
+Core PG 调度隔离试验：[触发、Owner 与本地投递](docs/architecture/core-pg-scheduler-pilot.html)（默认关闭，生产未切换，v9 渠道/调度冲突隔离）。
 Core PG 审批和投递隔离试验：[审批、Outbox 与故障边界](docs/architecture/core-pg-effects-pilot.html)（仅受控测试，不执行生产副作用）。
 Core PG 业务执行隔离试验：[事务、租约与恢复](docs/architecture/core-pg-execution-pilot.html)（隔离 HTTP 现有线程契约已验证，生产路由未切换）。
 持久执行工作流：[交互式图](docs/architecture/durable-execution-workflow.html) · [浅色图](docs/architecture/durable-execution-workflow.light.png) · [深色图](docs/architecture/durable-execution-workflow.dark.png)

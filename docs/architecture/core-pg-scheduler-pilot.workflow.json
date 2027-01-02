@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "5cd285cee6fe051f44e9cf54a49a1f053533de08"
+      "revision": "5c1257b2547cdf0cc9dfd5ca741aa3b91b1fd6e8"
     }
   },
   "lanes": [
@@ -48,12 +48,12 @@
       "col": 0,
       "type": "database",
       "label": "定时定义",
-      "sublabel": "once / interval / cron",
+      "sublabel": "Thread 归属锁 · once/cron",
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 218,
-          "end_line": 259
+          "line": 223,
+          "end_line": 263
         }
       ]
     },
@@ -62,13 +62,13 @@
       "lane": "scheduler",
       "col": 1,
       "type": "security",
-      "label": "到期锁 / 合并补跑",
+      "label": "到期锁 / Thread 校验",
       "sublabel": "PG clock · SKIP LOCKED",
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 260,
-          "end_line": 273
+          "line": 265,
+          "end_line": 286
         },
         {
           "path": "apps/daemon/src/automation/automation-trigger-engine.ts",
@@ -87,8 +87,8 @@
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 274,
-          "end_line": 307
+          "line": 286,
+          "end_line": 316
         }
       ]
     },
@@ -172,18 +172,18 @@
       "lane": "skip",
       "col": 2,
       "type": "security",
-      "label": "跳过触发",
-      "sublabel": "运行中 / 冷却 / unknown",
+      "label": "阻塞或跳过",
+      "sublabel": "渠道冲突 / 运行 / 冷却",
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 135,
-          "end_line": 148
+          "line": 140,
+          "end_line": 153
         },
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 260,
-          "end_line": 289
+          "line": 265,
+          "end_line": 301
         }
       ]
     },
@@ -192,13 +192,13 @@
       "lane": "skip",
       "col": 3,
       "type": "database",
-      "label": "跳过记录",
-      "sublabel": "游标推进 · 不创建 Run",
+      "label": "隔离或跳过记录",
+      "sublabel": "停用游标 / 不创建 Run",
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/schedule-store.ts",
-          "line": 274,
-          "end_line": 289
+          "line": 265,
+          "end_line": 301
         }
       ]
     },
@@ -263,14 +263,14 @@
     {
       "from": "lock",
       "to": "skip",
-      "label": "并发 / 冷却",
+      "label": "冲突 / 并发 / 冷却",
       "role": "error",
       "variant": "security"
     },
     {
       "from": "skip",
       "to": "audit",
-      "label": "只留评估",
+      "label": "留原因或评估",
       "role": "branch"
     },
     {
@@ -293,14 +293,14 @@
       "dot": "emerald",
       "title": "启动与恢复",
       "items": [
-        "PG v2→v3 事务升级。重启读取持久游标，漏过的周期只合并到最近一次；一次性任务不重跑。"
+        "v9 新增 blocked_reason；遗留专属渠道冲突原子清空 next_at，保留定义与历史；其他到期任务继续。"
       ]
     },
     {
       "dot": "rose",
       "title": "一致性与边界",
       "items": [
-        "Slot、独立 Owner、Core Run 与目的地同事务；运行中/unknown 跳过，最终结果及 Outbox 原子提交。"
+        "Thread 行锁保证渠道与定时互斥。Slot/Owner/Core Run 同事务；已提交本地回执在激活失败后仍处理。"
       ]
     },
     {

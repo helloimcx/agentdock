@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "5b980d7786bc2a391b28689ae337cec2dfcde8b1"
+      "revision": "5c1257b2547cdf0cc9dfd5ca741aa3b91b1fd6e8"
     }
   },
   "lanes": [
@@ -73,12 +73,12 @@
       "col": 2,
       "type": "database",
       "label": "专属 Thread",
-      "sublabel": "工作区一致 · 空白会话",
+      "sublabel": "空白会话 · 无调度/监控",
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/channel-store.ts",
-          "line": 71,
-          "end_line": 94
+          "line": 72,
+          "end_line": 113
         }
       ]
     },
@@ -323,7 +323,8 @@
       "dot": "rose",
       "title": "安全边界",
       "items": [
-        "仅受管工作区、可信内部传输、私聊文本；缺稳定 ID、跨实例、越权与变更重放拒绝。"
+        "仅受管工作区、可信内部传输、私聊文本；缺稳定 ID、跨实例、越权与变更重放拒绝。",
+        "v9：专属线程与时间调度使用同一 Thread 行锁互斥，既有调度定义（含禁用）拒绝绑定。"
       ]
     },
     {
