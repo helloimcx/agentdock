@@ -1,5 +1,5 @@
 /** Separate schema; additive pilot only, never alter existing SQLite or an unknown PG schema. */
-export const CORE_EXECUTION_SCHEMA_VERSION = 6;
+export const CORE_EXECUTION_SCHEMA_VERSION = 7;
 export const CORE_EXECUTION_DDL = `
 CREATE TABLE core_execution_meta (id integer PRIMARY KEY CHECK(id=1), version integer NOT NULL);
 CREATE TABLE threads(id text PRIMARY KEY,workspace_id text NOT NULL,session_id text NOT NULL,bridge_session_key text NOT NULL,title text NOT NULL,agent_type text NOT NULL,created_at text NOT NULL,updated_at text NOT NULL,history_count integer NOT NULL DEFAULT 0,excerpt text NOT NULL DEFAULT '',acp_session_id text,acp_supports_load integer NOT NULL DEFAULT 0,agent_mode text NOT NULL DEFAULT 'default',acp_launch_config_key text);

@@ -154,7 +154,7 @@ export class PgThreadApi {
         status: d.status,
         error: d.error,
       })),
-      usage: { tokensIn: 0, tokensOut: 0, costUsd: 0 },
+      usage: snap.usage,
       capabilities: {
         historyResume: true,
         executionResume: false,

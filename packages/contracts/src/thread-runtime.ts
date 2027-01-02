@@ -26,7 +26,7 @@ export interface ThreadExecutionSnapshot {
   submissions: ThreadRuntimeSubmission[];
   permissions: ThreadRuntimePermission[];
   deliveries: Array<{ id: string; ownerRunId: string; acpRunId: string; status: string; error?: string }>;
-  usage: { tokensIn: number; tokensOut: number; costUsd: number };
+  usage: { tokensIn: number; tokensOut: number; costUsd: number; tokensCache?:number; tokensTotal?:number; incompleteUsageRuns?:number; unpricedRuns?:number; costBasis?:string };
   capabilities: { historyResume: boolean; executionResume: boolean; toolReplaySafe: boolean };
 }
 export type ThreadRuntimeFrame = {

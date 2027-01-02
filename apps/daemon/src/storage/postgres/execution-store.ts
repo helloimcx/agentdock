@@ -7,6 +7,10 @@ import { readCorePgConfig } from './core-config.js';
 import { CORE_EXECUTION_DDL, CORE_EXECUTION_SCHEMA_VERSION } from './execution-schema.js';
 import { CORE_EFFECTS_DDL } from './effects-schema.js';
 import { CORE_SCHEDULE_DDL } from './schedule-schema.js';
+import { usageSummaryIn } from './observability-store.js';
+import { CORE_OBSERVABILITY_DDL } from './observability-schema.js';
+import { beginMetering, endAttempt, finalizeMetering, markMeteringUnknown } from './observability-facts.js';
+import type { DurableMetering } from '../../agents/pi-durable/protocol.js';
 import { CORE_CHANNEL_DELIVERY_DDL } from './channel-delivery-schema.js';
 import { channelDeliveryForRun } from './channel-delivery-intent.js';
 import { CORE_CHANNEL_DDL } from './channel-schema.js';
@@ -172,12 +176,13 @@ export class PgExecutionStore {
       }
       const version = (await c.query('SELECT version FROM core_execution_meta WHERE id=1')).rows[0]?.version;
       if (version === CORE_EXECUTION_SCHEMA_VERSION) return;
-      if (![1, 2, 3, 4, 5].includes(version)) throw Error('Unsupported Core PG schema version.');
+      if (![1, 2, 3, 4, 5, 6].includes(version)) throw Error('Unsupported Core PG schema version.');
       if (version === 1) await c.query(CORE_EFFECTS_DDL);
       if (version < 3) await c.query(CORE_SCHEDULE_DDL);
       if (version < 4) await c.query(CORE_IDENTITY_DDL);
       if (version < 5) await c.query(CORE_CHANNEL_DDL);
-      await c.query(CORE_CHANNEL_DELIVERY_DDL);
+      if (version < 6) await c.query(CORE_CHANNEL_DELIVERY_DDL);
+      await c.query(CORE_OBSERVABILITY_DDL);
       await c.query('UPDATE core_execution_meta SET version=$1 WHERE id=1', [CORE_EXECUTION_SCHEMA_VERSION]);
     });
   }
@@ -335,6 +340,7 @@ export class PgExecutionStore {
         "UPDATE agent_tasks SET status='running',updated_at=$2,started_at=COALESCE(started_at,$2) WHERE id=$1",
         [current.task_id, ts],
       );
+      await beginMetering(c, current.run_id, current.thread_id, r.rows[0].claim_epoch);
       await this.bump(c, current.thread_id);
       return {
         submission: submission(r.rows[0]),
@@ -379,7 +385,12 @@ export class PgExecutionStore {
       await this.bump(c, row.thread_id);
     });
   }
-  async complete(claim: PgClaim, content: string, delivery?: DeliveryIntent): Promise<PgMessage> {
+  async complete(
+    claim: PgClaim,
+    content: string,
+    delivery?: DeliveryIntent,
+    metering?: DurableMetering,
+  ): Promise<PgMessage> {
     if (!content.trim()) throw Error('Final result must not be empty.');
     return this.transaction(async (c) => {
       await this.lockThread(c, claim.submission.threadId);
@@ -397,6 +408,7 @@ export class PgExecutionStore {
           existing.rows[0].message_id,
         ]);
         if (delivery) await enqueueDelivery(c, delivery, true, row.run_id);
+        if (metering) await finalizeMetering(c, row.run_id, row.thread_id, row.claim_epoch, metering);
         return message.rows[0];
       }
       this.checkClaim(row, claim);
@@ -423,6 +435,7 @@ export class PgExecutionStore {
         row.run_id,
       ]);
       await expireRunApprovals(c, row.run_id);
+      await finalizeMetering(c, row.run_id, row.thread_id, row.claim_epoch, metering);
       const scheduled = await scheduleDeliveryForRun(c, row.run_id, content);
       const channel = await channelDeliveryForRun(c, row.run_id, content, msg.id);
       if ([scheduled, channel, delivery].filter(Boolean).length > 1)
@@ -444,6 +457,7 @@ export class PgExecutionStore {
         [row.id, ts],
       );
       await c.query("UPDATE runs SET status='interrupted',updated_at=$2 WHERE id=$1", [row.run_id, ts]);
+      await markMeteringUnknown(c, row.run_id, row.claim_epoch);
       await c.query("UPDATE agent_tasks SET status='cancelled',updated_at=$2,completed_at=$2 WHERE id=$1", [
         row.task_id,
         ts,
@@ -473,6 +487,7 @@ export class PgExecutionStore {
         [id, ts],
       );
       await c.query("UPDATE runs SET status='queued',updated_at=$2 WHERE id=$1", [row.run_id, ts]);
+      await endAttempt(c, row.run_id, row.claim_epoch, 'failed');
       await c.query("UPDATE agent_tasks SET status='queued',updated_at=$2 WHERE id=$1", [row.task_id, ts]);
       await c.query('DELETE FROM thread_runtime_partials WHERE thread_id=$1 AND run_id=$2', [
         row.thread_id,
@@ -588,7 +603,9 @@ export class PgExecutionStore {
           [threadId],
         )
       ).rows.map(projectApproval);
+      const usage = await usageSummaryIn(c, t.rows[0].workspace_id, threadId);
       return {
+        usage,
         deliveries,
         approvals,
         thread: t.rows[0],

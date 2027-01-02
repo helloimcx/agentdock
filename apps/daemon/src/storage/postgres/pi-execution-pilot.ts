@@ -182,7 +182,7 @@ export class PgPiExecutionPilot {
       });
       if (leaseLost || result.status !== 'done' || !result.answer.trim())
         throw Error('Pilot execution not confirmed.');
-      await this.store.complete(claim, result.answer);
+      await this.store.complete(claim, result.answer, undefined, result.metering);
       return {
         submissionId: claim.submission.id,
         runId: claim.submission.runId,

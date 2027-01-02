@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "32be4c9f-8758-4707-ba16-029156b715b2",
+  "receiptId": "d6f84586-270d-41ae-b7dc-94d3fca6b4ba",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
-  "input": "/Users/momo/code/agentdock-core-pg-channel-delivery-pilot/docs/architecture/system-architecture.json",
-  "output": "/Users/momo/code/agentdock-core-pg-channel-delivery-pilot/docs/architecture/system-architecture.html",
+  "input": "/Users/momo/code/agentdock-core-pg-observability-pilot/docs/architecture/system-architecture.json",
+  "output": "/Users/momo/code/agentdock-core-pg-observability-pilot/docs/architecture/system-architecture.html",
   "specification": {
-    "sha256": "2e40ea8a0dfd16a36e8c16356f562f8e133c2cd6dd1360cca97f899c62557727",
-    "bytes": 13696
+    "sha256": "281a48c9e96966a80ab5b74062a98a43c19d745370c774e4dcde86394f86ada4",
+    "bytes": 13672
   },
   "artifact": {
-    "sha256": "b37108380c54b719ba4e0c7e438921ffe43ea7dacbf8bb8f91972c5946fd425c",
-    "bytes": 903853
+    "sha256": "4e3dc22544c5b04125bd0347da508cb24a5916e4e5f273bc1ff9ee59b642c026",
+    "bytes": 903829
   }
 }

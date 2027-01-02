@@ -1,0 +1,273 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Core PG v7：Run Trace、Token 与预算估算",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "docs/architecture/core-pg-observability-pilot.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "bf2ee38c0c1e24aa220cbef6c8d75ae46a27f62a"
+    }
+  },
+  "lanes": [
+    {
+      "id": "core",
+      "label": "Core / Durable 权威执行"
+    },
+    {
+      "id": "ledger",
+      "label": "PG 观测与估算"
+    },
+    {
+      "id": "unknown",
+      "label": "覆盖不足 / 未配置价格",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "claim",
+    "transcript",
+    "normalize",
+    "terminal",
+    "ledger",
+    "summary",
+    "budget"
+  ],
+  "nodes": [
+    {
+      "id": "claim",
+      "lane": "core",
+      "col": 0,
+      "type": "database",
+      "label": "领取执行",
+      "sublabel": "Attempt · 固定价格",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/observability-facts.ts",
+          "line": 7,
+          "end_line": 21
+        }
+      ]
+    },
+    {
+      "id": "transcript",
+      "lane": "core",
+      "col": 1,
+      "type": "backend",
+      "label": "Durable 条目",
+      "sublabel": "输入至答案 · ID 范围",
+      "sources": [
+        {
+          "path": "apps/daemon/src/agents/pi-durable/metering.mts",
+          "line": 16,
+          "end_line": 53
+        }
+      ]
+    },
+    {
+      "id": "normalize",
+      "lane": "core",
+      "col": 2,
+      "type": "security",
+      "label": "校验用量",
+      "sublabel": "多模型条目 · 非累计差",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/observability-facts.ts",
+          "line": 33,
+          "end_line": 76
+        }
+      ]
+    },
+    {
+      "id": "terminal",
+      "lane": "core",
+      "col": 3,
+      "type": "database",
+      "label": "原子终态",
+      "sublabel": "Final / Trace / Cost",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/execution-store.ts",
+          "line": 427,
+          "end_line": 446
+        }
+      ]
+    },
+    {
+      "id": "tariff",
+      "lane": "ledger",
+      "col": 0,
+      "type": "frontend",
+      "label": "本机配置价格",
+      "sublabel": "USD / 百万 tokens",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/observability-store.ts",
+          "line": 99,
+          "end_line": 111
+        }
+      ]
+    },
+    {
+      "id": "ledger",
+      "lane": "ledger",
+      "col": 3,
+      "type": "database",
+      "label": "Run 用量账本",
+      "sublabel": "提交级唯一 · 估算",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/observability-facts.ts",
+          "line": 113,
+          "end_line": 160
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "lane": "ledger",
+      "col": 4,
+      "type": "backend",
+      "label": "工作区投影",
+      "sublabel": "已知小计 / 覆盖率",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/observability-store.ts",
+          "line": 49,
+          "end_line": 75
+        }
+      ]
+    },
+    {
+      "id": "budget",
+      "lane": "ledger",
+      "col": 5,
+      "type": "backend",
+      "label": "预算监测",
+      "sublabel": "UTC · 只监测",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/observability-store.ts",
+          "line": 195,
+          "end_line": 255
+        }
+      ]
+    },
+    {
+      "id": "missing",
+      "lane": "unknown",
+      "col": 2,
+      "type": "security",
+      "label": "用量不足",
+      "sublabel": "partial / unknown",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/observability-facts.ts",
+          "line": 161,
+          "end_line": 191
+        }
+      ]
+    },
+    {
+      "id": "unpriced",
+      "lane": "unknown",
+      "col": 3,
+      "type": "security",
+      "label": "费用未知",
+      "sublabel": "不虚构零成本",
+      "sources": [
+        {
+          "path": "apps/daemon/src/storage/postgres/observability-facts.ts",
+          "line": 113,
+          "end_line": 160
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "claim",
+      "to": "transcript",
+      "label": "运行",
+      "role": "main"
+    },
+    {
+      "from": "transcript",
+      "to": "normalize",
+      "label": "条目事实",
+      "role": "main"
+    },
+    {
+      "from": "normalize",
+      "to": "terminal",
+      "label": "同一 Run",
+      "role": "main"
+    },
+    {
+      "from": "terminal",
+      "to": "ledger",
+      "label": "同一事务",
+      "role": "main"
+    },
+    {
+      "from": "ledger",
+      "to": "summary",
+      "label": "聚合读取",
+      "role": "main"
+    },
+    {
+      "from": "summary",
+      "to": "budget",
+      "label": "阈值比较",
+      "role": "main"
+    },
+    {
+      "from": "tariff",
+      "to": "claim",
+      "label": "固定版本",
+      "role": "branch"
+    },
+    {
+      "from": "normalize",
+      "to": "missing",
+      "label": "不足",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "from": "ledger",
+      "to": "unpriced",
+      "label": "无价格",
+      "role": "error",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "真实用量",
+      "items": [
+        "只扫描本次 Durable 输入到答案的稳定条目；工具循环多个模型调用均入账，重放不重复。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "不虚构成本",
+      "items": [
+        "未知用量、未定价、型号不匹配时 cost=null；仅显式价格的已知小计，非账单。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "隔离试点",
+      "items": [
+        "工作区预算仅监测；未触发生产告警、限流、kill 或实际收费。"
+      ]
+    }
+  ]
+}

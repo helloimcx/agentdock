@@ -2984,8 +2984,8 @@
     {
       "source": "run_spans",
       "domain": "observability",
-      "classification": "not_implemented",
-      "target": "run_spans (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "run_spans",
       "sourceColumns": [
         {
           "name": "id",
@@ -3065,8 +3065,8 @@
     {
       "source": "cost_events",
       "domain": "observability",
-      "classification": "not_implemented",
-      "target": "cost_events (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "cost_events",
       "sourceColumns": [
         {
           "name": "id",
@@ -3170,8 +3170,8 @@
     {
       "source": "budgets",
       "domain": "observability",
-      "classification": "not_implemented",
-      "target": "budgets (planned logical relation)",
+      "classification": "pilot_contract_only",
+      "target": "budgets",
       "sourceColumns": [
         {
           "name": "id",
