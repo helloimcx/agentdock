@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
-import { CORE_EXECUTION_DDL } from '../../apps/daemon/src/storage/postgres/execution-schema.js';
+import {
+  CORE_EXECUTION_DDL,
+  CORE_EXECUTION_SCHEMA_VERSION,
+} from '../../apps/daemon/src/storage/postgres/execution-schema.js';
 import { readCorePgConfig } from '../../apps/daemon/src/storage/postgres/core-config.js';
 import { PgExecutionStore } from '../../apps/daemon/src/storage/postgres/execution-store.js';
 import { PgDeliveryOutboxStore } from '../../apps/daemon/src/storage/postgres/delivery-store.js';
@@ -35,7 +38,7 @@ async function setup(store: PgExecutionStore) {
   return { workspaceId, thread, claim, intent };
 }
 test(
-  'fresh fixture upgrades Core v1 to v2 transactionally, retaining existing thread',
+  'fresh fixture upgrades Core v1 to current version transactionally, retaining existing thread',
   { skip: !file },
   async () => {
     const cfg = await readCorePgConfig(file!);
@@ -55,7 +58,10 @@ test(
       try {
         assert.equal((await a.snapshot(id)).thread.title, 'old row');
         assert.equal((await b.snapshot(id)).approvals.length, 0);
-        assert.equal((await db.query('SELECT version FROM core_execution_meta')).rows[0].version, 2);
+        assert.equal(
+          (await db.query('SELECT version FROM core_execution_meta')).rows[0].version,
+          CORE_EXECUTION_SCHEMA_VERSION,
+        );
       } finally {
         await a.close();
         await b.close();

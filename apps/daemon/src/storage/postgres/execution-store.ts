@@ -6,6 +6,8 @@ import { normalizeMessageContent } from '../../thread/workspace-thread-mappers.j
 import { readCorePgConfig } from './core-config.js';
 import { CORE_EXECUTION_DDL, CORE_EXECUTION_SCHEMA_VERSION } from './execution-schema.js';
 import { CORE_EFFECTS_DDL } from './effects-schema.js';
+import { CORE_SCHEDULE_DDL } from './schedule-schema.js';
+import { scheduleDeliveryForRun } from './schedule-store.js';
 import { enqueueDelivery, projectDelivery } from './delivery-store.js';
 import { expireRunApprovals, projectApproval } from './approval-store.js';
 import type { DeliveryIntent } from '@cc/superai-contracts';
@@ -166,8 +168,9 @@ export class PgExecutionStore {
       }
       const version = (await c.query('SELECT version FROM core_execution_meta WHERE id=1')).rows[0]?.version;
       if (version === CORE_EXECUTION_SCHEMA_VERSION) return;
-      if (version !== 1) throw Error('Unsupported Core PG schema version.');
-      await c.query(CORE_EFFECTS_DDL);
+      if (version !== 1 && version !== 2) throw Error('Unsupported Core PG schema version.');
+      if (version === 1) await c.query(CORE_EFFECTS_DDL);
+      await c.query(CORE_SCHEDULE_DDL);
       await c.query('UPDATE core_execution_meta SET version=$1 WHERE id=1', [CORE_EXECUTION_SCHEMA_VERSION]);
     });
   }
@@ -218,60 +221,62 @@ export class PgExecutionStore {
     return r.rows[0];
   }
   async admit(input: PgAdmissionInput) {
+    return this.transaction((c) => this.admitIn(c, input));
+  }
+  /** Caller supplies an existing Core transaction, allowing scheduler slot + admission atomicity. */
+  async admitIn(c: PoolClient, input: PgAdmissionInput) {
     validateAdmission(input);
-    return this.transaction(async (c) => {
-      const th = await this.lockThread(c, input.threadId);
-      const digest = createHash('sha256')
-        .update(canonicalSubmissionJson({ input: input.prompt }))
-        .digest('hex');
-      const prior = await c.query<SubmissionRow>(
-        "SELECT * FROM thread_submissions WHERE thread_id=$1 AND operation_kind='message' AND request_id=$2",
-        [input.threadId, input.requestId],
-      );
-      if (prior.rows[0]) {
-        const row = prior.rows[0];
-        if (row.digest !== digest || submission(row).boundaryFingerprint !== input.boundaryFingerprint)
-          conflict();
-        return { submission: submission(row), deduplicated: true };
-      }
-      const msg = await this.append(c, input.threadId, 'user', input.prompt),
-        runId = `run:${input.threadId}:${randomUUID()}:${Date.now()}`,
-        taskId = `task:${randomUUID()}`,
-        id = `submission:${randomUUID()}`,
-        ts = now();
-      await c.query("INSERT INTO runs VALUES($1,$2,'queued',$3,$3)", [runId, input.threadId, ts]);
-      await c.query(
-        "INSERT INTO agent_tasks(id,workspace_id,device_id,runtime_id,thread_id,run_id,title,prompt,status,created_at,updated_at,queued_at) VALUES($1,$2,'local','pi-durable',$3,$4,$5,$6,'queued',$7,$7,$7)",
-        [
-          taskId,
-          th.workspace_id,
-          input.threadId,
-          runId,
-          input.prompt.trim().slice(0, 80) || th.title,
-          input.prompt,
-          ts,
-        ],
-      );
-      const row = await c.query<SubmissionRow>(
-        "INSERT INTO thread_submissions(id,thread_id,request_id,operation_kind,runtime_type,run_id,message_id,task_id,digest,payload_json,status,created_at,updated_at) VALUES($1,$2,$3,'message','pi-durable',$4,$5,$6,$7,$8,'pending',$9,$9) RETURNING *",
-        [
-          id,
-          input.threadId,
-          input.requestId,
-          runId,
-          msg.id,
-          taskId,
-          digest,
-          JSON.stringify({
-            input: input.prompt,
-            boundaryFingerprint: input.boundaryFingerprint,
-          }),
-          ts,
-        ],
-      );
-      await this.bump(c, input.threadId);
-      return { submission: submission(row.rows[0]), deduplicated: false };
-    });
+    const th = await this.lockThread(c, input.threadId);
+    const digest = createHash('sha256')
+      .update(canonicalSubmissionJson({ input: input.prompt }))
+      .digest('hex');
+    const prior = await c.query<SubmissionRow>(
+      "SELECT * FROM thread_submissions WHERE thread_id=$1 AND operation_kind='message' AND request_id=$2",
+      [input.threadId, input.requestId],
+    );
+    if (prior.rows[0]) {
+      const row = prior.rows[0];
+      if (row.digest !== digest || submission(row).boundaryFingerprint !== input.boundaryFingerprint)
+        conflict();
+      return { submission: submission(row), deduplicated: true };
+    }
+    const msg = await this.append(c, input.threadId, 'user', input.prompt),
+      runId = `run:${input.threadId}:${randomUUID()}:${Date.now()}`,
+      taskId = `task:${randomUUID()}`,
+      id = `submission:${randomUUID()}`,
+      ts = now();
+    await c.query("INSERT INTO runs VALUES($1,$2,'queued',$3,$3)", [runId, input.threadId, ts]);
+    await c.query(
+      "INSERT INTO agent_tasks(id,workspace_id,device_id,runtime_id,thread_id,run_id,title,prompt,status,created_at,updated_at,queued_at) VALUES($1,$2,'local','pi-durable',$3,$4,$5,$6,'queued',$7,$7,$7)",
+      [
+        taskId,
+        th.workspace_id,
+        input.threadId,
+        runId,
+        input.prompt.trim().slice(0, 80) || th.title,
+        input.prompt,
+        ts,
+      ],
+    );
+    const row = await c.query<SubmissionRow>(
+      "INSERT INTO thread_submissions(id,thread_id,request_id,operation_kind,runtime_type,run_id,message_id,task_id,digest,payload_json,status,created_at,updated_at) VALUES($1,$2,$3,'message','pi-durable',$4,$5,$6,$7,$8,'pending',$9,$9) RETURNING *",
+      [
+        id,
+        input.threadId,
+        input.requestId,
+        runId,
+        msg.id,
+        taskId,
+        digest,
+        JSON.stringify({
+          input: input.prompt,
+          boundaryFingerprint: input.boundaryFingerprint,
+        }),
+        ts,
+      ],
+    );
+    await this.bump(c, input.threadId);
+    return { submission: submission(row.rows[0]), deduplicated: false };
   }
   private async byId(c: PoolClient, id: string) {
     const r = await c.query<SubmissionRow>(
@@ -393,7 +398,9 @@ export class PgExecutionStore {
         row.run_id,
       ]);
       await expireRunApprovals(c, row.run_id);
-      if (delivery) await enqueueDelivery(c, delivery, false, row.run_id);
+      const scheduled = await scheduleDeliveryForRun(c, row.run_id, content);
+      if (scheduled && delivery) throw Error('Scheduled delivery is already bound.');
+      if (scheduled || delivery) await enqueueDelivery(c, (scheduled || delivery)!, false, row.run_id);
       await this.bump(c, row.thread_id);
       return msg;
     });
@@ -468,14 +475,19 @@ export class PgExecutionStore {
     );
   }
   /** PG is the queue; never dispatch an intent behind an active, unknown or earlier queued predecessor. */
-  async nextPending(workspaceId: string, boundaryFingerprint: string): Promise<PgSubmission | undefined> {
+  async nextPending(
+    workspaceId: string,
+    boundaryFingerprint: string,
+    includeScheduled = false,
+  ): Promise<PgSubmission | undefined> {
     const result = await this.pool.query<SubmissionRow>(
       `SELECT s.* FROM thread_submissions s JOIN threads t ON t.id=s.thread_id
        WHERE t.workspace_id=$1 AND s.status='pending' AND s.payload_json::jsonb->>'boundaryFingerprint'=$2
+       AND ($3::boolean OR NOT EXISTS(SELECT 1 FROM pg_schedule_slots p WHERE p.submission_id=s.id))
        AND NOT EXISTS (SELECT 1 FROM thread_submissions p WHERE p.thread_id=s.thread_id
         AND (p.status IN ('running','dispatching','unknown') OR (p.status='pending' AND p.admission_seq<s.admission_seq)))
        ORDER BY s.admission_seq LIMIT 1`,
-      [workspaceId, boundaryFingerprint],
+      [workspaceId, boundaryFingerprint, includeScheduled],
     );
     return result.rows[0] ? submission(result.rows[0]) : undefined;
   }

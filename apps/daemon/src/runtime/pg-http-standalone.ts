@@ -14,6 +14,7 @@ async function readOptions(path: string): Promise<PgHttpOptions> {
     userDataPath: { kind: 'string', required: true },
     token: { kind: 'string', required: true },
     port: 'number',
+    enableSchedulePilot: 'boolean',
     config: {
       kind: 'object',
       required: true,

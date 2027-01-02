@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import type { DurableConfig } from '../agents/pi-durable/protocol.js';
-import { PgPiExecutionPilot } from '../storage/postgres/pi-execution-pilot.js';
+import { PgPiExecutionPilot, pilotBoundary } from '../storage/postgres/pi-execution-pilot.js';
+import { PgScheduleWorker } from './pg-schedule-worker.js';
+import { registerPgScheduleReads } from './pg-schedule-routes.js';
 import { SubmissionConflictError } from '../acp/store/submission-store.js';
 import { registerThreadMessageHandlers } from './handlers/thread-handler.js';
 import { parseLocalAiCoreRoute } from './server-routes.js';
@@ -17,6 +19,7 @@ export interface PgHttpOptions {
   config: DurableConfig;
   token: string;
   port?: number;
+  enableSchedulePilot?: boolean;
   recover?: Array<{ threadId: string; submissionId: string }>;
 }
 function secureToken(actual: string, token: string) {
@@ -93,6 +96,9 @@ export class PgCoreHttpPilot {
     void this.handle(req, res);
   });
   private task?: Promise<void>;
+  private scheduleTask?: Promise<void>;
+  private scheduleTimer?: NodeJS.Timeout;
+  private readonly schedule?: PgScheduleWorker;
   private timer?: NodeJS.Timeout;
   private closing = false;
   private constructor(
@@ -101,6 +107,14 @@ export class PgCoreHttpPilot {
     private readonly api: PgThreadApi,
   ) {
     registerThreadMessageHandlers(this.handlers, api, 2 * 1024 * 1024);
+    if (options.enableSchedulePilot === true) {
+      this.schedule = new PgScheduleWorker(
+        pilot.store,
+        options.config.workspaceId,
+        pilotBoundary(options.config),
+      );
+      registerPgScheduleReads(this.handlers, this.schedule.schedules, options.config.workspaceId);
+    }
     this.handlers.set('thread.runtime.snapshot', async (route, _req, res) => {
       json(res, 200, await api.snapshot((route as { threadId: string }).threadId));
     });
@@ -124,6 +138,15 @@ export class PgCoreHttpPilot {
             this.task = undefined;
           });
     }, 250);
+    if (this.schedule)
+      this.scheduleTimer = setInterval(() => {
+        if (!this.closing && !this.scheduleTask)
+          this.scheduleTask = this.schedule!.poll()
+            .catch(() => {})
+            .finally(() => {
+              this.scheduleTask = undefined;
+            });
+      }, 500);
   }
   static async start(options: PgHttpOptions) {
     if (options.token.length < 32 || !/^[\x21-\x7e]+$/.test(options.token))
@@ -140,7 +163,11 @@ export class PgCoreHttpPilot {
       await pilot.close();
       throw error;
     }
-    const server = new PgCoreHttpPilot(pilot, owned, new PgThreadApi(pilot, owned.config));
+    const server = new PgCoreHttpPilot(
+      pilot,
+      owned,
+      new PgThreadApi(pilot, owned.config, owned.enableSchedulePilot === true),
+    );
     try {
       await new Promise<void>((resolve, reject) => {
         server.server.once('error', reject);
@@ -186,12 +213,14 @@ export class PgCoreHttpPilot {
     if (this.closing) return;
     this.closing = true;
     clearInterval(this.timer);
+    clearInterval(this.scheduleTimer);
     for (const close of this.watches) close();
     await new Promise<void>((resolve) => {
       this.server.close(() => resolve());
       this.server.closeAllConnections();
     });
     await this.task;
+    await this.scheduleTask;
     await this.pilot.close();
   }
 }
