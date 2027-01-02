@@ -183,5 +183,8 @@ V6 new channel admission saves fixed destination, final/outbox commits together,
 ## Core PG observability pilot
 V7 native metering scans stable Durable submission entry bounds, pins explicit tariff at claim, atomically commits final/trace/one cost event. Scoped projections expose unknown coverage and configured estimate, not provider bill. Workspace UTC budgets are monitor-only. See [workflow](architecture/core-pg-observability-pilot.html) and [operations](operations/core-pg-observability-pilot.md).
 
+## Core PG event monitor pilot
+V8 durable trusted event receipt, exact kind and bounded expiry, FIFO deferral on busy/cooldown; atomic native admission and owner/local destination. Explicit managed pilot flag, no public ingress or external effect; replays do not repeat execution. See [workflow](architecture/core-pg-event-monitor-pilot.html) and [operations](operations/core-pg-event-monitor-pilot.md).
+
 ## Core PG migration acceptance evidence
-The current isolated PG v7 contracts do not constitute production-data migration. See [60-table schema map](migration/core-pg-table-map.md) and [joint recovery and cutover gates](operations/core-pg-migration-readiness.md).
+The current isolated PG v8 contracts do not constitute production-data migration. See [60-table schema map](migration/core-pg-table-map.md) and [joint recovery and cutover gates](operations/core-pg-migration-readiness.md).

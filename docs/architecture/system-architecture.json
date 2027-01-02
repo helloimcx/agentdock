@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "bf2ee38c0c1e24aa220cbef6c8d75ae46a27f62a"
+      "revision": "a263c4bf2d6bd29d878a5888d06e972a92d1629a"
     },
     "views": [
       {
@@ -578,7 +578,7 @@
       "dot": "cyan",
       "title": "Core PG 隔离试验",
       "items": [
-        "隔离 PG v7：原生执行、渠道准入/回执、调度、审批、Run Trace/Token 账本与预算估算；生产 SQLite 未切换。"
+        "隔离 PG v8：原生执行、渠道回执、时间/事件唤醒、审批、Run Trace/Token 与预算估算；生产 SQLite 未切换。"
       ]
     }
   ]
