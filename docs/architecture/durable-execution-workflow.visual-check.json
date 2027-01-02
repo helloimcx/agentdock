@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "pending",
   "provenance": "current",
-  "deliveryReceiptId": "4895f596-a717-482d-ae26-674807e253ac",
+  "deliveryReceiptId": "3d39a007-7f74-4c39-b016-495acd8674d7",
   "artifact": {
-    "path": "docs/architecture/durable-execution-workflow.html",
-    "sha256": "e22d48da3eece96f17ad8560d858b581f976b94dab45383fd6a834bec5a39c76",
-    "bytes": 829806
+    "path": "/Users/momo/code/agentdock-core-pg-event-monitor-pilot/docs/architecture/durable-execution-workflow.html",
+    "sha256": "847ce3b11784a114ffcac3371e38b17056c29e29a18eaf927b9752424adc1272",
+    "bytes": 868750
   },
   "state": {
     "detail": "read",
@@ -18,7 +18,7 @@
   },
   "chrome": {
     "status": "available",
-    "executable": "Google Chrome"
+    "executable": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   },
   "diagnostics": [],
   "containment": {
@@ -40,6 +40,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
@@ -47,15 +51,15 @@
           "bodyPaddingPx": 12,
           "headerPx": 52,
           "diagramChromePx": 78,
-          "svgPx": 709,
+          "svgPx": 713,
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 5,
             "nodeIds": [
               "chat",
@@ -70,7 +74,7 @@
           },
           {
             "frameId": "lane-1",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 6,
             "nodeIds": [
               "input",
@@ -86,7 +90,7 @@
           },
           {
             "frameId": "lane-2",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 2,
             "nodeIds": [
               "harness",
@@ -98,7 +102,7 @@
           },
           {
             "frameId": "lane-3",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 2,
             "nodeIds": [
               "restart",
@@ -110,15 +114,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -149,9 +151,13 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1510,
-        "diagramWidth": 1480,
+        "readerWidth": 1503,
+        "diagramWidth": 1473,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 60,
@@ -160,7 +166,7 @@
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
@@ -219,15 +225,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -258,9 +262,13 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1662,
-        "diagramWidth": 1632,
+        "readerWidth": 1654,
+        "diagramWidth": 1624,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 60,
@@ -269,7 +277,7 @@
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
@@ -328,15 +336,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -367,6 +373,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
@@ -374,15 +384,15 @@
           "bodyPaddingPx": 64,
           "headerPx": 68,
           "diagramChromePx": 94,
-          "svgPx": 986,
+          "svgPx": 990,
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 5,
             "nodeIds": [
               "chat",
@@ -397,7 +407,7 @@
           },
           {
             "frameId": "lane-1",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 6,
             "nodeIds": [
               "input",
@@ -413,7 +423,7 @@
           },
           {
             "frameId": "lane-2",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 2,
             "nodeIds": [
               "harness",
@@ -425,7 +435,7 @@
           },
           {
             "frameId": "lane-3",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 2,
             "nodeIds": [
               "restart",
@@ -437,15 +447,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -529,6 +537,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
@@ -536,15 +548,15 @@
           "bodyPaddingPx": 12,
           "headerPx": 52,
           "diagramChromePx": 78,
-          "svgPx": 709,
+          "svgPx": 713,
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 5,
             "nodeIds": [
               "chat",
@@ -559,7 +571,7 @@
           },
           {
             "frameId": "lane-1",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 6,
             "nodeIds": [
               "input",
@@ -575,7 +587,7 @@
           },
           {
             "frameId": "lane-2",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 2,
             "nodeIds": [
               "harness",
@@ -587,7 +599,7 @@
           },
           {
             "frameId": "lane-3",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 2,
             "nodeIds": [
               "restart",
@@ -599,15 +611,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -638,9 +648,13 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1510,
-        "diagramWidth": 1480,
+        "readerWidth": 1503,
+        "diagramWidth": 1473,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 60,
@@ -649,7 +663,7 @@
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
@@ -708,15 +722,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -747,9 +759,13 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1662,
-        "diagramWidth": 1632,
+        "readerWidth": 1654,
+        "diagramWidth": 1624,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 60,
@@ -758,7 +774,7 @@
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
@@ -817,15 +833,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -856,6 +870,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
@@ -863,15 +881,15 @@
           "bodyPaddingPx": 64,
           "headerPx": 68,
           "diagramChromePx": 94,
-          "svgPx": 986,
+          "svgPx": 990,
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 5,
             "nodeIds": [
               "chat",
@@ -886,7 +904,7 @@
           },
           {
             "frameId": "lane-1",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 6,
             "nodeIds": [
               "input",
@@ -902,7 +920,7 @@
           },
           {
             "frameId": "lane-2",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 2,
             "nodeIds": [
               "harness",
@@ -914,7 +932,7 @@
           },
           {
             "frameId": "lane-3",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 2,
             "nodeIds": [
               "restart",
@@ -926,15 +944,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -970,6 +986,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
@@ -977,15 +997,15 @@
           "bodyPaddingPx": 12,
           "headerPx": 52,
           "diagramChromePx": 78,
-          "svgPx": 709,
+          "svgPx": 713,
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 5,
             "nodeIds": [
               "chat",
@@ -1000,7 +1020,7 @@
           },
           {
             "frameId": "lane-1",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 6,
             "nodeIds": [
               "input",
@@ -1016,7 +1036,7 @@
           },
           {
             "frameId": "lane-2",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 2,
             "nodeIds": [
               "harness",
@@ -1028,7 +1048,7 @@
           },
           {
             "frameId": "lane-3",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 2,
             "nodeIds": [
               "restart",
@@ -1040,15 +1060,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1079,9 +1097,13 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1510,
-        "diagramWidth": 1480,
+        "readerWidth": 1503,
+        "diagramWidth": 1473,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 60,
@@ -1090,7 +1112,7 @@
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
@@ -1149,15 +1171,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1188,9 +1208,13 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1662,
-        "diagramWidth": 1632,
+        "readerWidth": 1654,
+        "diagramWidth": 1624,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 60,
@@ -1199,7 +1223,7 @@
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
@@ -1258,15 +1282,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1297,6 +1319,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
@@ -1304,15 +1330,15 @@
           "bodyPaddingPx": 64,
           "headerPx": 68,
           "diagramChromePx": 94,
-          "svgPx": 986,
+          "svgPx": 990,
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 5,
             "nodeIds": [
               "chat",
@@ -1327,7 +1353,7 @@
           },
           {
             "frameId": "lane-1",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 6,
             "nodeIds": [
               "input",
@@ -1343,7 +1369,7 @@
           },
           {
             "frameId": "lane-2",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 2,
             "nodeIds": [
               "harness",
@@ -1355,7 +1381,7 @@
           },
           {
             "frameId": "lane-3",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 2,
             "nodeIds": [
               "restart",
@@ -1367,15 +1393,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1411,6 +1435,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
@@ -1418,15 +1446,15 @@
           "bodyPaddingPx": 12,
           "headerPx": 52,
           "diagramChromePx": 78,
-          "svgPx": 709,
+          "svgPx": 713,
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 5,
             "nodeIds": [
               "chat",
@@ -1441,7 +1469,7 @@
           },
           {
             "frameId": "lane-1",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 6,
             "nodeIds": [
               "input",
@@ -1457,7 +1485,7 @@
           },
           {
             "frameId": "lane-2",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 2,
             "nodeIds": [
               "harness",
@@ -1469,7 +1497,7 @@
           },
           {
             "frameId": "lane-3",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 2,
             "nodeIds": [
               "restart",
@@ -1481,15 +1509,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1521,6 +1547,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1376,
         "diagramWidth": 1346,
@@ -1528,15 +1558,15 @@
           "bodyPaddingPx": 12,
           "headerPx": 52,
           "diagramChromePx": 78,
-          "svgPx": 709,
+          "svgPx": 713,
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 5,
             "nodeIds": [
               "chat",
@@ -1551,7 +1581,7 @@
           },
           {
             "frameId": "lane-1",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 6,
             "nodeIds": [
               "input",
@@ -1567,7 +1597,7 @@
           },
           {
             "frameId": "lane-2",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 2,
             "nodeIds": [
               "harness",
@@ -1579,7 +1609,7 @@
           },
           {
             "frameId": "lane-3",
-            "heightPx": 113,
+            "heightPx": 114,
             "nodeCount": 2,
             "nodeIds": [
               "restart",
@@ -1591,15 +1621,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1631,6 +1659,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
@@ -1638,15 +1670,15 @@
           "bodyPaddingPx": 64,
           "headerPx": 68,
           "diagramChromePx": 94,
-          "svgPx": 986,
+          "svgPx": 990,
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 5,
             "nodeIds": [
               "chat",
@@ -1661,7 +1693,7 @@
           },
           {
             "frameId": "lane-1",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 6,
             "nodeIds": [
               "input",
@@ -1677,7 +1709,7 @@
           },
           {
             "frameId": "lane-2",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 2,
             "nodeIds": [
               "harness",
@@ -1689,7 +1721,7 @@
           },
           {
             "frameId": "lane-3",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 2,
             "nodeIds": [
               "restart",
@@ -1701,15 +1733,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1741,6 +1771,10 @@
         "readerLayout": "adaptive",
         "readerOverflow": null,
         "readerFit": null,
+        "diagramType": "workflow",
+        "qualityProfile": "showcase",
+        "primaryLabelCollisions": [],
+        "primaryLabelCheckStatus": "checked",
         "ok": true,
         "readerWidth": 1920,
         "diagramWidth": 1870,
@@ -1748,15 +1782,15 @@
           "bodyPaddingPx": 64,
           "headerPx": 68,
           "diagramChromePx": 94,
-          "svgPx": 986,
+          "svgPx": 990,
           "cardsPx": 0,
           "viewBoxHeight": 652
         },
-        "viewBoxWidth": 1237,
+        "viewBoxWidth": 1231,
         "workflowLanes": [
           {
             "frameId": "lane-0",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 5,
             "nodeIds": [
               "chat",
@@ -1771,7 +1805,7 @@
           },
           {
             "frameId": "lane-1",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 6,
             "nodeIds": [
               "input",
@@ -1787,7 +1821,7 @@
           },
           {
             "frameId": "lane-2",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 2,
             "nodeIds": [
               "harness",
@@ -1799,7 +1833,7 @@
           },
           {
             "frameId": "lane-3",
-            "heightPx": 157,
+            "heightPx": 158,
             "nodeCount": 2,
             "nodeIds": [
               "restart",
@@ -1811,15 +1845,13 @@
           }
         ],
         "minimumProjectedNodeTextPx": 8,
-        "minimumProjectedNonEdgeTextPx": 11,
+        "minimumProjectedNonEdgeTextPx": 8,
         "minimumProjectedEdgeTextPx": 8,
-        "minimumProjectedNodeText": "提交后可见",
-        "minimumProjectedNodeTextDetail": "edge",
+        "minimumProjectedNodeText": "PG 先校验身份再连接",
+        "minimumProjectedNodeTextDetail": "context",
         "minimumProjectedNodeTextOwner": {
-          "kind": "edge",
-          "id": null,
-          "from": "admit",
-          "to": "snapshot"
+          "kind": "node",
+          "id": "pi_store"
         },
         "minimumRequiredNodeTextPx": 6,
         "readabilityOk": true,
@@ -1840,33 +1872,33 @@
     "contactSheet": "durable-execution-workflow.visual-check.html"
   },
   "sidecars": {
-    "directory": "docs/architecture/durable-execution-workflow.review-2026-11-01",
+    "directory": "/Users/momo/Code/agentdock-pg-lab/review352-durable-visual",
     "receipt": "durable-execution-workflow.visual-check.json",
     "contactSheet": "durable-execution-workflow.visual-check.html",
     "files": [
       {
-        "sha256": "b51d46d817e6d42f5df37eb3181021b9e82cfc4f481de07a57bed969b9b774e0",
-        "bytes": 2000,
+        "sha256": "f58f9241f42f0d222ff4a5668da26354b7e65cb9640c770f6e02a1f26873c1f4",
+        "bytes": 24390,
         "file": "durable-execution-workflow.visual-check.html"
       },
       {
-        "sha256": "1cb7e557324c195b60b0439f6a238103c151ef6fefe8ef45d1a63024454072fb",
-        "bytes": 138787,
+        "sha256": "5f2d054552cef47d1052952007da433ec9598e327020117345987e825c829038",
+        "bytes": 158932,
         "file": "durable-execution-workflow.visual-check.1440x900.light.png"
       },
       {
-        "sha256": "f9611e9a61b0784d85c9d1ec0eb70f00052438c8517159be60117f4f155aeeee",
-        "bytes": 153525,
+        "sha256": "a5844b79fe207e4cf0449022028bfa803c6c2213d310b051f5b6802af058cc3e",
+        "bytes": 165406,
         "file": "durable-execution-workflow.visual-check.1440x900.dark.png"
       },
       {
-        "sha256": "9e9636f13056153c16365025f276bab082144e1f6ccf33ae974651292452960e",
-        "bytes": 209003,
+        "sha256": "7e3db67dc771c995e706f4dffaf18aff55804b67cef9498bb1d5f8645221dcad",
+        "bytes": 232669,
         "file": "durable-execution-workflow.visual-check.2048x1320.light.png"
       },
       {
-        "sha256": "ab4c94ae2a463df83b4b0592598c6eec801604ea99fd0d5263a096cb304e66a7",
-        "bytes": 233099,
+        "sha256": "08c28e2ec9d03ff083cf597ca9489985b2506eb9a4aca4118decdb2d9eb32ef0",
+        "bytes": 243632,
         "file": "durable-execution-workflow.visual-check.2048x1320.dark.png"
       }
     ]

@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "de11d1ba8e85d5980da61ebd41a6ac1d2099e22e"
+      "revision": "7a51029641fbfbc2bf46beb42525c35b937f057f"
     }
   },
   "lanes": [
@@ -106,8 +106,8 @@
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/pi-execution-pilot.ts",
-          "line": 147,
-          "end_line": 195
+          "line": 139,
+          "end_line": 191
         }
       ]
     },
@@ -167,12 +167,22 @@
       "col": 3,
       "type": "security",
       "label": "确认新 owner",
-      "sublabel": "绑定校验",
+      "sublabel": "存储身份前置校验",
       "sources": [
         {
           "path": "apps/daemon/src/storage/postgres/pi-execution-pilot.ts",
-          "line": 68,
-          "end_line": 137
+          "line": 63,
+          "end_line": 96
+        },
+        {
+          "path": "apps/daemon/src/agents/pi-durable/host.ts",
+          "line": 98,
+          "end_line": 145
+        },
+        {
+          "path": "apps/daemon/src/storage/postgres/pi-execution-pilot.ts",
+          "line": 125,
+          "end_line": 129
         }
       ]
     },
@@ -347,7 +357,8 @@
       "dot": "rose",
       "title": "恢复边界",
       "items": [
-        "仅新 Durable owner、租约到期且绑定一致才显式重排队；旧 token 不能提交。未知状态阻断同一会话后续队列，其他会话继续。"
+        "仅新 Durable owner、租约到期且绑定一致才显式重排队；旧 token 不能提交。未知状态阻断同一会话后续队列，其他会话继续。",
+        "PG 启动先拒绝旧 SQLite 文件与 sidecar，绑定身份后再连接；目标不匹配零写入。"
       ]
     },
     {

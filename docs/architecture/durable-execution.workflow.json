@@ -5,7 +5,13 @@
     "title": "AgentDock 提交去重、投递恢复、运行快照与 Pi Durable",
     "locale": "zh-CN",
     "quality_profile": "showcase",
-    "output": "docs/architecture/durable-execution-workflow.html"
+    "output": "docs/architecture/durable-execution-workflow.html",
+    "repository": {
+      "url": "https://github.com/helloimcx/agentdock.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "7a51029641fbfbc2bf46beb42525c35b937f057f"
+    }
   },
   "lanes": [
     {
@@ -145,7 +151,20 @@
       "col": 3,
       "type": "database",
       "label": "SQLite / PG",
-      "width": 175
+      "width": 210,
+      "sublabel": "PG 先校验身份再连接",
+      "sources": [
+        {
+          "path": "apps/daemon/src/agents/pi-durable/host.ts",
+          "line": 98,
+          "end_line": 145
+        },
+        {
+          "path": "apps/daemon/src/agents/pi-durable/worker.mts",
+          "line": 85,
+          "end_line": 97
+        }
+      ]
     },
     {
       "id": "restart",
