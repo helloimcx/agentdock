@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "c0759728-9421-4e58-a715-0c964bf9c95a",
+  "receiptId": "85fdaad7-56ca-4129-aa77-740a14a6aad8",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
-  "input": "/Users/momo/code/agentdock-pi-native-memory/docs/architecture/system-architecture.json",
-  "output": "/Users/momo/code/agentdock-pi-native-memory/docs/architecture/system-architecture.html",
+  "input": "/Users/momo/code/agentdock-core-pg-pilot/docs/architecture/system-architecture.json",
+  "output": "/Users/momo/code/agentdock-core-pg-pilot/docs/architecture/system-architecture.html",
   "specification": {
-    "sha256": "2254dbf81e77286419e04a34720e8b9c3e534b56921ad72a4e34d88374a833e3",
-    "bytes": 13427
+    "sha256": "38432f03a4df117c18653c7362cff763a79437ffbfca069f8ca62f4aa9e83ed0",
+    "bytes": 13671
   },
   "artifact": {
-    "sha256": "3ca823c4bf0f8a8a388b88895d81733661358264c5d3e1f28716f59538c68fa7",
-    "bytes": 903474
+    "sha256": "6cf5bd6d04f3ed63137f6d9b9015413374514213efbd7d3e0c54d905ee8ffd20",
+    "bytes": 903828
   }
 }

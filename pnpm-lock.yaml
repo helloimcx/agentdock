@@ -83,6 +83,9 @@ importers:
       lucide-react:
         specifier: ^0.487.0
         version: 0.487.0(react@19.2.5)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
       pi-acp:
         specifier: ^0.0.26
         version: 0.0.26
@@ -126,6 +129,9 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.12.2
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
       '@types/react':
         specifier: ^19.1.2
         version: 19.2.14

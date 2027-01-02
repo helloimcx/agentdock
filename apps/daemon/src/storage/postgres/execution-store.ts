@@ -1,0 +1,484 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { Pool, type PoolClient } from 'pg';
+import { canonicalSubmissionJson, SubmissionConflictError } from '../../acp/store/submission-store.js';
+import { encodeThreadId } from '../../thread/workspace-thread-id.js';
+import { normalizeMessageContent } from '../../thread/workspace-thread-mappers.js';
+import { readCorePgConfig } from './core-config.js';
+import { CORE_EXECUTION_DDL, CORE_EXECUTION_SCHEMA_VERSION } from './execution-schema.js';
+export interface PgAdmissionInput {
+  threadId: string;
+  requestId: string;
+  prompt: string;
+  boundaryFingerprint: string;
+}
+export interface PgSubmission {
+  id: string;
+  threadId: string;
+  requestId: string;
+  runId: string;
+  messageId: string;
+  taskId: string;
+  status: string;
+  prompt: string;
+  boundaryFingerprint: string;
+}
+export interface PgClaim {
+  submission: PgSubmission;
+  token: string;
+  epoch: string;
+}
+export interface PgMessage {
+  id: string;
+  thread_id: string;
+  role: string;
+  content: string;
+  kind: string;
+  seq: string;
+}
+interface SubmissionRow {
+  id: string;
+  thread_id: string;
+  request_id: string;
+  run_id: string;
+  message_id: string;
+  task_id: string;
+  status: string;
+  digest: string;
+  payload_json: string;
+  claim_epoch: string;
+  claim_token: string | null;
+  valid?: boolean;
+  expired?: boolean;
+}
+function submission(row: SubmissionRow): PgSubmission {
+  const p = JSON.parse(row.payload_json) as {
+    input: string;
+    boundaryFingerprint: string;
+  };
+  return {
+    id: row.id,
+    threadId: row.thread_id,
+    requestId: row.request_id,
+    runId: row.run_id,
+    messageId: row.message_id,
+    taskId: row.task_id,
+    status: row.status,
+    prompt: p.input,
+    boundaryFingerprint: p.boundaryFingerprint,
+  };
+}
+function fingerprintValid(x: string) {
+  return /^[a-f0-9]{64}$/.test(x);
+}
+function validateAdmission(input: PgAdmissionInput) {
+  if (
+    !input.requestId.trim() ||
+    input.requestId.length > 512 ||
+    !input.prompt.trim() ||
+    input.prompt.length > 1000000 ||
+    !fingerprintValid(input.boundaryFingerprint)
+  )
+    throw Error('Invalid PG execution admission.');
+}
+function conflict(): never {
+  throw new SubmissionConflictError();
+}
+function now() {
+  return new Date().toISOString();
+}
+/** Async, transaction-scoped Core authority for the isolated native execution pilot. */
+export class PgExecutionStore {
+  private constructor(
+    private readonly pool: Pool,
+    readonly schema: string,
+  ) {}
+  static async open(configFile: string) {
+    const cfg = await readCorePgConfig(configFile);
+    const pool = new Pool(cfg.pool);
+    const store = new PgExecutionStore(pool, cfg.schema);
+    pool.on('error', () => {});
+    try {
+      await store.initialize();
+      return store;
+    } catch (error) {
+      await pool.end();
+      throw error;
+    }
+  }
+  close() {
+    return this.pool.end();
+  }
+  async transaction<T>(work: (c: PoolClient) => Promise<T>, mode: 'write' | 'snapshot' = 'write') {
+    const c = await this.pool.connect();
+    let discard = false;
+    try {
+      await c.query(mode === 'snapshot' ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN');
+      const result = await work(c);
+      await c.query('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        await c.query('ROLLBACK');
+      } catch {
+        discard = true; // Never return an indeterminate connection to the pool.
+      }
+      throw error;
+    } finally {
+      c.release(discard);
+    }
+  }
+  private async initialize() {
+    await this.transaction(async (c) => {
+      const actual = await c.query('SELECT current_schema() AS schema');
+      if (actual.rows[0]?.schema !== this.schema) throw Error('Dedicated Core schema unavailable.');
+      await c.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended(current_database() || current_schema(),0))',
+      );
+      const known = await c.query("SELECT to_regclass('core_execution_meta') AS name");
+      if (known.rows[0]?.name) {
+        const meta = await c.query('SELECT version FROM core_execution_meta WHERE id=1');
+        if (meta.rows[0]?.version !== CORE_EXECUTION_SCHEMA_VERSION)
+          throw Error('Unsupported Core PG schema version.');
+        return;
+      }
+      const occupied = await c.query(
+        'SELECT count(*)::int AS n FROM pg_catalog.pg_tables WHERE schemaname=current_schema()',
+      );
+      if (occupied.rows[0]?.n !== 0) throw Error('Refusing to initialize a nonempty unknown Core PG schema.');
+      await c.query(CORE_EXECUTION_DDL);
+    });
+  }
+  private async lockThread(c: PoolClient, threadId: string) {
+    const r = await c.query<{
+      workspace_id: string;
+      title: string;
+    }>('SELECT workspace_id,title FROM threads WHERE id=$1 FOR UPDATE', [threadId]);
+    if (!r.rows[0]) throw Error('Thread not found.');
+    return r.rows[0];
+  }
+  private async bump(c: PoolClient, threadId: string) {
+    await c.query(
+      'INSERT INTO thread_runtime_revisions(thread_id,revision) VALUES($1,1) ON CONFLICT(thread_id) DO UPDATE SET revision=thread_runtime_revisions.revision+1',
+      [threadId],
+    );
+  }
+  async createThread(workspaceId: string, title: string) {
+    if (!workspaceId || !title) throw Error('Workspace and title are required.');
+    const session = randomUUID(),
+      id = encodeThreadId(workspaceId, session),
+      ts = now();
+    return this.transaction(async (c) => {
+      await c.query(
+        'INSERT INTO threads(id,workspace_id,session_id,bridge_session_key,title,agent_type,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$7)',
+        [id, workspaceId, session, `acp:${workspaceId}:${session}`, title, 'pi-durable', ts],
+      );
+      await this.bump(c, id);
+      return { id, workspaceId, title };
+    });
+  }
+  private async append(c: PoolClient, threadId: string, role: 'user' | 'assistant', content: string) {
+    const seq = await c.query<{
+      n: string;
+    }>('SELECT COALESCE(MAX(seq),-1)+1 AS n FROM messages WHERE thread_id=$1', [threadId]);
+    const n = seq.rows[0].n,
+      ts = now(),
+      id = `${ts}-${role}-${n}-${randomUUID()}`;
+    const r = await c.query<PgMessage>(
+      "INSERT INTO messages(id,thread_id,role,content,timestamp,kind,seq) VALUES($1,$2,$3,$4,$5,'final',$6) RETURNING *",
+      [id, threadId, role, content, ts, n],
+    );
+    await c.query('UPDATE threads SET updated_at=$2,history_count=history_count+1,excerpt=$3 WHERE id=$1', [
+      threadId,
+      ts,
+      normalizeMessageContent(content),
+    ]);
+    return r.rows[0];
+  }
+  async admit(input: PgAdmissionInput) {
+    validateAdmission(input);
+    return this.transaction(async (c) => {
+      const th = await this.lockThread(c, input.threadId);
+      const digest = createHash('sha256')
+        .update(canonicalSubmissionJson({ input: input.prompt }))
+        .digest('hex');
+      const prior = await c.query<SubmissionRow>(
+        "SELECT * FROM thread_submissions WHERE thread_id=$1 AND operation_kind='message' AND request_id=$2",
+        [input.threadId, input.requestId],
+      );
+      if (prior.rows[0]) {
+        const row = prior.rows[0];
+        if (row.digest !== digest || submission(row).boundaryFingerprint !== input.boundaryFingerprint)
+          conflict();
+        return { submission: submission(row), deduplicated: true };
+      }
+      const msg = await this.append(c, input.threadId, 'user', input.prompt),
+        runId = `run:${input.threadId}:${randomUUID()}:${Date.now()}`,
+        taskId = `task:${randomUUID()}`,
+        id = `submission:${randomUUID()}`,
+        ts = now();
+      await c.query("INSERT INTO runs VALUES($1,$2,'queued',$3,$3)", [runId, input.threadId, ts]);
+      await c.query(
+        "INSERT INTO agent_tasks(id,workspace_id,device_id,runtime_id,thread_id,run_id,title,prompt,status,created_at,updated_at,queued_at) VALUES($1,$2,'local','pi-durable',$3,$4,$5,$6,'queued',$7,$7,$7)",
+        [
+          taskId,
+          th.workspace_id,
+          input.threadId,
+          runId,
+          input.prompt.trim().slice(0, 80) || th.title,
+          input.prompt,
+          ts,
+        ],
+      );
+      const row = await c.query<SubmissionRow>(
+        "INSERT INTO thread_submissions(id,thread_id,request_id,operation_kind,runtime_type,run_id,message_id,task_id,digest,payload_json,status,created_at,updated_at) VALUES($1,$2,$3,'message','pi-durable',$4,$5,$6,$7,$8,'pending',$9,$9) RETURNING *",
+        [
+          id,
+          input.threadId,
+          input.requestId,
+          runId,
+          msg.id,
+          taskId,
+          digest,
+          JSON.stringify({ input: input.prompt, boundaryFingerprint: input.boundaryFingerprint }),
+          ts,
+        ],
+      );
+      await this.bump(c, input.threadId);
+      return { submission: submission(row.rows[0]), deduplicated: false };
+    });
+  }
+  private async byId(c: PoolClient, id: string) {
+    const r = await c.query<SubmissionRow>(
+      'SELECT *,lease_until>clock_timestamp() AS valid,lease_until<=clock_timestamp() AS expired FROM thread_submissions WHERE id=$1',
+      [id],
+    );
+    if (!r.rows[0]) throw Error('Submission not found.');
+    return r.rows[0];
+  }
+  async claim(id: string, leaseMs = 30000): Promise<PgClaim | undefined> {
+    if (!Number.isInteger(leaseMs) || leaseMs < 1 || leaseMs > 300000) throw Error('Invalid lease duration.');
+    return this.transaction(async (c) => {
+      const initial = await this.byId(c, id);
+      await this.lockThread(c, initial.thread_id);
+      const current = await this.byId(c, id);
+      if (current.status !== 'pending') return undefined;
+      const blocker = await c.query(
+        "SELECT 1 FROM thread_submissions WHERE thread_id=$1 AND (status IN ('dispatching','running') OR (status='pending' AND admission_seq < (SELECT admission_seq FROM thread_submissions WHERE id=$2))) LIMIT 1",
+        [current.thread_id, id],
+      );
+      if (blocker.rowCount) return undefined;
+      const token = randomUUID(),
+        ts = now();
+      const r = await c.query<SubmissionRow>(
+        "UPDATE thread_submissions SET status='running',claim_token=$2,claim_epoch=claim_epoch+1,lease_until=clock_timestamp()+($3::int * interval '1 millisecond'),updated_at=$4 WHERE id=$1 AND status='pending' RETURNING *",
+        [id, token, leaseMs, ts],
+      );
+      if (!r.rows[0]) return undefined;
+      await c.query("UPDATE runs SET status='running',updated_at=$2 WHERE id=$1", [current.run_id, ts]);
+      await c.query(
+        "UPDATE agent_tasks SET status='running',updated_at=$2,started_at=COALESCE(started_at,$2) WHERE id=$1",
+        [current.task_id, ts],
+      );
+      await this.bump(c, current.thread_id);
+      return { submission: submission(r.rows[0]), token, epoch: r.rows[0].claim_epoch };
+    });
+  }
+  private checkClaim(row: SubmissionRow, claim: PgClaim) {
+    if (
+      row.thread_id !== claim.submission.threadId ||
+      row.run_id !== claim.submission.runId ||
+      row.status !== 'running' ||
+      !row.valid ||
+      row.claim_token !== claim.token ||
+      row.claim_epoch !== claim.epoch
+    )
+      throw Error('Execution lease fenced or expired.');
+  }
+  async renew(claim: PgClaim, leaseMs = 30000) {
+    if (!Number.isInteger(leaseMs) || leaseMs < 1 || leaseMs > 300000) throw Error('Invalid lease duration.');
+    return this.transaction(async (c) => {
+      await this.lockThread(c, claim.submission.threadId);
+      const row = await this.byId(c, claim.submission.id);
+      this.checkClaim(row, claim);
+      await c.query(
+        "UPDATE thread_submissions SET lease_until=clock_timestamp()+($2::int * interval '1 millisecond') WHERE id=$1",
+        [row.id, leaseMs],
+      );
+    });
+  }
+  async savePartial(claim: PgClaim, content: string) {
+    if (content.length > 65536) throw Error('Partial too large.');
+    return this.transaction(async (c) => {
+      await this.lockThread(c, claim.submission.threadId);
+      const row = await this.byId(c, claim.submission.id);
+      this.checkClaim(row, claim);
+      await c.query(
+        'INSERT INTO thread_runtime_partials VALUES($1,$2,$3,$4,$5) ON CONFLICT(thread_id) DO UPDATE SET run_id=excluded.run_id,message_id=excluded.message_id,content=excluded.content,updated_at=excluded.updated_at',
+        [row.thread_id, row.run_id, `partial:${row.run_id}`, content, now()],
+      );
+      await this.bump(c, row.thread_id);
+    });
+  }
+  async complete(claim: PgClaim, content: string): Promise<PgMessage> {
+    if (!content.trim()) throw Error('Final result must not be empty.');
+    return this.transaction(async (c) => {
+      await this.lockThread(c, claim.submission.threadId);
+      const row = await this.byId(c, claim.submission.id);
+      if (row.thread_id !== claim.submission.threadId || row.run_id !== claim.submission.runId)
+        throw Error('Execution fenced.');
+      const existing = await c.query<{
+        content: string;
+        message_id: string;
+      }>('SELECT content,message_id FROM run_final_results WHERE run_id=$1', [row.run_id]);
+      if (existing.rows[0]) {
+        if (existing.rows[0].content !== content || row.status !== 'completed')
+          throw Error('Run already has a different final result.');
+        const message = await c.query<PgMessage>('SELECT * FROM messages WHERE id=$1', [
+          existing.rows[0].message_id,
+        ]);
+        return message.rows[0];
+      }
+      this.checkClaim(row, claim);
+      const msg = await this.append(c, row.thread_id, 'assistant', content),
+        ts = now();
+      await c.query('INSERT INTO run_final_results VALUES($1,$2,$3,$4,$5)', [
+        row.run_id,
+        row.thread_id,
+        content,
+        msg.id,
+        ts,
+      ]);
+      await c.query(
+        "UPDATE thread_submissions SET status='completed',result_json=$2,lease_until=NULL,claim_token=NULL,updated_at=$3 WHERE id=$1",
+        [row.id, JSON.stringify({ runId: row.run_id }), ts],
+      );
+      await c.query("UPDATE runs SET status='completed',updated_at=$2 WHERE id=$1", [row.run_id, ts]);
+      await c.query(
+        "UPDATE agent_tasks SET status='completed',summary=$2,updated_at=$3,completed_at=$3 WHERE id=$1",
+        [row.task_id, content.slice(0, 500), ts],
+      );
+      await c.query('DELETE FROM thread_runtime_partials WHERE thread_id=$1 AND run_id=$2', [
+        row.thread_id,
+        row.run_id,
+      ]);
+      await this.bump(c, row.thread_id);
+      return msg;
+    });
+  }
+  async markUncertain(claim: PgClaim) {
+    return this.transaction(async (c) => {
+      await this.lockThread(c, claim.submission.threadId);
+      const row = await this.byId(c, claim.submission.id);
+      this.checkClaim(row, claim);
+      const ts = now();
+      await c.query(
+        "UPDATE thread_submissions SET status='unknown',error='Execution outcome uncertain; reconcile before any retry.',claim_token=NULL,lease_until=NULL,updated_at=$2 WHERE id=$1",
+        [row.id, ts],
+      );
+      await c.query("UPDATE runs SET status='interrupted',updated_at=$2 WHERE id=$1", [row.run_id, ts]);
+      await c.query("UPDATE agent_tasks SET status='cancelled',updated_at=$2,completed_at=$2 WHERE id=$1", [
+        row.task_id,
+        ts,
+      ]);
+      await c.query('DELETE FROM thread_runtime_partials WHERE thread_id=$1 AND run_id=$2', [
+        row.thread_id,
+        row.run_id,
+      ]);
+      await this.bump(c, row.thread_id);
+    });
+  }
+  /** Caller must first acquire the original Pi Harness's storage owner lock. Never called by an automatic polling worker. */
+  async requeueExpiredDurable(id: string, boundaryFingerprint: string, expectedThreadId?: string) {
+    return this.transaction(async (c) => {
+      const first = await this.byId(c, id);
+      await this.lockThread(c, first.thread_id);
+      const row = await this.byId(c, id);
+      if (expectedThreadId !== undefined && row.thread_id !== expectedThreadId)
+        throw Error('Recovery thread binding mismatch.');
+      if (submission(row).boundaryFingerprint !== boundaryFingerprint)
+        throw Error('Recovery blocked: runtime boundary changed.');
+      if (row.status !== 'running' || !row.expired) return false;
+      const ts = now();
+      await c.query(
+        "UPDATE thread_submissions SET status='pending',claim_token=NULL,lease_until=NULL,updated_at=$2 WHERE id=$1",
+        [id, ts],
+      );
+      await c.query("UPDATE runs SET status='queued',updated_at=$2 WHERE id=$1", [row.run_id, ts]);
+      await c.query("UPDATE agent_tasks SET status='queued',updated_at=$2 WHERE id=$1", [row.task_id, ts]);
+      await c.query('DELETE FROM thread_runtime_partials WHERE thread_id=$1 AND run_id=$2', [
+        row.thread_id,
+        row.run_id,
+      ]);
+      await this.bump(c, row.thread_id);
+      return true;
+    });
+  }
+  async finalByRun(runId: string) {
+    return (
+      await this.pool.query<{
+        content: string;
+        message_id: string;
+      }>('SELECT content,message_id FROM run_final_results WHERE run_id=$1', [runId])
+    ).rows[0];
+  }
+  async snapshot(threadId: string, limit = 200, beforeSeq?: number) {
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 500 ||
+      (beforeSeq !== undefined && (!Number.isSafeInteger(beforeSeq) || beforeSeq < 0))
+    )
+      throw Error('Invalid history window.');
+    return this.transaction(async (c) => {
+      const t = await c.query('SELECT * FROM threads WHERE id=$1', [threadId]);
+      if (!t.rows[0]) throw Error('Thread not found.');
+      const messages = (
+        await c.query<PgMessage>(
+          'SELECT * FROM messages WHERE thread_id=$1 AND ($3::bigint IS NULL OR seq<$3) ORDER BY seq DESC LIMIT $2',
+          [threadId, limit + 1, beforeSeq ?? null],
+        )
+      ).rows;
+      const hasMore = messages.length > limit;
+      if (hasMore) messages.pop();
+      const submissions = (
+        await c.query<SubmissionRow>(
+          'SELECT * FROM thread_submissions WHERE thread_id=$1 ORDER BY admission_seq DESC LIMIT 100',
+          [threadId],
+        )
+      ).rows.map(submission);
+      const runs = (
+        await c.query('SELECT * FROM runs WHERE thread_id=$1 ORDER BY updated_at DESC,id DESC LIMIT 100', [
+          threadId,
+        ])
+      ).rows;
+      const tasks = (
+        await c.query(
+          'SELECT * FROM agent_tasks WHERE thread_id=$1 ORDER BY created_at DESC,id DESC LIMIT 100',
+          [threadId],
+        )
+      ).rows;
+      const finals = (
+        await c.query(
+          'SELECT * FROM run_final_results WHERE thread_id=$1 ORDER BY updated_at DESC,run_id DESC LIMIT 100',
+          [threadId],
+        )
+      ).rows;
+      const revision = (
+        await c.query('SELECT revision FROM thread_runtime_revisions WHERE thread_id=$1', [threadId])
+      ).rows[0]?.revision;
+      const partial = (await c.query('SELECT * FROM thread_runtime_partials WHERE thread_id=$1', [threadId]))
+        .rows[0];
+      return {
+        thread: t.rows[0],
+        messages: messages.reverse(),
+        hasMore,
+        submissions,
+        runs,
+        tasks,
+        finals,
+        revision,
+        partial,
+      };
+    }, 'snapshot');
+  }
+}

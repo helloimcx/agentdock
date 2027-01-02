@@ -10,7 +10,7 @@
       "url": "https://github.com/helloimcx/agentdock.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "48e081f37ae7dfd4fb78f07d93e5c5f37a6dd9ed"
+      "revision": "69db40ccf435a1a723b466bd2fd5162e4c300c10"
     },
     "views": [
       {
@@ -572,6 +572,13 @@
         "定时调度器打通自动化执行与渠道消息流式结果主动投递",
         "Core ACP 按任务续租 Android 亮屏并反馈",
         "可选私有记忆 MCP：经工作区令牌访问独立 Mem0 + 本地向量存储；不替换原有工作记忆"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Core PG 隔离试验",
+      "items": [
+        "生产 Core SQLite 未切换；独立 PG 执行权威与 Pi Durable 专用 schema 已验证，不接入现有 HTTP、飞书或调度。"
       ]
     }
   ]

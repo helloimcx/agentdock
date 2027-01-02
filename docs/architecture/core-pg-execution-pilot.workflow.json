@@ -1,0 +1,24 @@
+{
+  "schema_version":2,
+  "diagram_type":"workflow",
+  "meta":{"title":"Core PG 业务执行隔离试验：准入、租约与回执恢复","locale":"zh-CN","quality_profile":"showcase","output":"docs/architecture/core-pg-execution-pilot.html","repository":{"url":"https://github.com/helloimcx/agentdock.git","provider":"github","link_mode":"web","revision":"69db40ccf435a1a723b466bd2fd5162e4c300c10"}},
+  "lanes":[{"id":"core","label":"Core PG 业务权威（隔离试验）"},{"id":"durable","label":"独立 Pi Durable PG schema"},{"id":"recovery","label":"回执丢失 / 租约失效","variant":"exception"},{"id":"migration","label":"离线合成 SQLite 快照迁移"}],
+  "mainPath":["request","admit","claim","run","receipt","final"],
+  "nodes":[
+    {"id":"request","lane":"core","col":0,"type":"frontend","label":"请求","sublabel":"稳定 requestId","sources":[{"path":"apps/daemon/src/storage/postgres/pi-execution-pilot.ts","line":132,"end_line":151}]},
+    {"id":"admit","lane":"core","col":1,"type":"database","label":"事务准入","sublabel":"消息 / Run / Task","sources":[{"path":"apps/daemon/src/storage/postgres/execution-store.ts","line":197,"end_line":257}]},
+    {"id":"claim","lane":"core","col":2,"type":"security","label":"FIFO 租约","sublabel":"单活跃 · claim token","sources":[{"path":"apps/daemon/src/storage/postgres/execution-store.ts","line":258,"end_line":301}]},
+    {"id":"run","lane":"durable","col":3,"type":"backend","label":"Pi 执行","sublabel":"同一 submission ID","sources":[{"path":"apps/daemon/src/storage/postgres/pi-execution-pilot.ts","line":151,"end_line":180}]},
+    {"id":"receipt","lane":"durable","col":4,"type":"database","label":"持久结果","sublabel":"Pi 已提交","sources":[{"path":"apps/daemon/src/agents/pi-durable/worker.mts","line":101,"end_line":120}]},
+    {"id":"final","lane":"core","col":5,"type":"database","label":"终态事务","sublabel":"唯一最终消息","sources":[{"path":"apps/daemon/src/storage/postgres/execution-store.ts","line":322,"end_line":367}]},
+    {"id":"expired","lane":"recovery","col":1,"type":"security","label":"旧租约失效","sublabel":"拒绝旧写者","sources":[{"path":"apps/daemon/src/storage/postgres/execution-store.ts","line":305,"end_line":321}]},
+    {"id":"owner","lane":"recovery","col":3,"type":"security","label":"确认新 owner","sublabel":"绑定校验","sources":[{"path":"apps/daemon/src/storage/postgres/pi-execution-pilot.ts","line":68,"end_line":130}]},
+    {"id":"requeue","lane":"recovery","col":4,"type":"backend","label":"显式重排队","sublabel":"原提交不变","sources":[{"path":"apps/daemon/src/storage/postgres/execution-store.ts","line":391,"end_line":423}]},
+    {"id":"backup","lane":"migration","col":0,"type":"database","label":"合成备份","sublabel":"SQLite 只读","sources":[{"path":"apps/daemon/src/storage/postgres/terminal-snapshot-import.ts","line":60,"end_line":110}]},
+    {"id":"validate","lane":"migration","col":1,"type":"security","label":"验终态与引用","sublabel":"拒绝活跃/未知","sources":[{"path":"apps/daemon/src/storage/postgres/terminal-snapshot-import.ts","line":111,"end_line":186}]},
+    {"id":"import","lane":"migration","col":3,"type":"database","label":"空 PG schema","sublabel":"事务导入 7 表","sources":[{"path":"apps/daemon/src/storage/postgres/terminal-snapshot-import.ts","line":187,"end_line":226}]},
+    {"id":"hash","lane":"migration","col":5,"type":"backend","label":"校验与回读","sublabel":"行数 / ID / 哈希","sources":[{"path":"apps/daemon/src/storage/postgres/terminal-snapshot-import.ts","line":187,"end_line":226}]}
+  ],
+  "edges":[{"from":"request","to":"admit","label":"提交","role":"main"},{"from":"admit","to":"claim","label":"去重 / 排队","role":"main"},{"from":"claim","to":"run","label":"有效租约","role":"main"},{"from":"run","to":"receipt","label":"结果提交","role":"main"},{"from":"receipt","to":"final","label":"回执 + token","role":"main"},{"from":"claim","to":"expired","label":"失效","role":"error","variant":"security"},{"from":"receipt","to":"owner","label":"回执丢失","role":"error","variant":"security"},{"from":"expired","to":"owner","label":"恢复前检查","role":"branch"},{"from":"owner","to":"requeue","label":"同一绑定","role":"branch"},{"from":"requeue","to":"claim","label":"原 ID 再领取","role":"return","variant":"dashed"},{"from":"backup","to":"validate","label":"一致快照","role":"main"},{"from":"validate","to":"import","label":"验证通过","role":"main"},{"from":"import","to":"hash","label":"同一事务","role":"main"}],
+  "cards":[{"dot":"emerald","title":"不双写","items":["试验 Core 与 Pi 分离 schema/角色；生产仍是 SQLite，未接入现有 HTTP、飞书或调度。"]},{"dot":"rose","title":"恢复边界","items":["仅确认原 Durable owner 已接管、租约到期且绑定一致才重排队；旧 token 不能提交。未知状态不自动重放。"]},{"dot":"cyan","title":"迁移边界","items":["只读小型合成终态备份，校验每表行数与哈希。生产 60 表后续分域，全文索引重建。"]}]
+}
