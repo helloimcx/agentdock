@@ -200,6 +200,7 @@ export class PgAcpMessageAdmissionPort implements ThreadMessageAdmissionPort {
    const row=await lockReceipt(c,id);
    // Local commands and permission actions require a distinct authoritative effect adapter.
    if(row.status!=='pending'||row.operation_kind!=='message'||!row.task_id)return undefined;
+   if(await nativeRequestExists(c,row.thread_id,row.operation_kind,row.request_id))return undefined;
    const blocked=await c.query("SELECT 1 FROM compat_submissions WHERE thread_id=$1 AND (status IN ('running','unknown','dispatching') OR (status='pending' AND admission_seq<(SELECT admission_seq FROM compat_submissions WHERE id=$2))) LIMIT 1",[row.thread_id,id]);
    if(blocked.rowCount)return undefined;
    const ts=new Date().toISOString(),token=randomUUID();

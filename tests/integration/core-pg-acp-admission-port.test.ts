@@ -114,3 +114,32 @@ async function seedHistoricalCompat(c:import('pg').PoolClient,threadId:string,re
  await c.query("INSERT INTO messages(id,thread_id,role,content,timestamp,kind,seq) VALUES($1,$2,'user','fixture',$3,'final',0)",[id,threadId,ts]);
  await c.query("INSERT INTO compat_submissions(id,thread_id,request_id,operation_kind,runtime_type,run_id,message_id,digest,payload_json,status,created_at,updated_at) VALUES($1,$2,$3,'message','hermes',$4,$5,'fixture','{}','completed',$6,$6)",[randomUUID(),threadId,requestKey,randomUUID(),id,ts]);
 }
+
+test('pre-upgrade duplicate pending identities never claim and do not starve another thread',{skip:!file},async()=>{
+ const store=await PgExecutionStore.open(file!),port=await PgAcpMessageAdmissionPort.open(file!);
+ try{
+  const {input,threadId,workspaceId}=await fixture(store),boundary='a'.repeat(64);
+  const old=(await port.admitMessage(input)).submission,cc=await port.claimPending(old.id);assert.ok(cc);await port.finishSuccessful(cc,'original');
+  await store.transaction(async c=>{await c.query("UPDATE threads SET agent_type='pi-durable' WHERE id=$1",[threadId]);});
+  const duplicate=(await store.admit({threadId,requestId:'before-upgrade-native',prompt:'fixture',boundaryFingerprint:boundary})).submission;
+  // Simulate a duplicate request written by a previous ledger implementation.
+  await store.transaction(async c=>{await c.query('UPDATE thread_submissions SET request_id=$2 WHERE id=$1',[duplicate.id,input.submission.requestId]);});
+  const healthy=await store.createThread(workspaceId,'healthy');
+  const good=(await store.admit({threadId:healthy.id,requestId:'healthy-request',prompt:'ok',boundaryFingerprint:boundary})).submission;
+  assert.equal(await store.claim(duplicate.id),undefined);assert.equal((await store.nextPending(workspaceId,boundary))?.id,good.id);
+  const nclaim=await store.claim(good.id);assert.ok(nclaim);await store.complete(nclaim,'healthy final');
+  await store.transaction(async c=>{await c.query("UPDATE threads SET agent_type='hermes' WHERE id=$1",[healthy.id]);});
+  const other=(await port.admitMessage({submission:{threadId:healthy.id,requestId:'before-upgrade-compat',operationKind:'message',runtimeType:'hermes',payload:{input:'ok'}},content:'ok',task:{workspaceId,deviceId:'local',runtimeId:'hermes',title:'old duplicate',prompt:'ok'}})).submission;
+  await store.transaction(async c=>{await c.query('UPDATE compat_submissions SET request_id=$2 WHERE id=$1',[other.id,'healthy-request']);});
+  assert.equal(await port.claimPending(other.id),undefined);
+  const second=await fixture(store);
+  const old2=(await port.admitMessage(second.input)).submission,cc2=await port.claimPending(old2.id);assert.ok(cc2);await port.finishSuccessful(cc2,'original');
+  await store.transaction(async c=>{await c.query("UPDATE threads SET agent_type='pi-durable' WHERE id=$1",[second.threadId]);});
+  const attempt=(await store.admit({threadId:second.threadId,requestId:'old-active-duplicate',prompt:'fixture',boundaryFingerprint:boundary})).submission;
+  const active=await store.claim(attempt.id);assert.ok(active);
+  await store.transaction(async c=>{await c.query("UPDATE thread_submissions SET request_id=$2,lease_until=clock_timestamp()-interval '1 second' WHERE id=$1",[attempt.id,second.input.submission.requestId]);});
+  await assert.rejects(store.requeueExpiredDurable(attempt.id,boundary,second.threadId),/request identity/i);
+  assert.equal((await store.snapshot(second.threadId)).submissions[0].status,'running');
+
+ }finally{await port.close();await store.close();}
+});

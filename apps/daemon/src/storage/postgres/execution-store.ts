@@ -379,6 +379,7 @@ export class PgExecutionStore {
       if ((await this.lockThread(c, initial.thread_id)).agent_type !== 'pi-durable' || await hasUnresolvedCompatibility(c,initial.thread_id)) return undefined;
       const current = await this.byId(c, id);
       if (current.status !== 'pending') return undefined;
+      if(await compatibilityRequestExists(c,current.thread_id,'message',current.request_id))return undefined;
       if (['schedule:', 'channel:', 'monitor:'].some((prefix) => current.request_id.startsWith(prefix))) {
         const authorized = await c.query(`SELECT 1 FROM thread_submissions s WHERE s.id=$1 AND ${RESERVED_RECEIPTS_SQL}`, [id]);
         if (!authorized.rowCount) return undefined;
@@ -543,6 +544,7 @@ export class PgExecutionStore {
       if (submission(row).boundaryFingerprint !== boundaryFingerprint)
         throw Error('Recovery blocked: runtime boundary changed.');
       if (row.status !== 'running' || !row.expired) return false;
+      if(await compatibilityRequestExists(c,row.thread_id,'message',row.request_id))throw Error('Recovery blocked: request identity reserved by other runtime receipt.');
       const ts = now();
       await c.query(
         "UPDATE thread_submissions SET status='pending',claim_token=NULL,lease_until=NULL,updated_at=$2 WHERE id=$1",
@@ -587,7 +589,7 @@ export class PgExecutionStore {
     includeChannel = false,
     includeMonitor = false,
   ): Promise<PgSubmission | undefined> {
-    const compatFilter=await compatibilityLedgerExists(this.pool)?"AND NOT EXISTS (SELECT 1 FROM compat_submissions cp WHERE cp.thread_id=s.thread_id AND cp.status IN ('pending','dispatching','running','unknown'))":'';
+    const compatFilter=await compatibilityLedgerExists(this.pool)?"AND NOT EXISTS (SELECT 1 FROM compat_submissions cp WHERE cp.thread_id=s.thread_id AND (cp.status IN ('pending','dispatching','running','unknown') OR (cp.operation_kind='message' AND cp.request_id=s.request_id)))":'';
     const result = await this.pool.query<SubmissionRow>(
       `SELECT s.* FROM thread_submissions s JOIN threads t ON t.id=s.thread_id
        WHERE t.workspace_id=$1 AND t.agent_type='pi-durable' AND s.status='pending' AND s.payload_json::jsonb->>'boundaryFingerprint'=$2
