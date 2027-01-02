@@ -180,5 +180,8 @@ V5 trusted in-process Lark text admission requires explicit scoped pairing and i
 ## Core PG channel delivery pilot
 V6 new channel admission saves fixed destination, final/outbox commits together, scoped trusted injected transport claims and records platform ACK. Historical v5 receipts never auto-send; expired or ambiguous delivery is unknown, explicit audited reconciliation only. See [workflow](architecture/core-pg-channel-delivery-pilot.html) and [operations](operations/core-pg-channel-delivery-pilot.md).
 
+## Core PG observability pilot
+V7 native metering scans stable Durable submission entry bounds, pins explicit tariff at claim, atomically commits final/trace/one cost event. Scoped projections expose unknown coverage and configured estimate, not provider bill. Workspace UTC budgets are monitor-only. See [workflow](architecture/core-pg-observability-pilot.html) and [operations](operations/core-pg-observability-pilot.md).
+
 ## Core PG migration acceptance evidence
-The current isolated PG v6 contracts do not constitute production-data migration. See [60-table schema map](migration/core-pg-table-map.md) and [joint recovery and cutover gates](operations/core-pg-migration-readiness.md).
+The current isolated PG v7 contracts do not constitute production-data migration. See [60-table schema map](migration/core-pg-table-map.md) and [joint recovery and cutover gates](operations/core-pg-migration-readiness.md).
